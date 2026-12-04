@@ -4,6 +4,17 @@ The kit and the book share one version number. Dates are written year-month-day.
 
 ## Unreleased
 
+## 3.2.0 - 2026-12-04
+
+Article readability, from a real project's owner feedback on a finished article.
+- **Rule 163** with three checks on the served page: `words.paragraph-length` (no paragraph or list item past 60 words),
+  `links.once` (each internal page linked once from the running text) and `faq.no-repeat` (no FAQ question that repeats a
+  section heading). The heading outline stays rule 84; rule 163 adds the read-through (one style per level, no colon
+  fragments, about 70 characters).
+- Fixed a dated test: `tests/test_release_2_2_3_fingerprint.py` set screenshots to "30 days ago", which stopped being older
+  than its 2026-11-01 fixture commit in December; it now uses a fixed date.
+- A page READY under 3.1.0 can fail under 3.2.0 when it has long paragraphs, repeated internal links or a repeating FAQ.
+
 ## 3.1.0 - 2026-11-26
 
 A brand kit the project makes for itself, and the owner can change: guidelines, colour guidelines and design tokens, reusable

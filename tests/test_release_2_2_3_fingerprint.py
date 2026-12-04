@@ -1,6 +1,7 @@
 """2.2.3: evidence is fresh while the page's own built output (its fingerprint) is unchanged, whatever commits came since.
 Evidence with no fingerprint keeps the commit-based rule. Nothing is rebuilt; no network."""
 import json
+import datetime
 import os
 import sys
 import time
@@ -107,7 +108,7 @@ def test_shots_with_a_stored_fingerprint_stay_fresh(tmp_path):
     shots.mkdir()
     (shots / "s-1366.png").write_bytes(png(1366, 800))
     (shots / "s-390.png").write_bytes(png(780, 1600))
-    old = time.time() - 86400 * 30
+    old = datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc).timestamp()   # fixed: before every fixture commit (2026-11-01), so the test does not age
     for f in shots.iterdir():
         os.utime(f, (old, old))                                                       # older than every commit
     assert gate(r, p, "ev.shots-1366-390").level == "FAIL"                           # no fingerprint: the commit rule
