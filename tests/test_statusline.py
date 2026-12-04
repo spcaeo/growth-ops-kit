@@ -86,6 +86,21 @@ def test_manual_checks_count_shows_for_the_open_page_job(tmp_path):
     assert statusline.manual_checks(tmp_path, data) == ""                          # no manual items: nothing shown
 
 
+def test_finished_bar_closes_after_a_short_while(tmp_path):
+    # owner, 30 Nov 2026: the bar completed but stayed on screen
+    f = tmp_path / "tasks.json"
+    f.write_text("{}")
+    mtime = f.stat().st_mtime
+    done = statusline.line({"tasks": [{"id": "T1", "status": "done", "steps": [{"n": 1, "what": "a", "status": "done"}]}]})
+    assert done == "✓ all 1 task(s) done"
+    assert statusline.closed(done, f, mtime + 10) == done                                  # just finished: shown
+    assert statusline.closed(done, f, mtime + statusline.CLOSE_AFTER + 1) == ""             # later: the bar closes
+    assert statusline.closed("T2 ▱▱▱▱▱▱▱▱▱▱ 0/1", f, mtime + 9999) == "T2 ▱▱▱▱▱▱▱▱▱▱ 0/1"  # open work never closes
+    # a task whose steps are all done counts as finished even before its status is set
+    allsteps = {"tasks": [{"id": "T1", "status": "doing", "steps": [{"n": 1, "what": "a", "status": "done"}]}]}
+    assert statusline.line(allsteps).startswith("✓ all ")
+
+
 def test_a_blocked_big_task_never_takes_the_bar_from_live_work():
     # friction 47: T3 (60 steps, blocked until day 7) kept the bar while T13 was the job being done
     big = [{"n": i, "what": f"s{i}", "status": "done" if i <= 58 else "todo"} for i in range(1, 61)]

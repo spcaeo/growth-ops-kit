@@ -11,6 +11,8 @@ Article readability, from a real project's owner feedback on a finished article.
   `links.once` (each internal page linked once from the running text) and `faq.no-repeat` (no FAQ question that repeats a
   section heading). The heading outline stays rule 84; rule 163 adds the read-through (one style per level, no colon
   fragments, about 70 characters).
+- **The progress bar closes when the work is done** (owner, 30 Nov 2026: "it completes the progress indicator but does not
+  remember to close it"): "all done" shows for 2 minutes after the last task change, then the bar clears.
 - Fixed a dated test: `tests/test_release_2_2_3_fingerprint.py` set screenshots to "30 days ago", which stopped being older
   than its 2026-11-01 fixture commit in December; it now uses a fixed date.
 - A page READY under 3.1.0 can fail under 3.2.0 when it has long paragraphs, repeated internal links or a repeating FAQ.
