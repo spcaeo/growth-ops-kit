@@ -121,6 +121,18 @@ def line(data: dict, style: str = "bars", manual: str = "") -> str:
 
 
 REFRESH_EVERY = 60     # seconds between background re-checks of the setup task (doctor takes about 2 s)
+CLOSE_AFTER = 120      # seconds the "all done" line stays after the last change to the task list, then the bar closes
+
+
+def closed(out: str, tasks_file: Path, now: float) -> str:
+    """When nothing is open, show "all done" briefly, then close the bar (an empty line) instead of keeping a finished bar
+    on screen (owner, 30 Nov 2026: "it completes the progress indicator but does not remember to close it")."""
+    if not out.startswith("✓ all "):
+        return out
+    try:
+        return out if now - tasks_file.stat().st_mtime < CLOSE_AFTER else ""
+    except OSError:
+        return ""
 
 
 def refresh_setup(project: Path, data: dict) -> None:
@@ -155,7 +167,9 @@ def main() -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import records
         data = records.tasks_doc(project)
-        print(line(data, settings(project).get("statusline_style") or "bars", manual_checks(project, data)))
+        import time
+        out = line(data, settings(project).get("statusline_style") or "bars", manual_checks(project, data))
+        print(closed(out, records.tasks_path(project), time.time()))
         if not os.environ.get("GROWTH_NO_REFRESH"):
             refresh_setup(project, data)
     except FileNotFoundError:

@@ -1,13 +1,13 @@
 ---
 title: The page rulebook
-version: 3.0.0
+version: 3.2.0
 updated: 2026-11-24
 license: CC BY 4.0
 ---
 
 # The page rulebook
 
-**Version 3.0.0 (generic edition) · 24 Nov 2026.**
+**Version 3.2.0 (generic edition) · 4 Dec 2026.**
 
 The standing rules for creating, changing and publishing any page of a website. Most of them started as a correction
 an owner made after a real mistake. Each rule says why it exists.
@@ -361,6 +361,8 @@ says yes; until then the page simply goes without it.
 161. **No rule is dropped because it is "not in our notes".** A rule is dropped only for a fit reason: it is tied to a tool, editor or server the project does not run, to another business's facts, brand or vendor, or to a kind of page the project does not have (say which). A feature the reader sees is never dropped for having been absent; it is adapted. Every drop is a row in the project's own "Dropped rules" table (see the end of this file) with its fit reason. [code: proc.dropped-reasons]
 162. **A site in several languages or countries tells Google which copy is for whom, and never moves a visitor by language on its own.** Applies when `growth.json` `market.locales` lists two or more locales (en-US, en-CA, fr-CA, es-US ...; see [06-international.md](06-international.md)); a one-locale site runs none of it. Each locale has its own folder (the primary at `/`, the others at `/en-ca/`, `/fr-ca/` ...), set in `growth.json`, and each copy is its own page. On every built page: `<html lang>` is the page's locale (`lang`); every other locale's copy of the page exists, and a copy not written yet is a "missing translation" finding of its own, a WARN by default (`market.missing_copy` makes it a FAIL), never mistaken for a wrong tag (`copies`); the page lists itself in hreflang, has one absolute hreflang for every copy that exists, each pointing at the same page in that locale's folder, each copy links back with a tag of its own, and `x-default` is the primary locale's address (`hreflang`, Google's "Tell Google about localized versions of your page"); the canonical is the page itself, never another language's copy (`canonical`); no script that reads the browser's language and then changes the address, no meta refresh, no server redirect by `Accept-Language`: a banner that suggests the other language is allowed (`no-auto-redirect`, Google's "Managing multi-regional and multilingual sites"); and when the build has a sitemap, the page's entry lists an `xhtml:link` alternate for itself and each copy (`sitemap`). Why: a copy Google cannot connect to its siblings is dropped as a duplicate, and an automatic redirect by language hides every other version from a crawler that sends no language. [code: intl.lang, intl.copies, intl.hreflang, intl.canonical, intl.no-auto-redirect, intl.sitemap]
 
+163. **An article reads in short paragraphs, links each page once and keeps its FAQ for new questions** (from a real project: the owner's feedback on a finished article, "each para should not more than 50-60 words", internal links "duplicated on same page multiple times", "sections that were covered above are duplicated in faq"). No paragraph or list item of the page's own text runs past 60 words (aim for 50); split where the idea turns, never drop a fact or source to fit. In an article (a post), each internal page is linked once from the running text; later mentions are plain words (a money page follows rule 88b, 10 to 14 prose links with different anchors), and a term (an acronym, a product name) is repeated only where the reader needs it. A FAQ asks only what the sections above do not answer: a question a section already answers is deleted (its new fact moved into that section), never reworded to pass. The heading outline is re-read top to bottom: one style per level (all questions or all statements), the same capitalisation, no half-sentence ending in a colon, about 70 characters at most, and rule 84 for levels. [code: words.paragraph-length, links.once, faq.no-repeat]
+
 ## Mistakes already caught, and the guard
 
 Each row is a mistake that reached an owner once. Read it before you change a page.
@@ -389,6 +391,7 @@ Each row is a mistake that reached an owner once. Read it before you change a pa
 | 19 | A real key was saved in a template file. | Rule 119. |
 | 20 | Checks left temporary folders until the disk filled. | Rule 112. |
 | 21 | Features the owner had agreed (the sticky call bar, the "+" link previews, and more) were dropped from a first rulebook as "not in our notes"; the owner kept finding them missing. | Rules 156, 161 and "House features"; section K. |
+| 22 | A finished article had paragraphs of 60 to 77 words, linked the same guide two or three times, and its FAQ repeated sections above it; the headings mixed styles. The owner caught it. | Rule 163 (`words.paragraph-length`, `links.once`, `faq.no-repeat`). |
 
 ## Open questions for the owner
 
@@ -407,6 +410,7 @@ apply" or "the stack has no adapter yet, so rule 98 is checked by hand". "Not in
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-04 | 3.2.0 | New rule 163: short paragraphs (60 words at most), each internal page linked once, a FAQ only for questions the sections do not answer, and a re-read heading outline (`words.paragraph-length`, `links.once`, `faq.no-repeat`). |
 | 2026-11-24 | 3.0.0 | New rule 162: international sites. A project with two or more locales (`market.locales`) gets `intl.lang`, `intl.copies`, `intl.hreflang`, `intl.canonical`, `intl.no-auto-redirect` and `intl.sitemap`: lang, a copy for every locale (a missing translation is its own finding), hreflang with a self-reference, absolute addresses, tags both ways and x-default, a canonical per copy, no redirect by language, sitemap alternates. A one-locale site is unchanged. |
 | 2026-11-23 | 2.8.5 | Rule 30 compares the card form of folds on any surface; rule 11 catches editor notes; rule 28 adds named phrases (`words.named-repeats`); rule 158a adds text past its box, content under the sticky header, a clipped breadcrumb at 390 and a lone pill; `growth ready` refuses a worktree with uncommitted changes. |
 | 2026-11-23 | 2.8.4 | Rule 157a: a page's folds must not copy another page of the site word for word (`words.own-copy`, from the built output). |
