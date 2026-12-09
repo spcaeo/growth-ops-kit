@@ -26,7 +26,7 @@
     "core": {
       "purpose": "Bookkeeping: the project's one database, the work board, the task list, the journal, the pacer and the locks.",
       "group": "I bookkeeping, the store",
-      "tools": ["store", "board", "work", "pace", "lock", "unlock", "kits", "tasks", "journal", "workflow", "statusline", "aliases", "paths"],
+      "tools": ["store", "board", "work", "pace", "lock", "unlock", "kits", "tasks", "journal", "workflow", "statusline", "aliases", "paths", "update"],
       "libraries": ["atomic", "config", "locales"],
       "jobs": {}
     },
