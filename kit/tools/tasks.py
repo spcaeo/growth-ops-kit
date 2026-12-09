@@ -7,7 +7,7 @@ file outside the store (restored from git, copied from another machine) is impor
 
   growth tasks list                       # all tasks with status
   growth tasks show T5                    # one task with every step
-  growth tasks add "Title" "Owner's words" [--playbook new-post] [--research]   # new task, prints its id; a job with a
+  growth tasks add "Title" "Owner's words" [--playbook new-post] [--research]   # new task, prints its id, with the playbook's steps; a job with a
                                           # research step is refused until the research browser and Google region are confirmed
   growth tasks add "Title" "Owner's words" [--type chat]   # new task, prints its id (--type chat: a chat that is not page work, needs no steps)
   growth tasks add "Title" "Owner's words" [--type setup]   # the project's setup task
@@ -171,6 +171,11 @@ def _run(db: dict, cmd: str, args: list):
                 "status": "doing", "started": now(), "finished": None, "steps": []}
         if kind != "page":
             task["type"] = kind
+        if playbook:                       # the playbook's own steps become the task's steps (marked list, else its numbered lines)
+            import playbook_lines
+            stamp = now()
+            task["steps"] = [{"n": i, "what": line[:200], "status": "todo", "at": stamp, "output": None}
+                             for i, line in enumerate(playbook_lines.lines(playbook), 1)]
         db["tasks"].append(task)
         return tid
     elif cmd == "step":

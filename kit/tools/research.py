@@ -16,6 +16,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
         --source-url URL --quote "the vendor's own words" [--raw-file research/raw/x.txt] [--read-on D] [--shown-as "$12"]
                                                             --how raw needs --raw-file (growth vendor_page saves it): the
                                                             quote must be in it, its sha256 is stored
+  growth research sources <folder>                          flag saved sources whose header says HTTP 4xx/5xx (an error page is no source)
   growth research baseline <path> --key K [--refreeze --reason "..."]   freeze once; again only after growth approve baseline
 
 Every row cites a source (a web address or a saved file), and no date may be after today (audit H9).
@@ -107,6 +108,32 @@ def _project(project):
         return None
 
 
+ERROR_HEADER = re.compile(r"(?i)\bHTTP[ /:]*(?:\d(?:\.\d)?[ :]+)?([45]\d\d)\b|^\s*(?:http )?status\s*[:=]\s*([45]\d\d)\b")
+
+
+def error_page_problem(text, name="the saved file") -> str | None:
+    """A saved source whose header says it was read with an HTTP 4xx or 5xx answer is an error page, not a source. Only the
+    first lines are read (the header the reader wrote), so an article that talks about "HTTP 404" is not flagged."""
+    for line in str(text).splitlines()[:15]:
+        m = ERROR_HEADER.search(line)
+        if m:
+            code = m.group(1) or m.group(2)
+            return (f"{name} was read with HTTP {code} (its header says so): an error page is not a source; "
+                    "read the page again or find another source, and do not cite this file")
+    return None
+
+
+def raw_sources_problems(folder) -> list[str]:
+    """Every saved source file (.md, .txt, .html) in a folder tree whose header says HTTP 4xx/5xx: 'path: why'."""
+    out = []
+    for f in sorted(Path(folder).rglob("*")):
+        if f.is_file() and f.suffix in (".md", ".txt", ".html"):
+            why = error_page_problem(f.read_text(errors="replace")[:2000], f.name)
+            if why:
+                out.append(f"{f}: {why}")
+    return out
+
+
 def source_problem(src, project=None) -> str | None:
     """A row's source: a web address, or a saved file that exists in the project (by shape alone with no project)."""
     src = str(src or "").strip()
@@ -116,6 +143,12 @@ def source_problem(src, project=None) -> str | None:
         return None
     if project and not (Path(project) / src).is_file() and not Path(src).is_file():
         return f"source file {src} does not exist"
+    if project:
+        f = Path(project) / src if (Path(project) / src).is_file() else Path(src)
+        if f.is_file():
+            why = error_page_problem(f.read_text(errors="replace")[:2000], src)
+            if why:
+                return why
     return None if "." in Path(src).name else f"source '{src[:60]}' is neither a web address nor a file"
 
 
@@ -131,6 +164,9 @@ def raw_problem(f, project=None) -> str | None:
     if not path.is_file():
         return f"raw_file {rf} does not exist"
     data = path.read_bytes()
+    why = error_page_problem(data[:2000].decode(errors="replace"), rf)
+    if why:
+        return why
     if f.get("raw_sha256") and hashlib.sha256(data).hexdigest() != f["raw_sha256"]:
         return f"raw_file {rf} changed after the fact was filed"
     import html as _html
@@ -362,10 +398,10 @@ def future(s, today) -> str | None:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources"])
     ap.add_argument("path")
     ap.add_argument("rest", nargs="*")
-    ap.add_argument("--key", required=True)
+    ap.add_argument("--key", default="")
     ap.add_argument("--days", type=int, default=28)
     ap.add_argument("--declined", default="")
     ap.add_argument("--answered-in", default="")
@@ -373,6 +409,15 @@ def main(argv=None):
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
         ap.add_argument("--" + f, default="")
     a = ap.parse_args(argv)
+    if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
+        folder = Path(a.path)
+        if not folder.is_dir():
+            sys.exit(f"{a.path} is not a folder")
+        bad = raw_sources_problems(folder)
+        print("\n".join(bad) or f"sources OK: no saved file in {a.path} says it was an HTTP error page")
+        return 1 if bad else 0
+    if not a.key:
+        ap.error("--key is required")
     from config import PROJECT
     with atomic.locked(record_path(PROJECT, a.key)):      # load, change and save of one record under one lock
         return _command(a)

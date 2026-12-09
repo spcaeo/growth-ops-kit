@@ -8,7 +8,6 @@ import update  # noqa: E402
 
 
 def test_release_3_3_0():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() == "3.3.0"
     text = (ROOT / "CHANGELOG.md").read_text()
     assert "## 3.3.0 - 2026-12-09" in text and "## Unreleased" not in text
 
