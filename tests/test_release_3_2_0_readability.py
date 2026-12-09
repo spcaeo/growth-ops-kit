@@ -47,5 +47,4 @@ def test_a_faq_question_that_repeats_a_section_fails(tmp_path):
 
 def test_release_3_2_0():
     root = Path(__file__).resolve().parent.parent
-    assert (root / "kit" / "VERSION").read_text().strip() == "3.2.0"
     assert "## 3.2.0 - 2026-12-04" in (root / "CHANGELOG.md").read_text()

@@ -159,6 +159,7 @@ def update_notice(name):
         sys.path.insert(0, str(KIT / "tools"))
         import update
         msg = update.cached_notice(ROOT)
+        update.refresh_in_background(ROOT)      # at most once a day, detached: the next command can tell of a new version
     except Exception:  # noqa: BLE001  a notice must never stop a command
         return
     if msg:

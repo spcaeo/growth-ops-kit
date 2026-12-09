@@ -90,7 +90,8 @@ is OK). After that, pick a job from [book/playbooks/](book/playbooks/README.md).
 The kit checks for a new release by itself and tells you what is new. This is on by default.
 
 - **When:** when a Claude Code session starts in a project the kit set up (a small `SessionStart` hook that `growth setup` and
-  `growth wizard --repair` install), and never more than once every 24 hours. `growth update` checks at once.
+  `growth wizard --repair` install), and never more than once every 24 hours. Without the hook, the plain `growth` command
+  looks in the background once a day and prints one line on the next run. `growth update` checks at once.
 - **What it updates:** only a git checkout of the kit that is on branch `main`, has no local changes, and can move forward by a plain
   fast-forward to the newest release tag (`vX.Y.Z`). If `requirements.txt` changed, it installs the add-ons again the way
   `setup.sh` does. Then it prints the headline of each change (`growth update --whats-new` prints them all), and your agent
@@ -98,7 +99,7 @@ The kit checks for a new release by itself and tells you what is new. This is on
 - **What it never does:** change anything when you are on another branch, have edited files, have commits of your own on `main`,
   or have a download without git. You are only told that a new version exists, with the one command to get it. It never
   deletes or overwrites your work, and a failed check (offline, no access) is silent and never delays a session.
-- **What it sends:** nothing about you. A git checkout runs `git fetch --tags` on its own `origin`; a download reads the public
+- **What it sends:** nothing about you. A git checkout lists the release tags of its own `origin` (and fetches only the newest one); a download reads the public
   release list of the repository once, with no account or identifier. A fork checks its own `origin`, so its owner
   decides what a release is.
 - **Turn it off:** `growth update --off` (kept in `~/.growth-ops-kit/config.json`) or `GROWTH_AUTO_UPDATE=0` in your

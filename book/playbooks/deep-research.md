@@ -202,13 +202,13 @@ yet, and real people's words (stage 5) are still missing.
   together. The keyword tool put both phrases in one "parent topic". Check siblings' index history (stage 2) and parent
   topics (stage 4) before planning the page.
 - **The keyword tool reads a comma list in the address as one phrase.** Paste the list into its keyword box instead.
-- **The "related terms" report** returned only generic phrases (mass texting) for a niche search: use matching terms
+- **The "related terms" report** returned only broad, generic phrases for a niche search: use matching terms
   per seed phrase instead.
 - **A data marketplace login that was not the owner's.** The connected account belonged to another team. Check the
   account before spending; spend nothing when it is unclear.
 - **Unreadable sources:** a large forum blocked by the browser extension, another behind a robot check, a vendor help
   centre behind a sign-in. Record them as "not readable" and use the next primary source.
-- **A neighbouring platform already does the job.** A large fleet platform already sends its own text alerts, which
+- **A neighbouring platform already does the job.** A large platform the readers already use already sends the same alerts itself, which
   made the obvious pitch weak. Read the neighbours' own help pages before writing a pitch.
 - **Old rule pages.** A regulator's fact sheet carried 2013 penalty amounts. Check the current amounts before quoting.
 - **A question put to the owner that the project's own files already answered.** Read the product facts and earlier

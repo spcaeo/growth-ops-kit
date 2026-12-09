@@ -161,19 +161,27 @@ _SLUG = re.compile(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 
 def repo_slug(root: Path) -> str:
     """owner/repo of this checkout's origin (a fork checks its own origin); the public kit when it cannot be told."""
+    if not is_checkout(root):
+        return DEFAULT_REPO      # a kit folder inside someone else's repository must never read that repository's releases
     rc, out = git(root, "remote", "get-url", "origin")
     m = _SLUG.search(out) if rc == 0 else None
     return f"{m.group(1)}/{m.group(2)}" if m else DEFAULT_REPO
 
 
 def fetch_latest_git(root: Path, budget: Budget) -> str:
-    rc, out = git(root, "fetch", "--tags", "--quiet", "origin", timeout=budget.left(6))
+    # Read the release tags from origin without fetching them all: a tag moved upstream, or a local tag of the same name,
+    # makes `git fetch --tags` fail ("would clobber existing tag") and would stop every later check.
+    rc, out = git(root, "ls-remote", "--tags", "--refs", "origin", "refs/tags/v*", timeout=budget.left(6))
     if rc != 0:
         raise CheckFailed("Could not reach the kit's origin repository to look for a new version" + (f" ({out.splitlines()[-1]})." if out else "."))
-    rc, out = git(root, "tag", "--list", "v*")
-    latest = pick_latest(out.splitlines()) if rc == 0 else None
+    latest = pick_latest([l.split("refs/tags/", 1)[-1] for l in out.splitlines() if "refs/tags/" in l])
     if not latest:
         raise CheckFailed("The origin repository has no release tags (vX.Y.Z), so there is nothing to compare with.")
+    if newer(latest, current_version(root)):
+        # Fetch only that release's tag (forced: the release on origin is the one to trust).
+        ref = f"+refs/tags/v{latest}:refs/tags/v{latest}"
+        if git(root, "fetch", "--quiet", "--no-tags", "origin", ref, timeout=max(1.0, budget.left(6)))[0] != 0:
+            raise CheckFailed(f"Found release v{latest} on origin but could not download it.")
     return latest
 
 
@@ -251,13 +259,16 @@ def do_update(root: Path, latest: str) -> dict:
     rc, old = git(root, "rev-parse", "HEAD")
     if rc != 0:
         return {"ok": False, "error": "Could not read the kit's current commit."}
-    rc, out = git(root, "merge", "--ff-only", "--quiet", tag_ref(latest), timeout=60)
+    rc, out = git(root, "merge", "--ff-only", "--quiet", tag_ref(latest), timeout=30)
     if rc != 0:
         return {"ok": False, "error": "git could not move the kit forward" + (f" ({out.splitlines()[-1]})." if out else ".")}
     deps_note = ""
     if git(root, "diff", "--quiet", old, "HEAD", "--", "requirements.txt")[0] == 1:
         ok, note = reinstall_deps(root)
         deps_note = "" if ok else note
+        if ok and "playwright" in git(root, "diff", old, "HEAD", "--", "requirements.txt")[1].lower():
+            # A new browser library needs its matching browser; setup.sh downloads it only when asked (--browsers).
+            deps_note = f"The headless browser library changed. If you use the browser checks, run: bash {root}/setup.sh --browsers"
     return {"ok": True, "deps_note": deps_note, "error": ""}
 
 
@@ -452,6 +463,31 @@ def cached_notice(root: Path = KIT_ROOT) -> str:
     return ""
 
 
+def refresh(root: Path = KIT_ROOT) -> int:
+    """Look for a new version and remember it; change no file and print nothing. Run in the background by the plain `growth`
+    command at most once a day, so a user without the session-start hook still hears about new versions."""
+    try:
+        if not enabled() or not parse_version(current_version(root)):
+            return 0
+        with atomic.locked(home() / "update-run", timeout=0):
+            run_check(root, Budget(START_BUDGET), False, load_state())
+    except Exception:  # noqa: BLE001  a background check is silent, whatever happens
+        pass
+    return 0
+
+
+def refresh_in_background(root: Path = KIT_ROOT) -> bool:
+    """Start `refresh` as a detached process when a check is due. True when one was started. Never raises, never waits."""
+    try:
+        if not enabled() or os.environ.get("GROWTH_UPDATE_BACKGROUND") == "0" or not due(load_state()):
+            return False
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--refresh"], cwd=str(root),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def manual(root: Path, check_only: bool) -> int:
     try:
         with atomic.locked(home() / "update-run", timeout=MANUAL_BUDGET):
@@ -513,7 +549,10 @@ def main(argv=None, root: Path = KIT_ROOT) -> int:
     g.add_argument("--whats-new", nargs="?", const="", metavar="VERSION", help="print the release notes newer than VERSION (default: since the last one shown)")
     g.add_argument("--off", action="store_true", help="turn the automatic update at session start off")
     g.add_argument("--on", action="store_true", help="turn the automatic update at session start on (the default)")
+    g.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)   # the plain `growth` command's quiet background check
     a = ap.parse_args(argv)
+    if a.refresh:
+        return refresh(root)
     if a.on_start:
         out = on_start(root)
         if out:

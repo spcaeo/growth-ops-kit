@@ -8,6 +8,7 @@ import pytest
 sys.dont_write_bytecode = True                    # nothing is written inside the kit while the tests run
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"       # ... and neither do the tools the tests start
 os.environ["GROWTH_NO_REFRESH"] = "1"               # the status line never starts a background doctor during tests
+os.environ["GROWTH_UPDATE_BACKGROUND"] = "0"         # the plain growth command never starts a background update check during tests
 
 ROOT = Path(__file__).resolve().parent.parent
 KIT = ROOT / "kit"

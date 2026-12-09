@@ -155,7 +155,8 @@ class BrowserPool:
     def __init__(self, capacity: int, project=None, folder=None):
         self.capacity = max(1, int(capacity))
         tag = hashlib.sha1(str(Path(project).resolve() if project else "kit").encode()).hexdigest()[:12]
-        self.folder = Path(folder) if folder else Path(tempfile.gettempdir()) / f"growth-browser-pool-{tag}"
+        uid = os.getuid() if hasattr(os, "getuid") else 0     # /tmp is shared between users on Linux: one pool folder each
+        self.folder = Path(folder) if folder else Path(tempfile.gettempdir()) / f"growth-browser-pool-{uid}-{tag}"
         self._local = threading.BoundedSemaphore(self.capacity)
         self.waited = 0.0
 

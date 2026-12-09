@@ -534,3 +534,54 @@ def test_the_workspace_settings_get_the_hook_pinned_to_the_project(tmp_path, mon
     assert start.count("update --on-start") == 1 and f'GROWTH_PROJECT=\\"{folder.resolve()}\\"' in start
     assert harness.install_workspace(folder, cfg) == []
     assert harness.workspace_ok(folder, cfg) is True
+
+
+# ---- review fixes before 3.3.0 ------------------------------------------------------------------------------------------
+
+def test_a_kit_folder_inside_another_repo_never_reads_that_repos_releases(tmp_path):
+    outer = tmp_path / "outer"
+    (outer / "tools" / "growth-ops-kit").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(outer)], check=True)
+    subprocess.run(["git", "-C", str(outer), "remote", "add", "origin", "https://github.com/someco/private-site.git"], check=True)
+    assert update.repo_slug(outer / "tools" / "growth-ops-kit") == update.DEFAULT_REPO
+
+
+def test_a_clashing_local_tag_does_not_stop_updates(world, clock, capsys):
+    """A local tag with the release's name (or a tag moved upstream) made `git fetch --tags` fail on every check."""
+    G(world.kit, "tag", "v3.3.0")              # the user's own tag, on the old commit
+    world.release("3.3.0", "Brand new thing")
+    assert update.fetch_latest_git(world.kit, update.Budget(5)) == "3.3.0"
+    assert update.main([], root=world.kit) == 0
+    assert world.version() == "3.3.0" and "Brand new thing" in capsys.readouterr().out
+
+
+def test_a_changed_browser_library_says_to_fetch_the_browser(world, clock, monkeypatch, capsys):
+    monkeypatch.setattr(update, "reinstall_deps", lambda root: (True, ""))
+    world.release("3.3.0", requirements="pytest==8.0.0\nplaywright==1.99.0\n")
+    assert update.main([], root=world.kit) == 0
+    assert "setup.sh --browsers" in capsys.readouterr().out
+
+
+def test_the_whole_update_fits_inside_the_hook_time_limit():
+    import harness
+    assert update.PIP_TIMEOUT + 30 + 8 < harness.START_TIMEOUT
+
+
+def test_the_background_refresh_remembers_a_new_version_without_changing_files(world, clock, capsys):
+    world.release("3.3.0")
+    assert update.main(["--refresh"], root=world.kit) == 0
+    assert capsys.readouterr().out == ""
+    assert update.load_state()["latest_seen"] == "3.3.0" and world.version() == "3.2.0"
+    assert "3.3.0 is available" in update.cached_notice(world.kit)
+
+
+def test_the_background_refresh_starts_only_when_a_check_is_due(world, clock, monkeypatch):
+    monkeypatch.delenv("GROWTH_UPDATE_BACKGROUND", raising=False)
+    started = []
+    monkeypatch.setattr(update.subprocess, "Popen", lambda *a, **k: started.append(a))
+    assert update.refresh_in_background(world.kit) is True and len(started) == 1
+    update.save_state(last_check=update.now())
+    assert update.refresh_in_background(world.kit) is False and len(started) == 1
+    monkeypatch.setenv("GROWTH_AUTO_UPDATE", "0")
+    update.save_state(last_check=0)
+    assert update.refresh_in_background(world.kit) is False
