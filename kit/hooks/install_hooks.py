@@ -201,11 +201,20 @@ def cmd_kit(remove=False):
         print(remove_hook(hook) if remove else write_hook(hook, body))
 
 
+def is_kit_checkout(top: Path) -> bool:
+    """True when a repository's top folder is a copy of this kit (its demo project, or a project folder put inside the kit)."""
+    return (top / "growth").is_file() and (top / "kit" / "kits.json").is_file()
+
+
 def cmd_project(remove=False):
     from config import require_project
     project = require_project()
     if not (project / ".git").exists() and subprocess.run(["git", "-C", str(project), "rev-parse"], capture_output=True).returncode:
         sys.exit(f"{project} is not inside a git repository; run git init there first.")
+    top = Path(git(project, "rev-parse", "--show-toplevel"))
+    if is_kit_checkout(top):
+        sys.exit(f"{project} sits inside a copy of the kit itself ({top}); project hooks would land in the kit's own repository "
+                 "and block its commits. Give the project its own repository (git init in the project folder) first.")
     for name, body in (("pre-commit", project_hook(project)), ("commit-msg", project_msg_hook(project))):
         hook = hooks_dir(project) / name
         print(remove_hook(hook) if remove else write_hook(hook, body))

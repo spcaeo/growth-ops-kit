@@ -2,7 +2,56 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
-## Unreleased
+## 3.3.0 - 2026-12-09
+
+Research before writing, a kit that keeps itself up to date, and work that runs side by side. A page READY under 3.2.0
+is READY under 3.3.0: no page rule changed.
+
+**Deep research before any page is written** (a real project's owner, 8 Dec 2026: pages came out thin and read like an
+FAQ; the research, the writing and the use of Search Console were all judged wrong).
+- **New playbook [deep-research](book/playbooks/deep-research.md) (trial 0.2.0)** and the `/deep-research` skill
+  (`kit/skills/deep-research/`): nine stages for one core search: who searches, our own data (with the index history of
+  sibling pages), the top results read in full (page type landing or blog, words, outline, a coverage map), search numbers
+  (the owner's own keyword tool first), real people, facts per section from primary sources, an honest fit check, a
+  section-by-section brief the owner approves, and writing the page from that brief.
+- **Research stages that do not need each other run side by side**: see the table in the playbook; Google reads stay
+  paced, one turn for all agents together.
+- **A scorecard measures the method itself, on three levels**: (the research, the page, results at day 7, 14, 28 and 56) and
+  on three page types before it becomes 1.0.0, with the first trial's results: the old method missed the page's core
+  search and read no rival pages; the new one found the search, read 9 rival pages and covered 7 of 7 must-haves.
+- The flow (stage C) and the research brief template start every page job with it.
+
+**The kit keeps itself up to date** (`growth update`).
+- **The kit updates itself when a Claude Code session starts:** a project's SessionStart hook checks for a new release (at most once a
+  day, a few seconds at most, silent when offline). On a clean `main` checkout it moves forward to the release tag by
+  itself and reinstalls the add-ons when `requirements.txt` changed; the agent then tells you **what's new** in a few lines.
+- **It never touches your work or your local changes**: another branch, uncommitted changes, commits of your own or a copy without git are left
+  as they are; you are told a new version exists and the one command to get it.
+- **Without the hook you still hear about it:** the plain `growth` command looks for a new version in the background at
+  most once a day and prints one line on the next run (`A new Growth Ops Kit version ... is available: growth update`).
+- On by default. Off: `growth update --off` or `GROWTH_AUTO_UPDATE=0`. By hand: `growth update`, `growth update --check`,
+  `growth update --whats-new`. A fork checks its own origin; a kit folder inside another repository never reads that
+  repository's releases.
+- **Existing projects:** run `growth wizard --repair` once to add the session-start hook (doctor A13 lists a project
+  without it). Copies of 3.2.0 or older update by hand this one time: `git -C <kit folder> pull`.
+
+**Work runs side by side** (`GROWTH_WORKERS`, default the smaller of 8 and the number of processor cores; `1` gives the
+old one-after-another run). A list of every place, what runs together and the limit that applies:
+[docs/parallel-work.md](docs/parallel-work.md).
+- **The gate's browser checks run together (about 20 s down to 7 s)**, up to the browser pool (3 by default); shared measurements are taken once.
+  Measured on the demo page, with the same output byte for byte.
+- **The browser pool is shared across processes and runs**, so several `growth ready` runs at once still use at most the pool.
+- **The inventory fetches pages side by side, a few per host**: at most 4 at a time on a local preview and 2 on any other host; the same
+  `inventory.json` comes out. **`preflight`** runs the gate and the plan checks together.
+- **The tests can run in parallel, in under 2 minutes**: `pip install -r requirements-dev.txt`, then `python3 -m pytest -n 6`: about
+  1 min 45 s instead of 8 min. The plain `pytest` run still works.
+- Kept one at a time on purpose: Google reads, paid indexing requests, and sites that allow one fetch per page.
+
+**Fixed**
+- **Project hooks no longer land in the kit's own repository**: a project inside a copy of the kit (such as the demo
+  project) wrote its git hooks into the kit's shared hooks folder and blocked every commit of the kit; the installer now
+  refuses, and the harness skips with a plain line.
+- Tests that depended on their order (seen only when run in parallel) were fixed.
 
 ## 3.2.0 - 2026-12-04
 

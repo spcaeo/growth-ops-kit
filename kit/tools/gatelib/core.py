@@ -60,16 +60,30 @@ class Check:
     stage: str = "build"            # build: before release; release: after the merge (gate.py page --stage release)
     needs: str = "live"             # what it reads: live (the served page), project (the project folder), nextjs (the site's code)
     where: str = ""                 # the file that defines it, relative to the kit folder (e.g. tools/gatelib/c_seo.py)
+    browser: bool = False           # it opens its own headless browser: the gate may run it beside other browser checks (up to the pool)
 
 
-def check(cid, rule, types=ALL, what="", stage="build", needs="live"):
+# A measurement several checks share (they all read ctx.cache[key]): the gate takes it once, in a browser of its own, side by side
+# with the other browser work, so the checks that follow find it kept. (function, the check files that read it.)
+PREWARM: list = []
+
+
+def prewarm(*files):
+    """Mark `fn(ctx)` as the one browser measurement the checks in `files` (e.g. "c_layout.py") share. It must only fill ctx.cache."""
+    def deco(fn):
+        PREWARM.append((fn, tuple(files)))
+        return fn
+    return deco
+
+
+def check(cid, rule, types=ALL, what="", stage="build", needs="live", browser=False):
     def deco(fn):
         if cid in CHECKS:
             raise ValueError(f"duplicate check id {cid}")
         src = Path(inspect.getsourcefile(fn)).resolve()
         f = src.name
         CHECKS[cid] = Check(cid, rule, tuple(types), what or (fn.__doc__ or "").strip().splitlines()[0], fn, f, stage, needs,
-                            src.relative_to(KIT_DIR).as_posix())
+                            src.relative_to(KIT_DIR).as_posix(), browser)
         return fn
     return deco
 

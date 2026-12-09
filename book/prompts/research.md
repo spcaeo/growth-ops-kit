@@ -8,6 +8,10 @@ Page: `__FILE__` (read it fully first; note every claim). Live path `__URL__`.
 Related pages to read: __RELATED__
 Search results for "__KW__" (from `__PROJECT__/research/serp/`, with People Also Ask): __SERP__
 
+Follow the eight stages of [playbooks/deep-research.md](../playbooks/deep-research.md): one core search, one folder
+(`deep-research/` in the page's own work folder with `PROGRESS.md` and `raw/`), one file per stage, a section-by-section brief at the end. The
+list below is what the stage files must contain.
+
 ## Research questions
 __QUESTIONS__
 
@@ -26,14 +30,17 @@ __QUESTIONS__
 ## Deliver
 One file: `__PROJECT__/research/__SLUG__-research-__DATE__.md` with:
 1. Who searches this and why (intents, ranked; the jobs they need done; their fears). Name the roles.
-2. What the top results offer and the GAPS none of them fill (5 to 10 concrete gaps).
+2. What the top results offer: per page its page type (landing page or blog/guide), words and heading outline; the
+   count of page types per search; a coverage map (what every page covers, what one or two cover, what none covers well).
+   Our own Search Console data and index history, also for sibling pages on the same topic. Search numbers per variant.
 3. The fact base (tables: claim / source / date / confidence), grouped.
 4. Every claim of the current page: true / false / outdated / unsourced, with the fix.
 5. Real pain points with quotes and links.
 6. Ideas for interactive elements a reader would actually use (for Brightline: a "what will my lawn cost" calculator
    on an entered lawn size): each with what it does, what data it needs, where the data comes from. Practical, not
    decoration.
-7. A proposed outline in reader-stage order (question, answer, proof, next step), the main path short, detail in folds.
+7. An honest fit check (reader need / product does, partly, does not / what the page says), then the brief section by
+   section: reader question, must-haves, facts with raw files, keep/cut/add with the reader reason, a plain heading.
 8. What you could not verify.
 
 ## Rules

@@ -133,3 +133,23 @@ def test_kit_commit_msg_hook_blocks_in_the_main_checkout_and_in_a_linked_worktre
         bad = sh(where, "git", "commit", "-qm", "the Initech run")
         assert bad.returncode != 0 and "commit-msg BLOCKED" in (bad.stdout + bad.stderr), where
         assert sh(where, "git", "commit", "-qm", "neutral words").returncode == 0, where
+
+
+def test_project_inside_a_kit_copy_gets_no_hooks(tmp_path):
+    """A project folder inside a copy of the kit (like the demo project) must not write hooks into the kit's own repository:
+    on 9 Dec 2026 that blocked every commit of the kit's worktrees."""
+    kit = tmp_path / "kitcopy"
+    (kit / "kit").mkdir(parents=True)
+    (kit / "growth").write_text("#!/bin/sh\n")
+    (kit / "kit" / "kits.json").write_text("{}")
+    sh(kit, "git", "init", "-q")
+    p = kit / "examples" / "proj"
+    (p / "docs").mkdir(parents=True)
+    (p / "growth.json").write_text(json.dumps({"name": "T", "site_url": "https://t.example"}))
+    r = install(p, "project")
+    assert r.returncode != 0 and "inside a copy of the kit" in (r.stdout + r.stderr)
+    assert not (kit / ".git" / "hooks" / "pre-commit").exists()
+    sys.path.insert(0, str(ROOT / "kit" / "tools"))
+    import harness
+    out = harness.install_git_hooks(p, {})
+    assert out and out[0].startswith("hooks skipped") and not (kit / ".git" / "hooks" / "pre-commit").exists()

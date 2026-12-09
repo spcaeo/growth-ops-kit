@@ -2,7 +2,8 @@
 """The agent harness of a project, installed and checked as one set (library; `growth wizard --repair` installs what is missing,
 doctor A13 lists each piece).
 
-Pieces: the Stop hook (with a status message), the workflow guard (when this kit has one), the status line (bars), the
+Pieces: the Stop hook (with a status message), the SessionStart hook (the kit's own update check, `growth update --on-start`),
+the workflow guard (when this kit has one), the status line (bars), the
 permissions block (allow the kit's own commands and read-only git; deny pushes, deploys, a live crawl, ref and hook changes,
 owner-only commands and editing the protected files), the skills, the project CLAUDE.md
 "before you act" lines, and the git hooks. Installing never overwrites what the owner set: a missing entry is added, an
@@ -43,6 +44,9 @@ Before you act (written by `growth wizard`; edit outside these markers):
 """
 STAGE_MESSAGE = "Re-reading the page checkpoints"
 STOP_MESSAGE = "Checking every owner message is logged and every rule has its check"
+START_MESSAGE = "Checking for a new Growth Ops Kit version"
+START_MATCHER = "startup|resume"      # not after /clear or a compaction: the check already ran for this session
+START_TIMEOUT = 150                   # seconds; the check itself stops after about 8, only a changed requirements.txt takes longer
 # Read-only git only. `git branch*` was here once and allowed `git branch -f main <sha>` / `git branch -D main` (audit C4).
 READ_ONLY_GIT = ["status", "log", "diff", "show", "branch --list", "branch --show-current", "worktree list", "rev-parse", "remote -v"]
 # Owner-only acts: the agent may not run them (growth approve needs the owner's own terminal anyway).
@@ -86,6 +90,24 @@ def _refresh(c: str, wanted: str) -> str:
     if c.startswith(OURS) and ("command -v growth" in c or "${GROWTH_KIT:-" in c) and c != wanted:
         return wanted
     return c
+
+
+def _start_entry(command: str) -> dict:
+    return {"matcher": START_MATCHER, "hooks": [{"type": "command", "command": command, "statusMessage": START_MESSAGE, "timeout": START_TIMEOUT}]}
+
+
+def _merge_start_hook(hooks: dict, command: str) -> None:
+    """Add the update check to hooks["SessionStart"] when no entry runs it yet; a kit path that moved is refreshed. Other
+    SessionStart hooks of the owner are never touched."""
+    start = hooks.setdefault("SessionStart", [])
+    if "update --on-start" not in json.dumps(start):
+        start.append(_start_entry(command))
+        return
+    for entry in start:
+        for h in entry.get("hooks", []):
+            if "update --on-start" in h.get("command", ""):
+                h["command"] = _refresh(h["command"], command)
+                h.setdefault("statusMessage", START_MESSAGE)
 
 
 def venv_python() -> str:
@@ -183,6 +205,7 @@ def install(folder: Path, name: str, site: str, kit_root: Path = KIT_ROOT, permi
                     h["command"] = _refresh(h["command"], stage_command)
         if not post:
             del cfg_s["hooks"]["PostToolUse"]
+        _merge_start_hook(cfg_s["hooks"], f"{run_growth()} update --on-start".replace(str(KIT_ROOT), str(kit_root)))
         if "statusLine" not in cfg_s:       # the owner watches the open task tick off at the bottom of the window (never replaced)
             cfg_s["statusLine"] = {"type": "command", "padding": 0, "command": status_command, "refreshInterval": REFRESH_SECONDS}
         elif "${GROWTH_KIT:-" in str(cfg_s["statusLine"].get("command", "")) and "statusline.py" in cfg_s["statusLine"]["command"]:
@@ -254,6 +277,7 @@ def install_workspace(project: Path, cfg: dict | None = None, kit_root: Path = K
         if "hook stage" not in json.dumps(hooks.get("PostToolUse", [])):
             hooks.setdefault("PostToolUse", []).append({"matcher": "Bash", "hooks": [{"type": "command",
                                                         "command": pinned(project, "hook stage", kit_root), "statusMessage": STAGE_MESSAGE}]})
+        _merge_start_hook(hooks, pinned(project, "update --on-start", kit_root))
         if json.dumps(s, sort_keys=True) != before:
             atomic.write_json(settings, s, indent=2)
             return [settings]
@@ -261,12 +285,13 @@ def install_workspace(project: Path, cfg: dict | None = None, kit_root: Path = K
 
 
 def workspace_ok(project: Path, cfg: dict | None = None) -> bool | None:
-    """None when there is no workspace; else True when its settings show the bar and run the Stop hook."""
+    """None when there is no workspace; else True when its settings show the bar and run the Stop hook and the update check."""
     ws_dir = workspace_of(project, cfg)
     if not ws_dir:
         return None
     s = _load(ws_dir / ".claude" / "settings.json")
-    return "statusline" in str((s.get("statusLine") or {}).get("command", "")) and "hook stop" in json.dumps(s.get("hooks", {}).get("Stop", []))
+    return ("statusline" in str((s.get("statusLine") or {}).get("command", "")) and "hook stop" in json.dumps(s.get("hooks", {}).get("Stop", []))
+            and "update --on-start" in json.dumps(s.get("hooks", {}).get("SessionStart", [])))
 
 
 def _project_cfg(folder: Path) -> dict:
@@ -294,6 +319,10 @@ def install_git_hooks(project: Path, cfg: dict) -> list[str]:
     out = []
     if not git_repo_of(project):
         subprocess.run(["git", "init", "-q", str(project)], check=False)
+    top = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+    if top and (Path(top) / "growth").is_file() and (Path(top) / "kit" / "kits.json").is_file():
+        # The project sits inside a copy of the kit (its demo project): its hooks would block the kit's own commits.
+        return [f"hooks skipped: {project} is inside the kit's own repository ({top})"]
     inst = KIT_DIR / "hooks" / "install_hooks.py"
     env = {**os.environ, "GROWTH_PROJECT": str(project)}
     jobs = [["project"]]
@@ -324,6 +353,11 @@ def check(project: Path, cfg: dict) -> list[tuple[str, str, str, str]]:
     out.append(("Workflow guard (hook stage)", "ok" if stage and all(h.get("statusMessage") for h in stage) else "todo",
                 "the stage hook re-reads the page checkpoints after each task step" if stage and all(h.get("statusMessage") for h in stage)
                 else "no `hook stage` PostToolUse hook (or no statusMessage), so checkpoints are not re-read at each stage", fix))
+    start = [h for e in settings.get("hooks", {}).get("SessionStart", []) for h in e.get("hooks", []) if "update --on-start" in h.get("command", "")]
+    out.append(("Update check at session start (SessionStart hook)", "ok" if start and all(h.get("statusMessage") for h in start) else "todo",
+                "a new session checks for a new kit version once a day and says what is new (turn off: growth update --off)"
+                if start and all(h.get("statusMessage") for h in start)
+                else "no `update --on-start` SessionStart hook (or no statusMessage), so a new kit version goes unnoticed", fix))
     wok = workspace_ok(project, cfg)
     if wok is not None:
         out.append(("Workspace progress bar", "ok" if wok else "todo",

@@ -1,0 +1,6 @@
+# For people who work ON the kit (not needed to use it). Install after requirements.txt:
+#   python3 -m pip install -r requirements.txt -r requirements-dev.txt
+# pytest-xdist: runs the tests side by side. `python3 -m pytest -q -n 6` (or -n auto) takes about a fifth of the time of the plain
+#               run (8 minutes down to under 2 on a 14-core Mac). Every test makes its own temp folders and picks its own free
+#               port, so they do not clash. The plain `python3 -m pytest -q` still works without this package.
+pytest-xdist==3.8.0
