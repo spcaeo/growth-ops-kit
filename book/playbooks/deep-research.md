@@ -1,15 +1,18 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.1.0
-updated: 2026-12-08
+version: 0.2.0
+updated: 2026-12-09
 license: CC BY 4.0
 ---
 
 # Playbook: deep research before any page is written
 
-**Version 0.1.0 (trial) · 8 Dec 2026.** Being tried on one real page first. It becomes 1.0.0 when the owner approves the
-trial page's brief and the page's numbers are measured. Until then, treat each stage as required, and add what the trial
-teaches to "Traps we already fell into".
+**Version 0.2.0 (trial) · 9 Dec 2026.** Tried on one real page (an industry landing page); the brief was approved and the
+page written from it. It becomes 1.0.0 when the scorecard below passes on three page types. Until then, treat each stage
+as required, and add what each trial teaches to "Traps we already fell into".
+
+0.2.0 adds: stages run side by side where they can; a fallback for stage 5 when forums are blocked; stage 9, writing from
+the brief; the scorecard that measures the method; and the first trial's results.
 
 ## Why this playbook exists
 
@@ -38,9 +41,33 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
    top queries per page; read every 93-day window back to the start of the data you need).
 2. Make the folder `deep-research/` inside the page's own work folder (for example `deliverables/<row>/deep-research/`) with `PROGRESS.md` (a stage table: stage, status, output file;
    and a log with a time on every line) and `raw/` (every source read, saved the same day, word for word for the parts used).
-3. Open a task with the eight stages as steps (`growth tasks add`, then `growth tasks step`). Tick each step with its
+3. **Read what the project already knows before calling anything "open":** its product facts file, its brand rules and
+   earlier research records. In the trial a fact was put to the owner as an open question while the answer sat in the
+   project's own product facts file.
+4. Open a task with the nine stages as steps (`growth tasks add`, then `growth tasks step`). Tick each step with its
    output file as it finishes.
-4. Tell the owner the plan in a few lines, and give one short progress line per finished stage.
+5. Tell the owner the plan in a few lines, and give one short progress line per finished stage.
+
+## Run stages side by side
+
+The stages are numbered for the brief, not for the clock. Start every stage whose inputs exist, at the same time (one
+agent or one browser tab each, inside the project's limits on agents and browsers):
+
+| Stage | Needs first | Runs alongside |
+|---|---|---|
+| 1 Who searches | nothing | 2, 4, 5 |
+| 2 Our own data | nothing | 1, 4, 5 |
+| 3 Top results read in full | the result list from stage 1 | 2, 4, 5; the pages themselves are read side by side (they are not Google) |
+| 4 Search numbers | nothing (the core search) | 1, 2, 3, 5 |
+| 5 Real people | nothing | all of 1 to 4 |
+| 6 Facts per section | the must-haves and gaps from stage 3 | facts already known to be needed can start at once |
+| 7 Fit check | 1, 3 and 6 | nothing |
+| 8 Brief | 1 to 7 | nothing |
+| 9 Writing | the owner's yes to 8 | nothing |
+
+Limits that stay serial whatever the speed: Google reads go through `growth pace google`, one turn for all agents together;
+a site marked no-crawl gets one fetch per page; the owner's keyword tool is read in one tab. In the trial, stages 1 to 7 took
+about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the time of 1 and 3.
 
 ## Steps
 
@@ -82,6 +109,11 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 ### Stage 5. Real people
 - Forums, communities, reviews, Q&A: the readers' own words for their pains and questions. Short quotes with links.
 - A site behind a robot check or blocked by the browser: write "not readable" and move on. Never get round a check.
+- **When the forums are closed, use the next sources of the readers' own words**, in this order: People also ask and
+  related searches (stage 1); the wording of the page's own Search Console queries (stage 2); review sites' public
+  reviews of the tools the reader uses (the complaints are the pains); public Q&A on the vendor help pages read in stage 6;
+  the project's own support or sales notes (anonymised, never names or numbers). Record which ones were used. In the trial
+  the two big forums were unreadable and this stage stayed empty; it is the method's weakest stage so far.
 
 ### Stage 6. Facts for each section
 - For each must-have and each gap: the facts it needs, from **primary sources** (the official text of a law or rule,
@@ -109,10 +141,58 @@ Then: the page type, the core search and its variants, which sibling page owns w
 (searches and pages to watch at day 7, 14, 28 and 56). The owner sees a short summary in chat plus the file, and says
 yes before any writing starts.
 
+### Stage 9. Write from the brief (only after the owner's yes)
+- Write the page section by section from the brief, in its order, with its headings. A section the brief does not have
+  is not written; a fact the brief does not point to is not used.
+- Example messages and templates use **[brackets]** for the details (`Load [id]: pickup moved to [time]`), never made-up
+  numbers: invented figures fail the number check and read as real data.
+- **Run the project's page checks on the draft before the owner sees it** (the article gate or `growth gate`): banned
+  claims, sourced numbers, paragraph length, each page linked once, the closing call. In the trial the check caught a
+  sentence the owner's rules ban, before anyone read it.
+- Keep the old version untouched beside the new one; score both on level 2 of the scorecard below and show the owner the
+  table with the draft.
+- The independent review and the usual release steps of the page's own playbook follow; this playbook ends at the draft.
+
+## Measure the method: the scorecard
+
+The method is judged on three levels, on more than one kind of page. Keep `scorecard.md` in the `deep-research/` folder.
+
+| Level | When | Measures |
+|---|---|---|
+| 1. The research | after stage 8 | core search found from data; top pages read in full; page type checked; search numbers; sibling pages checked; real people's words; facts from primary sources; fit check; a plan per section; time and money spent |
+| 2. The page | after stage 9, before the owner reads | must-haves covered (of the coverage map); gaps covered; reader needs from the fit table answered; pains told as real moments; question headings (FAQ only); claims proven false or unsourced (0); the owner's own read |
+| 3. Results | day 7, 14, 28 and 56 after going live | indexed with no gap days; average position of the core search; showings and clicks; variant searches that show the page; search and AI visits and leads; sibling pages keep their own searches |
+
+Run it on three page types before 1.0.0: an industry or use-case landing page, a blog post, and a money or comparison
+page. Pass: all three win levels 1 and 2, and none does worse than before at level 3 by day 28. A small search (tens a
+month) gives small numbers, so day 56 counts more than day 7.
+
+## First trial: what the method changed (an industry landing page, 8-9 Dec 2026)
+
+Old method vs this playbook, on the same page:
+
+| Measure | Old method | This playbook |
+|---|---|---|
+| Core search found from the page's own data | no ("no queries named") | yes, with its showings and position |
+| Top results read in full | 0 pages | 9 rival pages plus ours, page type of each |
+| Page type checked against what wins | no | yes (landing pages won 6 of 8 and 7 of 8 in two markets) |
+| Sibling page competition | not checked | found (two pages dropped from the index together) and split by audience |
+| Reader needs in a fit table | none | 12, of which 4 the product does not meet, each with what to do instead |
+| Must-haves covered by the page | 6 of 7 | 7 of 7 |
+| Gaps no top result covers, covered | 3.5 of 4 | 4 of 4 |
+| Question headings | 10 of 10 | 3, the FAQ only |
+| Time and money | not recorded | about 75 minutes of research, nothing spent |
+
+Fair note: the old draft already had good, sourced facts. What it lacked was the frame: the readers' problems, the page
+type, the honest fit and the split with a sibling page. The old method's research was weak at understanding the search
+and the reader, and strong at checking facts; this playbook keeps the second and adds the first. Level 3 is not measured
+yet, and real people's words (stage 5) are still missing.
+
 ## Checks
 
 - Every stage file exists and is ticked in the task with its output.
 - Every fact in stage 6 and every claim in the brief points to a raw file read on a stated date.
+- Stages with no inputs between them were started together (see "Run stages side by side"), and `PROGRESS.md` shows it.
 - Every finding is marked **proven** (from data or a source), **likely** (a reading of the evidence) or **untested** (a plan).
 - The brief has no section without a reader question, and no reader need from stage 7 is missing.
 
@@ -131,11 +211,17 @@ yes before any writing starts.
 - **A neighbouring platform already does the job.** A large fleet platform already sends its own text alerts, which
   made the obvious pitch weak. Read the neighbours' own help pages before writing a pitch.
 - **Old rule pages.** A regulator's fact sheet carried 2013 penalty amounts. Check the current amounts before quoting.
+- **A question put to the owner that the project's own files already answered.** Read the product facts and earlier
+  research first (Before you start, step 3).
+- **Made-up numbers in example texts** failed the number check; use [brackets].
+- **A banned sentence reached the draft** (a free extra the owner never wants mentioned). The page check caught it; run it
+  before the owner reads (stage 9).
 - **The old method's outputs:** about 97% question headings and rebuilt pages shorter than the old ones. Stage 8's
   heading and length rules exist because of this.
 
 ## Done when
 
 The eight stage files exist, the task's steps are ticked with their outputs, `PROGRESS.md` says every stage is done
-(or blocked, with the reason), and the owner said yes to the stage 8 brief. Only then does the page's playbook move on
-to writing.
+(or blocked, with the reason), and the owner said yes to the stage 8 brief. Then stage 9: the draft is written from the
+brief, passes the project's page checks except the independent review, and is scored on level 2 of the scorecard beside
+the old version. The page's own playbook takes it from there.

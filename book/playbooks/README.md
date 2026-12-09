@@ -16,7 +16,7 @@ the site's code run inside the site repo or a worktree of it.
 
 | Playbook | The job | Who approves |
 | --- | --- | --- |
-| [deep-research](deep-research.md) | **Before any page is written:** eight stages of research for one core search (readers, our data, top results read in full with page types and a coverage map, search numbers, real people, facts per section, fit check) ending in a section-by-section brief | owner approves the brief before writing |
+| [deep-research](deep-research.md) | **Before any page is written:** nine stages for one core search (readers, our data, top results read in full with page types and a coverage map, search numbers, real people, facts per section, fit check, a section-by-section brief, then writing from it), run side by side where they can, with a scorecard that measures the method | owner approves the brief before writing |
 | [agent-steps](agent-steps.md) | The steps for any agent that changes a page, in order, with stop points | the lead |
 | [cro-audit](cro-audit.md) | Audit a page for conversion, the same way and depth for every page, then fix | lead |
 | [money-page](money-page.md) | A service page, pricing or home: the questioning guide, one page at a time with two owner check-ins, measuring after go-live | lead; owner at both check-ins |
