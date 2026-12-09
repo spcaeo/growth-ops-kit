@@ -62,6 +62,8 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
    deliverable folder (session tools may write files into the current folder). Times in the log come from the tools
    (`growth tasks step`, `growth tasks tick`), never typed by hand.
 
+The task steps (copied by `growth tasks add ... --playbook deep-research`):
+
 <!-- growth-steps -->
 1. Before you start: core search from data (stage 0), the project's own facts and earlier research read, `deep-research/` folder with PROGRESS.md and raw/ made
 2. Stage 1. Who searches and what they want
@@ -102,7 +104,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Read Google for the core search in the primary market and a second market (`growth pace google` before every read;
   add `pws=0`; one request at a time). Save: AI answer (yes/no and what it covers), the organic order, People also ask,
   related searches.
-- **Read Google with the page-text read, not a page script**: browser extensions block scripts on result pages.
+- **Read Google with the browser tool's read-the-page-text action, not a script run in the page**: browser extensions block scripts on result pages.
 - **Check for the browser's real location leaking** into the AI answer and the local results (a second market read can
   show the real city). Set the region in Google's settings, or write the leak in the raw file so nobody counts it as
   that market's answer.
@@ -120,7 +122,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 
 ### Stage 3. The top results, read in full
 - Read the top 8 to 10 pages for the core search, plus 3 to 5 close variants (other phrasings in Search Console or
-  related searches). Read the rendered page (page text if scripts are blocked).
+  related searches). Read the rendered page (use the browser tool's read-the-page-text action if scripts are blocked).
 - **Helpers get full URLs copied from the results**, never the shortened address Google displays (the shortened form was
   wrong 4 times out of 11). Name a fallback reader in the helper brief: a plain page request, if the browser read fails.
 - Every saved page starts with a header (address, read date, HTTP status). A page read with an HTTP 4xx or 5xx answer is
@@ -282,7 +284,7 @@ Both pages already had strong, current facts. What the method found was not wron
 
 ## Done when
 
-The eight research stage files exist (stages 1 to 8), the task's steps are ticked with their outputs, and `PROGRESS.md`
+The eight research stage files exist (stages 1 to 8, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
 says every stage is done (or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks except the independent review, and is scored on level 2 of the scorecard beside the old
 version. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from

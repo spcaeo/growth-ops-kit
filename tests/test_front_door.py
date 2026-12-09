@@ -103,6 +103,9 @@ def test_a_job_from_start_to_check_and_status(tmp_path):
         assert job.stdout.rstrip().splitlines()[-1].startswith("Next:") and (proj / "research" / "briefs" / "blog__post-a.md").is_file()
         task = json.loads((proj / "docs" / "tasks.json").read_text())["tasks"][-1]
         assert task["page"] == {"path": "/blog/post-a", "type": "post", "key": "blog__post-a", "playbook": "update-post"} and task["steps"]
+        sys.path.insert(0, str(ROOT / "kit" / "tools"))
+        import playbook_lines
+        assert len(task["steps"]) == len(playbook_lines.lines("update-post"))      # tasks add copied them; growth page did not add them again
         again = growth(tmp_path, "page", "/blog/post-a", cwd=proj)
         assert "already open: T2" in again.stdout
         status = growth(tmp_path, "status", cwd=proj).stdout

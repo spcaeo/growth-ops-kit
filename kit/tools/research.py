@@ -108,17 +108,43 @@ def _project(project):
         return None
 
 
-ERROR_HEADER = re.compile(r"(?i)\bHTTP[ /:]*(?:\d(?:\.\d)?[ :]+)?([45]\d\d)\b|^\s*(?:http )?status\s*[:=]\s*([45]\d\d)\b")
+# A saved source's header says how it was read, in many wordings: "HTTP 404", "HTTP/1.1 500", "HTTP status 404", "HTTP code: 500",
+# "Status code: 404", "(status 404)". A redirect chain ("HTTP 301 -> 404") counts by its last code, so "HTTP 404 -> 200 after retry" is fine.
+HTTP_CODE = re.compile(r"(?i)\b(?:HTTP(?:/\d(?:\.\d)?)?|status)(?:[ :=]+(?:status|code))?[ :=(]*\s*(\d{3})\b")
+HTTP_CHAIN = re.compile(r"(?:->|=>|\u2192)\s*(\d{3})\b")
+HEADER_BYTES = 4096
+HEADER_LINES = 15
+
+
+def _header_lines(text) -> list[str]:
+    """The header the reader wrote: the leading lines up to the first blank line that follows a non-heading line; '#' headings
+    (a page title) are skipped, so an article titled "HTTP 404 errors" is not flagged."""
+    out, seen_body = [], False
+    for line in str(text).splitlines()[:HEADER_LINES]:
+        if not line.strip():
+            if seen_body:
+                break
+            continue
+        if line.lstrip().startswith("#"):
+            continue
+        seen_body = True
+        out.append(line)
+    return out
+
+
+def _head(path) -> str:
+    """Only the first 4 KB of a saved file (it may be a large raw page or a PDF)."""
+    with Path(path).open("rb") as fh:
+        return fh.read(HEADER_BYTES).decode(errors="replace")
 
 
 def error_page_problem(text, name="the saved file") -> str | None:
     """A saved source whose header says it was read with an HTTP 4xx or 5xx answer is an error page, not a source. Only the
-    first lines are read (the header the reader wrote), so an article that talks about "HTTP 404" is not flagged."""
-    for line in str(text).splitlines()[:15]:
-        m = ERROR_HEADER.search(line)
-        if m:
-            code = m.group(1) or m.group(2)
-            return (f"{name} was read with HTTP {code} (its header says so): an error page is not a source; "
+    header lines are read, so an article that talks about "HTTP 404" further down is not flagged."""
+    for line in _header_lines(text):
+        found = HTTP_CHAIN.findall(line) or HTTP_CODE.findall(line)
+        if found and found[-1][0] in "45":
+            return (f"{name} was read with HTTP {found[-1]} (its header says so): an error page is not a source; "
                     "read the page again or find another source, and do not cite this file")
     return None
 
@@ -128,7 +154,7 @@ def raw_sources_problems(folder) -> list[str]:
     out = []
     for f in sorted(Path(folder).rglob("*")):
         if f.is_file() and f.suffix in (".md", ".txt", ".html"):
-            why = error_page_problem(f.read_text(errors="replace")[:2000], f.name)
+            why = error_page_problem(_head(f), f.name)
             if why:
                 out.append(f"{f}: {why}")
     return out
@@ -146,7 +172,7 @@ def source_problem(src, project=None) -> str | None:
     if project:
         f = Path(project) / src if (Path(project) / src).is_file() else Path(src)
         if f.is_file():
-            why = error_page_problem(f.read_text(errors="replace")[:2000], src)
+            why = error_page_problem(_head(f), src)
             if why:
                 return why
     return None if "." in Path(src).name else f"source '{src[:60]}' is neither a web address nor a file"
@@ -164,7 +190,7 @@ def raw_problem(f, project=None) -> str | None:
     if not path.is_file():
         return f"raw_file {rf} does not exist"
     data = path.read_bytes()
-    why = error_page_problem(data[:2000].decode(errors="replace"), rf)
+    why = error_page_problem(data[:HEADER_BYTES].decode(errors="replace"), rf)
     if why:
         return why
     if f.get("raw_sha256") and hashlib.sha256(data).hexdigest() != f["raw_sha256"]:

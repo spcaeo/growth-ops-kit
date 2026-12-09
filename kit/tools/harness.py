@@ -27,7 +27,7 @@ KIT_ROOT = KIT_DIR.parent
 CLAUDE_START, CLAUDE_END = "<!-- growth-harness:start -->", "<!-- growth-harness:end -->"
 CLAUDE_BLOCK = f"""{CLAUDE_START}
 Before you act (written by `growth wizard`; edit outside these markers):
-- The workflow is the rule: every job is a task. Open it with `growth tasks add`, copy the playbook's steps into it, tick each
+- The workflow is the rule: every job is a task. Open it with `growth tasks add ... --playbook <name>` (it copies the playbook's steps into the task), tick each
   step with its proof. Setup itself is task "Project setup".
 - Re-read the job's checkpoints at the start of each stage, not only at the start of the job.
 - Show progress: the status bar at the bottom of the window follows the open task; say which step you are on, and never go
