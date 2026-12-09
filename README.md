@@ -85,6 +85,34 @@ Then, in your agent (Claude Code), open the project folder and type `/onboard`: 
 (it asks one question at a time, fills `growth.json`, `BRAND.md` and `SETUP.md`, and stops when `growth doctor` says every step
 is OK). After that, pick a job from [book/playbooks/](book/playbooks/README.md).
 
+## Staying up to date
+
+The kit checks for a new release by itself and tells you what is new. This is on by default.
+
+- **When:** when a Claude Code session starts in a project the kit set up (a small `SessionStart` hook that `growth setup` and
+  `growth wizard --repair` install), and never more than once every 24 hours. `growth update` checks at once.
+- **What it updates:** only a git checkout of the kit that is on branch `main`, has no local changes, and can move forward by a plain
+  fast-forward to the newest release tag (`vX.Y.Z`). If `requirements.txt` changed, it installs the add-ons again the way
+  `setup.sh` does. Then it prints the headline of each change (`growth update --whats-new` prints them all), and your agent
+  tells you at the start of its first reply.
+- **What it never does:** change anything when you are on another branch, have edited files, have commits of your own on `main`,
+  or have a download without git. You are only told that a new version exists, with the one command to get it. It never
+  deletes or overwrites your work, and a failed check (offline, no access) is silent and never delays a session.
+- **What it sends:** nothing about you. A git checkout runs `git fetch --tags` on its own `origin`; a download reads the public
+  release list of the repository once, with no account or identifier. A fork checks its own `origin`, so its owner
+  decides what a release is.
+- **Turn it off:** `growth update --off` (kept in `~/.growth-ops-kit/config.json`) or `GROWTH_AUTO_UPDATE=0` in your
+  environment; `growth update --on` turns it back on. Then only `growth update` by hand checks.
+
+```
+growth update              # check now, update if that is safe, say what is new
+growth update --check      # only report: installed, latest, can it update itself, and why not
+growth update --whats-new  # the release notes since the last version you were shown
+```
+
+A terminal run of any `growth` command also prints one line to stderr when an earlier check already knew of a newer version
+(it uses the saved answer, no network; `GROWTH_QUIET=1` hides it).
+
 ## A site in several languages or countries
 
 One answer to the market question can list every language and country the site serves (`en-US`, `en-CA`, `fr-CA`, `es-US`),
