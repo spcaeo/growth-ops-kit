@@ -19,6 +19,21 @@ sys.modules["hooks_text"] = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sys.modules["hooks_text"])
 DEMO = ROOT / "examples" / "demo-site"
 os.environ.pop("GROWTH_PROJECT", None)
+os.environ.pop("GROWTH_WORKERS", None)          # a worker cap set in the shell must not change what a test expects (tests that need one set it themselves)
+# `journal` binds its project when it is first imported, and gate checks import it lazily. Which test did that first used to depend
+# on the order the tests ran in (a worker of `pytest -n` that began with a gate test failed with "No project found"). Import it
+# once here, against a scratch copy of the demo project (never the repo's own folder), so every process starts the same way.
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+_scratch = Path(tempfile.mkdtemp(prefix="growth-tests-"))
+atexit.register(shutil.rmtree, _scratch, ignore_errors=True)
+shutil.copytree(DEMO / "project", _scratch / "project")
+os.environ["GROWTH_PROJECT"] = str(_scratch / "project")
+try:
+    import journal  # noqa: E402,F401
+finally:
+    os.environ.pop("GROWTH_PROJECT", None)
 for _v in [k for k in os.environ if k.startswith("GIT_")]:    # a test run from a git hook must not touch the hook's repository or author
     os.environ.pop(_v, None)
 

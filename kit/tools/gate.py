@@ -17,6 +17,7 @@ is "nextjs"; on any other stack the gate prints "SKIP <id>: no adapter for <stac
   growth gate coverage       # per rule: code or judgment + proxy, and the % enforced by code
 
 Each line: FAIL|WARN|OK <rule> [check id] <what> -> <exact fix>, or SKIP <id>: <why> (does not apply here) or BLOCKED-SKIP <id>: <why> (applies but could not run: no browser, no way to date the page; READY refuses it). Exit 1 when any line is FAIL.
+The checks that open a headless browser run side by side (up to the browser pool, growth.json resources.browser, default 3); GROWTH_WORKERS=1 runs everything one after another. The printed result is the same either way.
 Read-only: GETs the one local page (and the links the technical SEO check follows); never fetches the live site.
 """
 import argparse
@@ -31,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import CFG, DOCS, PROJECT  # noqa: E402
 from gatelib import CHECKS, registry  # noqa: E402
+from gatelib import schedule  # noqa: E402
 from gatelib.core import Ctx, run_check  # noqa: E402
 
 _HOST = urllib.parse.urlsplit(CFG.get("site_url", "")).netloc.lower().removeprefix("www.")
@@ -140,8 +142,7 @@ def cmd_page(a):
         finally:
             seconds[c.cid] = time.perf_counter() - t0
 
-    for c in todo:
-        timed(c)
+    schedule.run_all(ctx, todo, seconds)          # the browser checks side by side (up to the pool), the rest in order
     if not static and not only and (not needs or "live" in needs):
         timed(CHECKS["house.features"])
     later = [c.cid for c in CHECKS.values() if a.type in c.types and c.stage != a.stage]

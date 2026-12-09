@@ -5,6 +5,8 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import parallel
+
 
 GENERIC = {"click here", "here", "read more", "learn more", "more", "this", "this page", "link", "details", "click", "view", "go", "continue"}
 CHROME = ("header", "nav", "footer")
@@ -119,7 +121,7 @@ def run_links(p, max_links=80, check_status=True, migration=None):
     def probe(u):
         r = p.f.head_or_get(u)
         return u, p.f.settle(u, r)
-    with ThreadPoolExecutor(max_workers=3) as ex:
+    with ThreadPoolExecutor(max_workers=parallel.capped(3)) as ex:
         res = list(ex.map(probe, targets))
     redirects = [(u, r) for u, r in res if 300 <= r.status < 400]
     broken = [(u, r) for u, r in res if r.status >= 400 or r.status == 0]

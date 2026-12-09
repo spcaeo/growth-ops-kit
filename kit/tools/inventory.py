@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sitemaps  # noqa: E402
 import fetch_rule  # noqa: E402
+import parallel  # noqa: E402
 from config import CFG, PROJECT as ROOT, SITE_URL, TZ, UA  # noqa: E402
 
 OUT = ROOT / "inventory"
@@ -167,8 +168,10 @@ def main(argv=None):
     sm = paths_of(entries, SITE_URL)
     pages = {}
     if not a.no_pages:
-        for p in sm:
-            pages[p] = fetch(base + p)
+        # side by side, never more than parallel.host_cap(base) requests at once to the one host (4 for this computer, 2 for
+        # a real site); the answers are kept in the sitemap's order, so the inventory is the same as when read one by one
+        for p, got in zip(sm, parallel.fetch_many([base + p for p in sm], lambda u: fetch(u), max_workers=parallel.host_cap(base))):
+            pages[p] = got
     gsc, readers, gsc_range = google()
     work_f = OUT / "work-log.json"
     work = json.loads(work_f.read_text()) if work_f.exists() else []

@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
+import parallel  # noqa: E402
 
 KIT_ROOT = Path(__file__).resolve().parent.parent.parent
 INTL_CHECKS = ("intl.lang", "intl.copies", "intl.hreflang", "intl.canonical", "intl.no-auto-redirect", "intl.sitemap")   # rule 162 (gatelib/c_intl.py)
@@ -178,7 +179,7 @@ class Runner:
     def __init__(self, project=None, jobs=3, once=False, kinds=None, name="runner", poll=10.0, max_wait=None, out=print):
         self.project = Path(project).resolve() if project else config.require_project()
         self.cfg = config.load_cfg(self.project)
-        self.jobs, self.once, self.kinds, self.name = max(1, jobs), once, kinds or None, name
+        self.jobs, self.once, self.kinds, self.name = parallel.capped(max(1, jobs)), once, kinds or None, name
         self.poll, self.max_wait, self.out = poll, max_wait, out
         self.cv = threading.Condition()
         self.stopping = threading.Event()

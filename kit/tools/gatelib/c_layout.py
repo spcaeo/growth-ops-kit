@@ -8,7 +8,7 @@ from __future__ import annotations
 import fnmatch
 from urllib.parse import urlsplit
 
-from .core import ALL, Skip, check
+from .core import ALL, Skip, check, prewarm
 
 VIEWPORTS = ((1440, 900), (390, 844))
 DESKTOP = 1440
@@ -233,6 +233,7 @@ def is_legal(ctx):
     return any(fnmatch.fnmatch(x, g) for g in limits(ctx)["legal_paths"] for x in (p, p.rstrip("/") or "/"))
 
 
+@prewarm("c_layout.py")
 def measure(ctx):
     """{1440: data, 390: data}: the boxes of the rendered page. Measured once per URL; every check reads the cache."""
     key = ("layout", ctx.url)

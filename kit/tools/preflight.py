@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import parallel  # noqa: E402
 import records  # noqa: E402  (verdicts live in the project's database; journal/preflight.json is their mirror)
 from config import CFG, KIT_DIR, PROJECT, TZ  # noqa: E402
 from ready import preview_repo_problem  # noqa: E402
@@ -157,11 +158,14 @@ def main():
     nextjs = (CFG.get("stack") or "static").lower() == "nextjs" and repo is not None and (repo / "package.json").exists()
     health = site_health(repo) if nextjs else []        # the site-code health check is the Next.js adapter's
     url = CFG["preview_url"].rstrip("/") + path
-    r = subprocess.run([sys.executable, str(KIT_DIR / "tools" / "gate.py"), "page", path, "--url", url,
-                        *(["--repo", str(repo)] if repo else []),
-                        "--type", a.type, "--key", a.key, "--no-link-status", "--only", ",".join(c for c in PLAN if c not in PLAN_ONLY)],
-                       capture_output=True, text=True, cwd=PROJECT)
-    plan_fails = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith("FAIL")] + plan_files(path, a.key, a.type)
+    def run_gate():
+        return subprocess.run([sys.executable, str(KIT_DIR / "tools" / "gate.py"), "page", path, "--url", url,
+                               *(["--repo", str(repo)] if repo else []),
+                               "--type", a.type, "--key", a.key, "--no-link-status", "--only", ",".join(c for c in PLAN if c not in PLAN_ONLY)],
+                              capture_output=True, text=True, cwd=PROJECT)
+    # the gate run and the plan-file checks do not read each other's results: side by side (results kept in this order)
+    r, plan_extra = parallel.pmap(lambda f: f(), [run_gate, lambda: plan_files(path, a.key, a.type)], max_workers=2)
+    plan_fails = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith("FAIL")] + plan_extra
     plan_file, counts = write_plan(path, a.type, a.key, checks_in_scope(a.type), extra_rules=extra_files)
 
     print(f"Checkpoint plan: {plan_file.relative_to(PROJECT)} ({counts['before']} before the build, {counts['fold']} after "
