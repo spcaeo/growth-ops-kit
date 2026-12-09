@@ -5,6 +5,8 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import parallel
+
 from .dom import find_all
 
 STOCK = re.compile(r"^(img|image|dsc|screenshot|untitled|photo)[-_ ]?\d*\.", re.I)
@@ -97,7 +99,7 @@ def run_images(p, max_images=40):
     def probe(s):
         u = p.abs(s)
         return s, p.f.settle(u, p.f.head_or_get(u))
-    with ThreadPoolExecutor(max_workers=3) as ex:
+    with ThreadPoolExecutor(max_workers=parallel.capped(3)) as ex:
         res = list(ex.map(probe, targets))
     broken = [(s, r) for s, r in res if r.status != 200]
     (rep.fail if broken else rep.ok)("IMG-10", f"{len(broken)} image file(s) not found: {broken[0][0]} -> {broken[0][1].status}" if broken else f"all {len(res)} image files answer 200",

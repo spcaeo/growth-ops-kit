@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import parallel  # noqa: E402
 import records  # noqa: E402  (verdicts live in the project's database; journal/ready*.json are their mirrors)
 from config import CFG, KIT_DIR, PROJECT, TZ  # noqa: E402
 
@@ -394,7 +395,7 @@ def run_batch(src, jobs=0, stale_only=False, repo=None):
     rows = batch_lines(src)
     if repo is None and preview_repo_problem():   # once here, not as a bare NOT READY on every page
         return preview_repo_problem()
-    jobs = jobs or int(CFG.get("ready_jobs") or 3)
+    jobs = parallel.capped(jobs or int(CFG.get("ready_jobs") or 3))     # GROWTH_WORKERS=1: one page at a time
     kept, todo = [], []
     for p, t, k in rows:
         (kept if stale_only and is_ready(p, repo) else todo).append((p, t, k))

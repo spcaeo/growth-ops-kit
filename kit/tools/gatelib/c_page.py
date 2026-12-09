@@ -688,7 +688,7 @@ def host_guarded(inline, site_url):
     return host in inline or re.escape(host) in inline or host.replace(".", "\\.") in inline
 
 
-@check("tags.not-local", "103", what="no analytics or ad tag runs on a local or preview build", needs="live")
+@check("tags.not-local", "103", what="no analytics or ad tag runs on a local or preview build", needs="live", browser=True)
 def tags_local(ctx):
     root = ctx.root()                      # the page first: with no page this check is SKIP, never an OK
     host = ctx.url.split("/")[2] if ctx.url.count("/") >= 2 else ""

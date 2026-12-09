@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from .core import Skip, check
+from parallel import workers
 
 LIGHT, DARK = "#1a5fd0", "#6ea8ff"
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
@@ -126,7 +127,7 @@ SURFACES = {"plain", "tint", "warm", "geo-grid", "geo-lines", "geo-contour", "ge
 JOBS = {"hook", "show", "compare", "reassure", "prove", "relief", "act", "read", "answer"}
 
 
-@check("ui.contrast-states", "36j", what="every link, button and control reads at AA contrast at rest, on hover and on keyboard focus, at 1366 and 390 (measured in a real browser)", needs="live")
+@check("ui.contrast-states", "36j", what="every link, button and control reads at AA contrast at rest, on hover and on keyboard focus, at 1366 and 390 (measured in a real browser)", needs="live", browser=True)
 def contrast_states(ctx):
     """Runs growth contrast_check against the local page: text colour vs the colour actually painted behind it."""
     need_browser(ctx)
@@ -152,7 +153,7 @@ def contrast_states(ctx):
                 "give the state its own text colour token that reads on its background, e.g. a filled button keeps light text on hover; re-run growth contrast_check (rule 36j)")
 
 
-@check("ui.phone", "70", what="on phones no text draws under 12 px and every header, menu and footer control is a 24 x 24 px target; nothing scrolls or clips sideways at 360, 390, 820 and 1024 (measured in a real browser)", needs="live")
+@check("ui.phone", "70", what="on phones no text draws under 12 px and every header, menu and footer control is a 24 x 24 px target; nothing scrolls or clips sideways at 360, 390, 820 and 1024 (measured in a real browser)", needs="live", browser=True)
 def phone(ctx):
     """Runs growth phone_check against the local page (rules 68 and 70)."""
     import sys as _sys
@@ -163,7 +164,7 @@ def phone(ctx):
         from .core import NeedsPage
         raise NeedsPage("local page URL", "pass --url http://127.0.0.1:<port><path> (the check loads the page at four widths)")
     try:
-        probs = [f"{w}px {x}" for w, found in _pcw(ctx.url, WIDTHS, parallel=ctx.cfg.get("phone_parallel") is not False).items() for x in found]
+        probs = [f"{w}px {x}" for w, found in _pcw(ctx.url, WIDTHS, parallel=ctx.cfg.get("phone_parallel") is not False and workers() > 1).items() for x in found]
     except Exception as e:  # noqa: BLE001
         if browser_failed(e):
             raise Skip("no headless browser installed (python3 -m playwright install chromium)", blocked=True)
@@ -250,7 +251,7 @@ PAINT_JS = r"""
 """
 
 
-@check("page.surfaces-paint", "36f", what="each fold's surface label matches what the reader sees: a non-plain label paints differently from the page, and no two folds in a row paint the same (issue #68)", needs="live")
+@check("page.surfaces-paint", "36f", what="each fold's surface label matches what the reader sees: a non-plain label paints differently from the page, and no two folds in a row paint the same (issue #68)", needs="live", browser=True)
 def surfaces_paint(ctx):
     """Labels alone can lie (a fold labelled "tint" that paints transparent passed page.surfaces). Read each fold's painted
     background in a real browser at 1366, light theme."""

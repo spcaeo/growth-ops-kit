@@ -40,6 +40,7 @@ from urllib.robotparser import RobotFileParser
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sitemaps  # noqa: E402
 import fetch_rule  # noqa: E402
+import parallel  # noqa: E402
 from config import CFG, PROJECT, SITE_URL, TZ, UA  # noqa: E402
 
 DB = PROJECT / "inventory" / "link-graph.db"
@@ -398,7 +399,7 @@ def check_targets(c, origin, hosts, delay, workers, only_new=True):
     if only_new:
         seen |= {r[0] for r in c.execute("SELECT path FROM targets")}
     todo = sorted({r[0] for r in c.execute("SELECT DISTINCT dst FROM links")} - seen)
-    with ThreadPoolExecutor(workers) as ex:
+    with ThreadPoolExecutor(parallel.capped(workers)) as ex:
         futs = {ex.submit(resolve_target, origin, p, hosts, delay): p for p in todo}
         for f in as_completed(futs):
             first, final, fstatus = f.result()
@@ -410,7 +411,7 @@ def run_pages(c, origin, hosts, paths, sitemap_paths, delay, workers, rp):
     labels = inventory_labels()
     stamp = now()
     total, bad = 0, []
-    with ThreadPoolExecutor(workers) as ex:
+    with ThreadPoolExecutor(parallel.capped(workers)) as ex:
         futs = [ex.submit(crawl_one, origin, p, delay, rp) for p in paths]
         for i, f in enumerate(as_completed(futs), 1):
             path, status, parsed, loc = f.result()

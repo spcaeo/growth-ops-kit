@@ -2,7 +2,7 @@
 Measured in a real headless browser at 1024, 1440 and 390 px, scrollY 0. One pass per URL; the three checks read the cache."""
 from __future__ import annotations
 
-from .core import Skip, check
+from .core import Skip, check, prewarm
 
 WIDTHS = ((1024, 768), (1440, 900), (390, 844))
 
@@ -85,6 +85,7 @@ PROBE_JS = r"""
 """
 
 
+@prewarm("c_overflow.py")
 def probe(ctx):
     """{width: data}: what the page shows at 1024, 1440 and 390 at scroll position 0. Measured once per URL."""
     key = ("overflow", ctx.url)
