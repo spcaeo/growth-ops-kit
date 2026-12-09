@@ -4,6 +4,15 @@ The kit and the book share one version number. Dates are written year-month-day.
 
 ## Unreleased
 
+Deep research before any page is written (owner feedback, 8 Dec 2026: pages were thin and read like an FAQ; research,
+writing and the use of Search Console were all judged wrong).
+- **New playbook [deep-research](book/playbooks/deep-research.md) (trial 0.1.0)** and the `/deep-research` skill
+  (`kit/skills/deep-research/`): eight stages for one core search: who searches, our own data (with the index history of
+  sibling pages), the top results read in full (page type landing or blog, words, outline, a coverage map), search numbers
+  (the owner's own keyword tool first), real people, facts per section from primary sources, an honest fit check, and a
+  section-by-section brief the owner approves before writing.
+- The flow (stage C) and the research brief template now start every page job with it.
+
 ## 3.2.0 - 2026-12-04
 
 Article readability, from a real project's owner feedback on a finished article.
