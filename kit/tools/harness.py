@@ -319,6 +319,10 @@ def install_git_hooks(project: Path, cfg: dict) -> list[str]:
     out = []
     if not git_repo_of(project):
         subprocess.run(["git", "init", "-q", str(project)], check=False)
+    top = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+    if top and (Path(top) / "growth").is_file() and (Path(top) / "kit" / "kits.json").is_file():
+        # The project sits inside a copy of the kit (its demo project): its hooks would block the kit's own commits.
+        return [f"hooks skipped: {project} is inside the kit's own repository ({top})"]
     inst = KIT_DIR / "hooks" / "install_hooks.py"
     env = {**os.environ, "GROWTH_PROJECT": str(project)}
     jobs = [["project"]]
