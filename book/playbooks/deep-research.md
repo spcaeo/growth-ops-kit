@@ -84,7 +84,7 @@ The task steps (copied by `growth tasks add ... --playbook deep-research`):
 3. Stage 2. Our own data
 4. Stage 3. The top results, read in full
 5. Stage 4. Search numbers
-6. Stage 5. Real people (the buyers or doers first; at least 5 saved sources; never skipped)
+6. Stage 5. Real people (buyers or doers first; 5+ sources; never skipped)
 7. Stage 5b. The reader map (the reader, their buying stage, their questions in order) and `growth research reader`
 8. Stage 6. Facts for each section
 9. Stage 7. Honest fit check and outline challenge
@@ -177,7 +177,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   related searches (stage 1); the wording of the page's own Search Console queries (stage 2); review sites' public
   reviews of the tools the reader uses (the complaints are the pains); public Q&A on the vendor help pages read in stage 6;
   the project's own support or sales notes (anonymised, never names or numbers). Record which ones were used.
-- **Stage 5 cannot be skipped.** If it is blocked with nothing logged, stages 8 and 9 wait (partial, with the tries logged, is allowed: see stage 5b). Never write the brief from rival pages alone (three
+- **Stage 5 cannot be skipped.** If it is blocked, stages 8 and 9 wait. When every site blocked automated reads, log the tries and mark it partial (see stage 5b). Never write the brief from rival pages alone (three
   drafts did, and missed the reader's questions).
 
 ### Stage 5b. The reader map (after stages 1, 3 and 5)
@@ -187,7 +187,8 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
 - A question table, the reader's first question to their last, at least 8 rows:
   `| Q | Question (the reader's words) | When they ask it | Source | Label | Section |`.
   Ids are Q1, Q2, ... Source is a raw file under `research/raw/` or a stage file. Label is proven, likely or guess.
-  Section is the brief's section number that answers it; it stays empty until stage 8.
+  Section is the number of the draft's H2 section that answers it (0 or "hero" for content above the first H2); it is
+  filled at stage 8 from the brief's plan and checked against the draft at stage 9.
 - **"Proven" means the reader asks it, not that the answer is sourced.** Label a question proven only when there is
   evidence that readers ask it: their own words in a forum, review or support message, a search with volume, or a People
   also ask box. A fact from a primary source (stage 6) shows the answer is right; it does not show anyone asks. Use
@@ -376,8 +377,8 @@ page checks passed, yet the drafts did not cover the depth, the questions or the
 
 ## Done when
 
-The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files) and `lessons.md`, the task's steps are ticked with their outputs, and `PROGRESS.md`
-says every stage is done (or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
+The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
+says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks, passes the reader review, and is scored on level 2 of the scorecard beside the old
-version. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
+version, and the **project's** `research/lessons.md` (not the page's) has a line for each review. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
 there, and publishing waits for the owner's yes.

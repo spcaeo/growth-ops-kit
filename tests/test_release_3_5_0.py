@@ -51,7 +51,7 @@ def test_the_steps_list_has_the_new_steps():
 def test_the_docs_agree():
     for f in ("kit/skills/deep-research/SKILL.md", "book/prompts/research.md"):
         t = " ".join((ROOT / f).read_text().split())
-        assert "reader-map.md" in t and "lessons" in t and "Stage 5" in t or "stage 5" in t, f
+        assert "reader-map.md" in t and "lessons" in t and ("Stage 5" in t or "stage 5" in t), f
     assert "13.6" in (ROOT / "book" / "lessons.md").read_text()
     for f in ("kit/skills/deep-research/SKILL.md", "book/prompts/research.md", "book/01-flow.md", "book/playbooks/README.md"):
         assert "nine stages" not in (ROOT / f).read_text(), f
@@ -329,3 +329,38 @@ def test_order_notes_are_capped_at_five(tmp_path):
     r = run(make(tmp_path / "b", map_text(rows="\n".join(rows)), draft_text(words=(100,) * 6)))
     assert len([l for l in r.stdout.splitlines() if "(order)" in l]) == 5
     assert "note: and 5 more questions answered out of order" in r.stdout
+
+
+# ---- fixes from the review -----------------------------------------------------------------------------------------------
+def test_a_web_address_in_a_source_is_not_a_missing_file(tmp_path):
+    rows = _rows().splitlines()
+    rows[0] = "| Q1 | q? | e | https://forum.example.com/thread/123.html | proven | 1 |"
+    rows[1] = "| Q2 | q? | e | research/raw/forum.md, https://forum.example.com/a/b.md?x=1 | proven | 1 |"
+    r = run(make(tmp_path, map_text(rows="\n".join(rows))))
+    assert r.returncode == 0 and "does not exist" not in r.stdout, r.stdout
+
+
+def test_stage_5_skipped_and_unknown_status(tmp_path):
+    r = run(make(tmp_path, map_text(), stage5="Status: skipped\n"))
+    assert r.returncode == 1 and "Status: skipped" in r.stdout
+    r = run(make(tmp_path / "b", map_text(), stage5="Status: complete\n"))
+    assert r.returncode == 0 and "Status 'complete', which is not one of done, partial, blocked" in r.stdout
+
+
+def test_buying_stage_spelling_and_the_template_placeholder(tmp_path):
+    assert run(make(tmp_path, map_text(stage="Problem aware - they search the symptom"))).returncode == 0
+    assert run(make(tmp_path / "b", map_text(stage="ready-to-try"))).returncode == 0
+    r = run(make(tmp_path / "c", map_text(stage="[problem-aware | solution-aware | comparing | ready to try] - [evidence]")))
+    assert r.returncode == 1 and "still the template's [placeholder]" in r.stdout
+
+
+def test_page_details_without_a_rule_and_fenced_headings_are_not_sections(tmp_path):
+    draft = "# Page details\n\n| Row | Value |\n|---|---|\n| Type | guide |\n\n# Title\n## First\nwords\n```\n## not a heading\n```\n## Second\nwords\n"
+    assert [h for h, _ in research.draft_sections(draft)] == ["First", "Second"]
+    assert [h for h, _ in research.draft_sections("---\ntitle: x\n---\n# Page details\n| a |\n\n## First\nw\n")] == ["First"]
+
+
+def test_a_hero_order_note_says_the_hero(tmp_path):
+    rows = _rows(8, section=lambda i: "2" if i == 1 else "hero" if i == 2 else "1")
+    r = run(make(tmp_path, map_text(rows=rows), draft_text(words=(100, 100))))
+    assert "note: Q2 is answered in the hero, earlier" in r.stdout

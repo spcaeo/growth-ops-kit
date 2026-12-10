@@ -443,7 +443,7 @@ Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one b
 | Q1 | [question] | [moment or stage] | research/raw/[file].md | proven | |
 | Q2 | [question] | [moment or stage] | research/stage-5-[name].md | likely | |
 
-Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Write only the word in the Label cell; a short note may follow it ("proven (small group)").
+Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Start the Label cell with one word (proven, likely or guess); a short note may follow it ("proven (small group)").
 Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
 
 The stage 5 file (research/stage-5-....md) must carry one line in its first 15 lines: Status: done | partial | blocked
@@ -481,6 +481,7 @@ FILE_RE = re.compile(r"[\w./-]+\.(?:md|txt|html|json|csv|pdf)\b")
 def _source_files(source: str) -> list[str]:
     """The saved files a Source cell names. Several may be listed, separated by commas, semicolons or '+'."""
     out = []
+    source = re.sub(r"\S+://\S+", " ", source)                # a web address is a link, not a saved file
     for part in re.split(r"[,;+]", source):
         out += FILE_RE.findall(part)
     return out
@@ -552,8 +553,10 @@ def reader_map_problems(folder) -> list[str]:
     for name in FIELDS:
         if not _field(text, name):
             out.append(f"the reader map has no {name} line (or it is still the template's [placeholder])")
-    stage = _field(text, "Buying stage").lower()
-    if stage and not any(s in stage for s in STAGES):
+    stage = re.sub(r"[-\s]+", " ", _field(text, "Buying stage").lower())
+    if "[" in stage or " | " in stage:
+        out.append("the buying stage is still the template's [placeholder]; choose one of: " + ", ".join(STAGES))
+    elif stage and not any(s.replace("-", " ") in stage for s in STAGES):
         out.append(f"the buying stage must be one of: {', '.join(STAGES)} (found: {_field(text, 'Buying stage')})")
     rows = reader_rows(text)
     if len(rows) < MIN_QUESTIONS:
@@ -594,8 +597,10 @@ def reader_map_notes(folder) -> list[str]:
         if s == "partial":
             out.append(f"{f.name} says Status: partial: allowed when every forum and review site blocked automated reads, "
                        "if the tries are logged in a raw file and the questions are labelled likely")
-        elif s not in ("done", "blocked", "skipped"):
+        elif not s:
             out.append(f"{f.name} has no 'Status: done | partial | blocked' line in its first 15 lines: add one")
+        elif s not in ("done", "blocked", "skipped"):
+            out.append(f"{f.name} says Status '{s}', which is not one of done, partial, blocked")
     return out
 
 
@@ -603,14 +608,19 @@ def draft_sections(text: str) -> list[tuple[str, int]]:
     """The H2 sections of page-draft.md: (heading, words). A leading Page details table, up to its --- line, is skipped."""
     lines = text.splitlines()
     start = 0
-    if any(re.match(r"(?i)^#{1,2}\s+page details", l) for l in lines[:40]):
-        for i, l in enumerate(lines):
-            if re.fullmatch(r"\s*---+\s*", l):
-                start = i + 1
-                break
-    out, head, words = [], None, 0
+    for n, l in enumerate(lines[:40]):
+        if re.match(r"(?i)^#{1,2}\s+page details", l):
+            start = n + 1                                           # at worst the heading itself is dropped, never counted as a section
+            for i in range(n + 1, min(len(lines), n + 60)):
+                if re.fullmatch(r"\s*---+\s*", lines[i]):
+                    start = i + 1
+                    break
+            break
+    out, head, words, fenced = [], None, 0, False
     for l in lines[start:]:
-        m = re.match(r"^##\s+(.*\S)\s*$", l)
+        if l.lstrip().startswith("```"):
+            fenced = not fenced
+        m = None if fenced else re.match(r"^##\s+(.*\S)\s*$", l)
         if m and not l.startswith("###"):
             if head is not None:
                 out.append((head, words))
@@ -669,7 +679,7 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
         answered += 1
         hit.update(n - 1 for n in pos if n)
         if prev is not None and pos[0] < prev:                   # only a question that comes before the one answered just above it
-            order.append(f"{r['q']} is answered in section {pos[0]}, earlier than the question before it (order)")
+            order.append(f"{r['q']} is answered in {'the hero' if pos[0] == 0 else 'section ' + str(pos[0])}, earlier than the question before it (order)")
         prev = pos[0]
     notes += order[:MAX_ORDER_NOTES]
     if len(order) > MAX_ORDER_NOTES:

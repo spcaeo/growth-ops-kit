@@ -20,7 +20,7 @@ def test_release_3_4_2():
 
 def test_the_playbook_asks_for_readable_tops():
     flat = " ".join(PB.split())
-    assert "version: 0.4.0" in PB or "version: 0.3.2" in PB
+    assert "version: 0." in PB   # the playbook moves on with later releases
     assert 'Open the brief with a "Page to make" table' in flat and "the page type to make" in flat
     assert 'Open the draft with a "Page details" table, not a YAML block' in flat
     for f in ("kit/skills/deep-research/SKILL.md", "book/prompts/research.md"):
