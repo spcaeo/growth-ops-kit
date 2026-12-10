@@ -1,6 +1,6 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.3.1
+version: 0.3.2
 updated: 2026-12-10
 license: CC BY 4.0
 ---
@@ -173,6 +173,10 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - The positioning falls out of this table: who the page is strongest for, and who it is not for.
 
 ### Stage 8. The brief, section by section (reviewed with the draft)
+**Open the brief with a "Page to make" table**, before anything else: the page type to make (blog guide, landing page,
+use-case page, comparison, list...), why that type (what stage 3 found: the types of the pages that win the core search),
+the address, the core search, and links to `page-draft.md` and `research/`. The owner sees at a glance what is being
+built and why (a real project's owner, 10 Dec 2026, asked for the suggested page type on top).
 For every section of the planned page:
 - the reader question it answers and who asks it (stage 1, 5);
 - the must-haves it covers (stage 3) and the gap it wins on;
@@ -186,6 +190,11 @@ owner sees a short summary in chat plus both files (brief and draft) and may sen
 redone from the changed brief.
 
 ### Stage 9. The updated page draft (runs straight after stage 8)
+- **Open the draft with a "Page details" table, not a YAML block** (`---` lines with `title:` ...): a YAML block reads
+  as one run-on paragraph in many Markdown viewers (the owner's screenshot, 10 Dec 2026). Rows: page type to make, why
+  this type, address (URL), slug, title (H1), SEO title, meta description, category, author, and a link to `BRIEF.md`.
+  Say the table is not part of the page, and end it with a `---` line before the page's H1. A page check that reads
+  the old YAML block must read these rows too.
 - Write the draft section by section from the brief, in its order, with its headings. A section the brief does not have
   is not written; a fact the brief does not point to is not used. It is `page-draft.md` on top of the page folder, beside `BRIEF.md`; nothing live changes.
 - Example messages and templates use **[brackets]** for the details (`Load [id]: pickup moved to [time]`), never made-up

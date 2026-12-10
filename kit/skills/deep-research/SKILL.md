@@ -23,6 +23,8 @@ every page playbook. Every run produces the brief and the updated page draft tog
   that is clearly the owner's.
 - Close every browser tab you open when the stage ends.
 - Stage 5 blocked? Use the fallback sources in the playbook, in order, and record which were used.
+- The brief opens with a "Page to make" table (page type to make and why, from stage 3; address; core search); the
+  draft opens with a "Page details" table (page type, why, URL, title, SEO title, meta description), never a YAML block.
 - Stage 9, straight after stage 8 (no wait for a yes): write the draft from the brief only, [brackets] in example texts, run the project's page checks
   on the draft, and score it beside the old version on level 2 of `scorecard.md`, then show the owner the brief and the draft together. Never publish or change anything live.
 - Questions to the owner: one at a time, with a short real example and 2 or 3 choices, your suggestion first.

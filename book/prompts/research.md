@@ -10,7 +10,7 @@ Search results for "__KW__" (from `__PROJECT__/research/serp/`, with People Also
 
 Follow the nine stages of [playbooks/deep-research.md](../playbooks/deep-research.md): one core search, one folder
 (the page's own work folder, with only `BRIEF.md` and `page-draft.md` on top and everything else in its `research/`
-folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8. The
+folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8 that opens with a "Page to make" table (the page type to make and why). The
 lead writes the stage 9 page draft straight after the brief, with no wait for a yes. The list below is what the stage files must contain.
 
 ## Research questions

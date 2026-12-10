@@ -11,7 +11,7 @@ PB = (ROOT / "book" / "playbooks" / "deep-research.md").read_text()
 
 
 def test_release_3_4_1():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() == "3.4.1"
+    # VERSION moves on with later releases; 3.4.2 has its own test
     text = (ROOT / "CHANGELOG.md").read_text()
     news = update.news_text(text, "3.4.0", upto="3.4.1")
     assert news.splitlines()[0] == "3.4.1 (2026-12-10)"
@@ -22,7 +22,7 @@ def test_release_3_4_1():
 
 def test_the_playbook_keeps_only_brief_and_draft_on_top():
     flat = PB.replace("\n", " ")
-    assert "version: 0.3.1" in PB
+    assert "version: 0.3." in PB
     assert "`deep-research/` folder" not in PB and "deliverables/<row>/deep-research/" not in PB
     assert "only the two files the    owner reads, `BRIEF.md`" in flat or "`BRIEF.md` (stage 8) and `page-draft.md` (stage 9)" in flat
     assert "`research/old-version/`" in PB and "growth research sources research/raw" in PB
