@@ -1,15 +1,25 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.4.0
+version: 0.5.0
 updated: 2026-12-10
 license: CC BY 4.0
 ---
 
 # Playbook: deep research before any page is written
 
-**Version 0.4.0 (trial) · 10 Dec 2026.** Tried on three real pages (an industry landing page, then a blog guide and a
-use-case landing page that were already live), and reviewed three times. It becomes 1.0.0 when the scorecard below passes on three page types.
+**Version 0.5.0 (trial) · 10 Dec 2026.** Tried on five real pages (an industry landing page, a blog guide, a use-case
+landing page, then a use-case page and a rules guide done fast with 3.5.0), and reviewed three times. It becomes 1.0.0
+when the scorecard below passes on three page types.
 Until then, treat each stage as required, and add what each trial teaches to "Traps we already fell into".
+
+0.5.0 makes the method **fit any site and any kind of page** with **page shapes** ([book/page-shapes/](../page-shapes/README.md)).
+Until now every page got the same research and the writer had to guess what a comparison page, a pricing page or a local
+page must hold. Now stage 3 ends by **naming the shape** of the page to make (from the page types of the top results),
+stage 5b **seeds the reader map from that shape's usual questions** (each one kept only with evidence, or dropped with a
+reason), stage 8 follows the shape's skeleton, and stage 9's reader review uses the shape's checklist. The playbook also
+reads the **site kind** (SaaS, e-commerce, local service, B2B services, publisher, marketplace) and tells stage 5 where
+that kind of reader talks. It folds in the snags of the two latest trials (full result addresses, soft error pages,
+context floods, the Google pace, the numbers ledger). See "Fourth and fifth trials".
 
 0.4.0 makes the research **reader-first**. Three drafts passed every page check and still missed what the reader needed,
 because each was built from rival pages' topics and our own facts, not from the reader's questions in the order they ask
@@ -63,6 +73,11 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 3. **Read what the project already knows before calling anything "open":** its product facts file, its brand rules and
    earlier research records. In the trial a fact was put to the owner as an open question while the answer sat in the
    project's own product facts file.
+3b. **Read the site kind.** Take it from the project config (a `site_kind` entry in `growth.json`, or the "Site kind" line of
+   `docs/01-project-understanding.md`) when it is there. If not, ask the owner once, in one line with the six choices
+   (SaaS, e-commerce, local service, B2B services, publisher, marketplace; a site may be two), and record the answer in
+   `docs/01-project-understanding.md`. It sets where stage 5 looks for real people (the table in stage 5) and which
+   "By site kind" line of the shape file applies.
 4. Open a task with the stages as steps: `growth tasks add "<title>" "<owner's words>" --playbook deep-research` copies
    the list below into the task. Tick each step with its output file as it finishes (`growth tasks tick`).
 5. Tell the owner the plan in a few lines, and give one short progress line per finished stage.
@@ -79,18 +94,18 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 The task steps (copied by `growth tasks add ... --playbook deep-research`):
 
 <!-- growth-steps -->
-1. Before you start: core search from data (stage 0), the project's own facts and earlier research read, page folder made with only BRIEF.md and page-draft.md on top, the rest in research/ (PROGRESS.md, raw/)
+1. Before you start: core search from data (stage 0), site kind, the project's own facts and earlier research read, page folder made with only BRIEF.md and page-draft.md on top, the rest in research/ (PROGRESS.md, raw/)
 2. Stage 1. Who searches and what they want
 3. Stage 2. Our own data
-4. Stage 3. The top results, read in full
+4. Stage 3. The top results, read in full, the page shape named with its evidence
 5. Stage 4. Search numbers
-6. Stage 5. Real people (buyers or doers first; 5+ sources; never skipped)
-7. Stage 5b. The reader map (the reader, their buying stage, their questions in order) and `growth research reader`
+6. Stage 5. Real people (buyers or doers first; 5+ sources; never skipped; places chosen by site kind)
+7. Stage 5b. The reader map seeded from the shape's questions (each kept with evidence or dropped with a reason) and `growth research reader`
 8. Stage 6. Facts for each section
 9. Stage 7. Honest fit check and outline challenge
-10. Stage 8. The brief, section by section, in the reader's order
+10. Stage 8. The brief, section by section, in the reader's order and the shape's skeleton
 11. Stage 9. The updated page draft, written from the brief, checked, scored
-12. Reader review: an independent reader reads the draft as the reader; fix, then show the owner the brief and the draft
+12. Reader review with the shape's checklist: an independent reader reads the draft as the reader; fix, then show the owner the brief and the draft
 <!-- /growth-steps -->
 
 ## Run stages side by side
@@ -102,10 +117,10 @@ agent or one browser tab each, inside the project's limits on agents and browser
 |---|---|---|
 | 1 Who searches | nothing | 2, 4, 5 |
 | 2 Our own data | nothing | 1, 4, 5 |
-| 3 Top results read in full | the result list from stage 1 | 2, 4, 5; the pages themselves are read side by side (they are not Google) |
+| 3 Top results read in full, shape named | the result list from stage 1 | 2, 4, 5; the pages themselves are read side by side (they are not Google) |
 | 4 Search numbers | nothing (the core search) | 1, 2, 3, 5 |
 | 5 Real people | nothing | all of 1 to 4 |
-| 5b Reader map | 1, 3 and 5 | 2, 4 and 6 |
+| 5b Reader map | 1, 3 (the shape) and 5 | 2, 4 and 6 |
 | 6 Facts per section | the must-haves and gaps from stage 3 | facts already known to be needed can start at once |
 | 7 Fit check and outline challenge | 1, 3, 5b and 6 | nothing |
 | 8 Brief | 1 to 7, with 5b | nothing |
@@ -119,8 +134,12 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 
 ### Stage 1. Who searches and what they want
 - Read Google for the core search in the primary market and a second market (`growth pace google` before every read;
-  add `pws=0`; one request at a time). Save: AI answer (yes/no and what it covers), the organic order, People also ask,
+  add `pws=0`; one request at a time). **Run `growth pace google` as its own command, never chained with another
+  (`growth pace google && ...`).** If the second command fails, the chain stops before the wait is over and a read goes
+  out too early (one did, in a trial). It prints WAIT (with the seconds) or GO and stops with an error on WAIT; read Google only after GO. Save: AI answer (yes/no and what it covers), the organic order, People also ask,
   related searches.
+- **Re-check the browser's tab list before every Google read.** Another agent's work can close or recreate the shared
+  tab group; never assume it lives.
 - **Read Google with the browser tool's read-the-page-text action, not a script run in the page**: browser extensions block scripts on result pages.
 - **Check for the browser's real location leaking** into the AI answer and the local results (a second market read can
   show the real city). Set the region in Google's settings, or write the leak in the raw file so nobody counts it as
@@ -143,16 +162,36 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 ### Stage 3. The top results, read in full
 - Read the top 8 to 10 pages for the core search, plus 3 to 5 close variants (other phrasings in Search Console or
   related searches). Read the rendered page (use the browser tool's read-the-page-text action if scripts are blocked).
-- **Helpers get full URLs copied from the results**, never the shortened address Google displays (the shortened form was
-  wrong 4 times out of 11). Name a fallback reader in the helper brief: a plain page request, if the browser read fails.
+- **Keep the FULL result addresses.** Read them from the result links on the page, never from the shortened text Google
+  shows (the shortened form was wrong 4 times out of 11, and guessed addresses gave a 404, a soft 404 and a redirect). The
+  page-text read does not show addresses. How to get them without a script on the result page: find the result with the
+  browser tool's find action, then read that element: it prints the real link. If a script is allowed on the page, print
+  only the host and path (an address with a query string may be blocked). **Save the full addresses in the stage 3
+  raw file**, one per result with its rank. Never build an address from the display text. Helpers get these full URLs;
+  `growth research outline` refuses a shortened one (it contains "..." or "›"). Name a fallback reader in the helper
+  brief: a plain page request, if the browser read fails.
+- **Read rival pages without flooding your context.** `growth research outline <url> --save research/raw` fetches the
+  page once, saves it with its header, and prints only the title, H1, the H2 and H3 list with words per section, total
+  words, dates found and a soft-404 warning. Read a section in full only when it matters. Nine rival pages read as full
+  text put about 60 KB into one conversation. On a site marked no-crawl, one fetch per page, and never retry around a block
+  (403 or 429: say so and stop).
 - Every saved page starts with a header (address, read date, HTTP status). A page read with an HTTP 4xx or 5xx answer is
-  an error page, not a source: read it again or take another. `growth research sources research/raw` flags any
-  saved file whose header says so.
+  an error page, not a source: read it again or take another. **So is a "soft" error page:** a site may answer HTTP 200
+  with a page that says "not found" or "doesn't exist", or with only a script shell of under about 150 words. `growth research
+  sources research/raw` flags both kinds. A log of tries (not a page read) is not a source: keep it out of the numbers.
+- **How many pages.** Read as many pages of the page's own type as the results hold, up to 10; add 3 to 5 close variants
+  only when the variants show a different page type. On a small search with seven vendor pages, seven is enough: say so.
 - Per page: address, rank per market, **page type (landing page or blog/guide)**, rough words, the heading outline.
 - Count the page types per search: the type that wins the core search is the type we build. A different type that wins
   the variants is a candidate for a second page later, linked, never competing.
+- **Name the shape.** End the stage 3 file with a "Shape" block: the shape (the file name in
+  [book/page-shapes/](../page-shapes/README.md), for example `use-case-page`), the evidence (how many of the top results
+  are that shape, and two or three titles that show it), what the other shapes in the results win, and its gate type.
+  Open the shape file now: its "When this shape wins" part also lists the signs of a wrong pick. If no file fits, pick the
+  closest and write what is missing.
 - **Coverage map:** what every or nearly every top page covers (must have), what only one or two cover (ideas to do
-  better), what none covers well (our chance). Then our current page against the map.
+  better), what none covers well (our chance). Add a column for **claims that disagree** between rival pages (three
+  guides disagreed on one rule in a trial); check each against the primary source in stage 6. Then our current page against the map.
 
 ### Stage 4. Search numbers
 - Use the owner's own keyword tool first, read only (for example a keyword research account already signed in in the
@@ -162,6 +201,10 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Record: monthly searches for the core and its variants per market, difficulty, the tool's "parent topic" (it shows
   which of our pages chase the same topic), the cluster's total, and what the top pages also rank for.
 - A missing difficulty score is no reason to spend a credit: write "unknown".
+- **Keyword tool addresses (owner's tool):** put a space as `%20` in the phrase (a `+` is read as part of the phrase and
+  answers "No data"); open the Matching terms report from its own address, not the overview, which can say "No data"
+  while the phrase has a volume. Search Console data starts on the date `list_sites` gives as the first day: do not read
+  earlier windows.
 - Mark brand-new or company-name phrases as doubtful; do not plan on them.
 - The total decides how many pages the topic can feed. A small niche gets one strong page, not several thin ones.
 
@@ -171,6 +214,27 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   Read that group first; a page about sending messages is read from the sender's side, not the receiver's.
 - **At least 5 saved sources, from at least 2 kinds of places** (forums, Q&A, reviews, community threads, support
   questions, the project's own sales or support emails). If fewer exist, write how many and where you looked.
+- **Where real readers talk, by site kind** (from "Before you start", step 3b):
+
+| Site kind | Look first at | Then at |
+|---|---|---|
+| SaaS | Review sites, community forums and subreddits, support tickets and sales call notes | The vendor's help-centre questions, comparison threads |
+| E-commerce | Product reviews and Q&A on shops and marketplaces, returns reasons, size and fit threads | Hobby forums, social comments, customer-service emails |
+| Local service | Map reviews, local groups, call notes and booking questions | Neighbourhood forums, review sites of the trade |
+| B2B services | Sales call questions, RFP and tender questions, procurement threads | LinkedIn posts and community groups of the buyer's role, trade forums |
+| Publisher | Comments, newsletter replies, social replies | Search questions, forum threads on the topic |
+| Marketplace | Both sides' forums (sellers and buyers), support tickets, app reviews | Seller groups, dispute and fee complaints |
+
+- **Always add** (they work when forums block automated reads): Google People also ask and related searches; searches
+  with volume (stage 4); the site's own support and sales emails (never names, numbers or addresses). A Discourse forum
+  thread's `.json` address returns every reply when the page text shows only the first.
+- **No public proof for the core buyer?** Some buyers never write in public. Label their questions **guess, no public
+  proof**, say so in the stage file, and ask the owner for anonymised support or sales emails (one question, with an
+  example). Never fill the gap from the receiver's side or rival pages.
+- **Reuse a sibling page's saved sources** by copying the file with a first line saying which page and day it came from.
+- **Privacy:** a browser signed in as the owner can show the owner's own data inside a result (a Search Console box, an
+  account email in the page tree). Use the figure only if it matches the analytics; never copy account details into a
+  raw file.
 - A site behind a robot check or blocked by the browser: write "not readable" and move on. Never get round a check.
 - **Start the stage 5 file with a line `Status: done | partial | blocked`** (in its first 15 lines); the reader check reads it.
 - **When the forums are closed, use the next sources of the readers' own words**, in this order: People also ask and
@@ -182,6 +246,12 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 
 ### Stage 5b. The reader map (after stages 1, 3 and 5)
 Write `research/reader-map.md`. Print the template with `growth research reader --template`.
+- **Start from the shape.** Put a `Shape: <shape file name>` line at the top of the map. Copy the shape's question block
+  (its "Questions this reader always asks") into the table as seeds. **Each seeded question is kept only with evidence**
+  (a source and a label as below) **or dropped with a one-line reason** in a "Dropped seed questions" list under the table
+  (for example "Q [n] dropped: no reader asks it; the product has no such feature"). Add every new question research found.
+  The shape's questions save time; they are never proof. `growth research reader` prints a note for a seed question that
+  is neither in the map nor listed as dropped.
 - One line each: **Reader** (their role), **Buying stage** (one of: problem-aware, solution-aware, comparing, ready to
   try) with its evidence, **Worry**, **Job**, **Objection**, and the **Next step** that fits the stage.
 - A question table, the reader's first question to their last, at least 8 rows:
@@ -219,6 +289,8 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
 - Never delete a reader need because the product does not meet it: say how the reader gets it done (another kind of
   tool, a work-around), in one honest line.
 - The positioning falls out of this table: who the page is strongest for, and who it is not for.
+- **Live-page claims the owner's rules ban.** List any claim on the live page that the brand rules or the facts file ban
+  (an old price, a banned word, a promise the product does not keep); the brief removes each one.
 - **Outline challenge.** Lay the live page's (or old version's) outline against the reader map. List the sections that
   answer no question (cut or shrink them, with their word count) and the questions no section answers (add them). A brief
   may only keep the old outline (a "tune-up") when the challenge shows every question is answered, in order.
@@ -226,10 +298,12 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
 ### Stage 8. The brief, section by section (reviewed with the draft)
 **Open the brief with a "Page to make" table**, before anything else: the page type to make (blog guide, landing page,
 use-case page, comparison, list...), why that type (what stage 3 found: the types of the pages that win the core search),
-the address, the core search, and links to `page-draft.md` and `research/`. The owner sees at a glance what is being
+the address, the core search, **the shape (with a link to its file in `book/page-shapes/`)**, and links to `page-draft.md` and `research/`. The owner sees at a glance what is being
 built and why (a real project's owner, 10 Dec 2026, asked for the suggested page type on top).
 Then a short **"Reader and stage"** block from the reader map (reader, buying stage, worry, job, objection). Sections
-follow the reader's order, and the last section gives the next step that fits the stage.
+follow the reader's order, and the last section gives the next step that fits the stage. **Follow the shape's skeleton**
+(its "Sections that answer them, in order") unless the reader map shows a better order; if you leave it, write one line
+saying why in the brief.
 For every section of the planned page:
 - the reader question it answers (its **Q ids** from the reader map) and who asks it (stage 1, 5);
 - the must-haves it covers (stage 3) and the gap it wins on;
@@ -245,7 +319,7 @@ redone from the changed brief.
 ### Stage 9. The updated page draft (runs straight after stage 8)
 - **Open the draft with a "Page details" table, not a YAML block** (`---` lines with `title:` ...): a YAML block reads
   as one run-on paragraph in many Markdown viewers (the owner's screenshot, 10 Dec 2026). Rows: page type to make, why
-  this type, address (URL), slug, title (H1), SEO title, meta description, category, author, and a link to `BRIEF.md`.
+  this type, address (URL), slug, title (H1), SEO title, meta description (whole sentences, as the page check reads them), category, author, the shape, and a link to `BRIEF.md`.
   Say the table is not part of the page, and end it with a `---` line before the page's H1. A page check that reads
   the old YAML block must read these rows too.
 - Write the draft section by section from the brief, in its order, with its headings. A section the brief does not have
@@ -259,11 +333,16 @@ redone from the changed brief.
   `page-draft.md` in the page's own folder (evidence and ledger are looked up in its `research/` too), or pass the page id, and never trust a pass on a copy in an odd folder (the check may
   have read other evidence than the draft's).
 - **Keep a draft numbers ledger in `research/`** (`research/numbers-ledger.json` or `research/draft-numbers.md`): every number in the draft, the raw file it comes from,
-  or "ours" for the business's own figure. The sourced-numbers check and the reviewer read it.
+  or "ours" for the business's own figure. The sourced-numbers check and the reviewer read it. **Match rule of a
+  project's check:** a ledger entry's text may have to be a verbatim piece of the draft sentence that holds the number (without
+  its final full stop), with each table row listed as its own row, and dates and legal citations (a date written out, "6(6)")
+  may need the full form. Read what your check expects before writing the ledger, or run it once on the first heading and
+  one paragraph. The same goes for banned words: print the project's list of banned patterns before writing.
 - Keep the old version untouched in `research/old-version/`; score both on level 2 of the scorecard below and show the owner the
   table with the draft and the brief.
 - **Reader review, before the owner sees anything.** An independent reviewer (not the writer, a different model where
-  possible) reads the draft AS the reader of the map, at that buying stage, with the reader map in hand. They return:
+  possible) reads the draft AS the reader of the map, at that buying stage, with the reader map and **the shape's
+  "Reader-review checklist"** in hand (each of its lines answered yes or no). They return:
   questions answered, N of M; answers that come out of order; missing questions; sections that serve no question
   (filler, with their words); whether the next step fits the stage; and a verdict. Fix what they find, then show the
   owner. Also run `growth research reader <page folder>`; it checks the same mapping by count.
@@ -335,6 +414,33 @@ page checks passed, yet the drafts did not cover the depth, the questions or the
 4. **Nobody read the draft as the reader before the owner did.** The reader review now does, and its findings go in the
    lessons file.
 
+## Fourth and fifth trials (10 Dec 2026): a use-case landing page and a rules blog guide, done fast with 3.5.0
+
+Two pages were done fast with the reader-first method (3.5.0), by agents who had not run it before.
+
+**What worked**
+- The reader map gave the draft its order. Reader reviews found the drafts answered nearly every question on the map, in order.
+- The **outline challenge cut six filler sections** that served no reader question.
+- The reader review found real faults the page checks missed: a forum sentence used as law, a rival's cell built from a
+  page nobody opened, a missing "put each address in the To line" rule that would have failed silently, an FAQ that only
+  repeated the sections, and a "proven" label on questions that were only sourced answers.
+- Reading the buyer's side (the senders), not the receivers, changed the questions.
+
+**The snags** (now fixed in this playbook or the tools)
+1. The task steps copied 10 steps while the playbook listed 12 (an older copy of the kit). One source of truth: the
+   steps come from the `growth-steps` block.
+2. The kit's commands differed between two copies of the kit. Every project runs the same `growth` command.
+3. Saved Google reads kept only the shortened address. Stage 3 now says how to keep the full address and save it.
+4. A soft "not found" page (HTTP 200) and script-only pages passed the sources check. It now flags both.
+5. Nine rival pages read as full text flooded the context (about 60 KB). `growth research outline` prints only the outline.
+6. A chained `growth pace google && ...` skipped the wait. The pace is its own command and prints WAIT or GO.
+7. The keyword tool's own address forms and the `+` in a phrase cost time. Stage 4 lists them.
+8. The numbers ledger and the banned-word check were found only by running them. Stage 9 says to read what the check
+   expects and to run it early.
+9. Stage 5 had no way to say "this buyer never writes in public". It now allows "guess, no public proof" and asks for the
+   project's own support or sales emails.
+10. Reading 8 to 10 pages was too much for a small search. Stage 3 now says: as many as the results hold of the page's type.
+
 ## Checks
 
 - Every stage file exists and is ticked in the task with its output.
@@ -342,7 +448,9 @@ page checks passed, yet the drafts did not cover the depth, the questions or the
 - Stages with no inputs between them were started together (see "Run stages side by side"), and `PROGRESS.md` shows it.
 - Every finding is marked **proven** (from data or a source), **likely** (a reading of the evidence) or **untested** (a plan).
 - The brief has no section without a reader question, and no reader need from stage 7 is missing.
+- Stage 3 names the shape with its evidence, `research/reader-map.md` has a `Shape:` line, every seeded shape question is kept with evidence or listed as dropped, and the brief's "Page to make" table names the shape and links its file.
 - `research/reader-map.md` exists, has at least 8 questions in the reader's order, and `growth research reader <page folder>` passes.
+- The reader review answered every line of the shape's checklist.
 - Stage 5 was done (at least 5 sources from 2 kinds of places), and the reader review ran before the owner saw the draft.
 
 ## Traps we already fell into (trials, 8 and 9 Dec 2026)
@@ -372,12 +480,25 @@ page checks passed, yet the drafts did not cover the depth, the questions or the
 - **Files written into a deliverable folder** by session tools when the shell was left inside it. Run every command from
   the project folder with full paths.
 - **Log times typed by hand** drifted from the tools' clock. Let `growth tasks step` and `growth tasks tick` stamp them.
+- **A page of the wrong shape.** A page built as a landing page for a search where guides win (or the other way round)
+  loses on shape, not on facts. Stage 3 names the shape and shows the count.
+- **A soft error page saved as a source** (HTTP 200, text "not found", or a script shell of 9 to 96 words). Run
+  `growth research sources`; read such a page in the browser or mark it "not read".
+- **A guessed result address.** Built from Google's display text, it gave a 404, a soft 404 and a redirect. Keep the full
+  address from the link.
+- **A Google read sent too early.** `growth pace google && ...` failed in its second part and the pace never ran. Run the
+  pace as its own command and wait for GO.
+- **A context flood from reading rival pages as full text.** Use `growth research outline`.
+- **A rival's figure read in one place only.** Search the whole saved page for the figure before you call a wording
+  wrong or accept that a rival removed it.
+- **A source's sentence copied into a legal row.** A forum reply about a law is not the law. State a rule only from its
+  official text, and say what was not checked.
 - **The old method's outputs:** about 97% question headings and rebuilt pages shorter than the old ones. Stage 8's
   heading and length rules exist because of this.
 
 ## Done when
 
-The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
+The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files), the stage 3 file names the page's shape and the brief's "Page to make" table links it, the task's steps are ticked with their outputs, and `PROGRESS.md`
 says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks, passes the reader review, and is scored on level 2 of the scorecard beside the old
 version, and the **project's** `research/lessons.md` (not the page's) has a line for each review. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from

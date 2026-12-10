@@ -1,7 +1,7 @@
 ---
 title: The growth flow
-version: 2.0.0
-updated: 2026-11-18
+version: 2.1.0
+updated: 2026-12-10
 license: CC BY 4.0
 ---
 
@@ -86,7 +86,7 @@ because it starts several agents.
 
 | Job | Playbook | Owner check-ins |
 | --- | --- | --- |
-| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.4.0): the stages for the page's core search (including the reader map of questions in order), side by side where they can run together; every run gives the brief and the updated page draft together, after a reader review | the owner reviews both; the yes is for publishing only |
+| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.5.0): the stages for the page's core search, side by side where they can run together. Stage 3 names the page's [shape](page-shapes/README.md) (what that kind of page must hold), and the reader map of questions in order starts from the shape's usual questions. Every run gives the brief and the updated page draft together, after a reader review | the owner reviews both; the yes is for publishing only |
 | **Money page** (a service page, pricing, home) | [money-page](playbooks/money-page.md): research three ways side by side, dossier, fact check, concept; then prototype, check, research check, CRO audit, fix, independent review | 1: a few one-click questions in chat (claims, offers), never a document. 2: the prototype on a local URL, the owner's first look. 3: the yes to release. |
 | Guide, "best software" list, comparison, hub, any page redesign | [cluster-redesign](playbooks/cluster-redesign.md) (snapshot, research, build, check, independent review; up to 3 pages side by side) | each page on a local URL; the yes |
 | New post / post update | [new-post](playbooks/new-post.md) / [update-post](playbooks/update-post.md) | the topic first (new post); the yes |
@@ -199,5 +199,6 @@ In the kit (one checkout shared by every project): the book (this folder), `kit/
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-10 | 2.1.0 | Stage C: the research step names the page's shape (page-shapes/). |
 | 2026-11-18 | 2.0.0 | Generic edition: project facts removed; tools are `growth <tool>`; the connectors are optional. |
 | 2026-11-17 | 1.0.0 | First version: one flow for onboarding, choosing, running, releasing, measuring and learning. |

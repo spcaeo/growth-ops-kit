@@ -10,7 +10,7 @@ Search results for "__KW__" (from `__PROJECT__/research/serp/`, with People Also
 
 Follow the stages of [playbooks/deep-research.md](../playbooks/deep-research.md): one core search, one folder
 (the page's own work folder, with only `BRIEF.md` and `page-draft.md` on top and everything else in its `research/`
-folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8 that opens with a "Page to make" table (the page type to make and why) and a "Reader and stage" block, with every section naming the reader-map question ids (Q1, Q2, ...) it answers. Before the brief, stage 5b writes `research/reader-map.md` from the people who would buy or do the job (stage 5 cannot be skipped); read `research/lessons.md` first. The
+folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8 that opens with a "Page to make" table (the page type to make and why, **the shape, linked to its file in `book/page-shapes/`**) and a "Reader and stage" block, with every section naming the reader-map question ids (Q1, Q2, ...) it answers. Stage 3 ends by naming the page's shape with its evidence (how many top results are that shape). Before the brief, stage 5b writes `research/reader-map.md` (with a `Shape:` line) from the people who would buy or do the job (stage 5 cannot be skipped; look where this site kind's readers talk): start from the shape's question block and keep each seed only with evidence or list it as dropped with a reason. Read `research/lessons.md` first. Read rival pages with `growth research outline <url> --save research/raw`, not as full text. The
 lead writes the stage 9 page draft straight after the brief, with no wait for a yes. The list below is what the stage files must contain.
 
 ## Research questions
@@ -32,11 +32,11 @@ __QUESTIONS__
 One file: `__PROJECT__/research/__SLUG__-research-__DATE__.md` with:
 1. Who searches this and why (intents, ranked; the jobs they need done; their fears). Name the roles.
 2. What the top results offer: per page its page type (landing page or blog/guide), words and heading outline; the
-   count of page types per search; a coverage map (what every page covers, what one or two cover, what none covers well).
+   count of page types per search and the shape to build with its evidence; a coverage map (what every page covers, what one or two cover, what none covers well).
    Our own Search Console data and index history, also for sibling pages on the same topic. Search numbers per variant.
 3. The fact base (tables: claim / source / date / confidence), grouped.
 4. Every claim of the current page: true / false / outdated / unsourced, with the fix.
-5. Real pain points with quotes and links, from the people who would buy or do the job first (at least 5 saved sources from 2 kinds of places), then the reader map: reader, buying stage, worry, job, objection, next step, and at least 8 questions in the order the reader asks them.
+5. Real pain points with quotes and links, from the people who would buy or do the job first (at least 5 saved sources from 2 kinds of places), then the reader map: shape, reader, buying stage, worry, job, objection, next step, and at least 8 questions in the order the reader asks them (shape seeds kept with evidence or listed as dropped).
 6. Ideas for interactive elements a reader would actually use (for Brightline: a "what will my lawn cost" calculator
    on an entered lawn size): each with what it does, what data it needs, where the data comes from. Practical, not
    decoration.

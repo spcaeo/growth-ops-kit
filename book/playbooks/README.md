@@ -1,7 +1,7 @@
 ---
 title: Playbooks
-version: 2.1.0
-updated: 2026-12-08
+version: 2.2.0
+updated: 2026-12-10
 license: CC BY 4.0
 ---
 
@@ -16,7 +16,7 @@ the site's code run inside the site repo or a worktree of it.
 
 | Playbook | The job | Who approves |
 | --- | --- | --- |
-| [deep-research](deep-research.md) | **Before any page is written:** the stages for one core search (readers, our data, top results read in full with page types and a coverage map, search numbers, real people, the reader map of questions in order, facts per section, fit check with an outline challenge, a section-by-section brief in the reader's order, and the updated page draft with it, after a reader review), run side by side where they can, with a scorecard that measures the method | owner reviews brief and draft together; yes is for publishing |
+| [deep-research](deep-research.md) | **Before any page is written:** the stages for one core search (readers, our data, top results read in full with page types and a coverage map, the page shape named, search numbers, real people by site kind, the reader map seeded from the shape's questions, facts per section, fit check with an outline challenge, a section-by-section brief in the reader's order and the shape's skeleton, and the updated page draft with it, after a reader review that uses the shape's checklist), run side by side where they can, with a scorecard that measures the method. The shapes are in [page-shapes](../page-shapes/README.md) | owner reviews brief and draft together; yes is for publishing |
 | [agent-steps](agent-steps.md) | The steps for any agent that changes a page, in order, with stop points | the lead |
 | [cro-audit](cro-audit.md) | Audit a page for conversion, the same way and depth for every page, then fix | lead |
 | [money-page](money-page.md) | A service page, pricing or home: the questioning guide, one page at a time with two owner check-ins, measuring after go-live | lead; owner at both check-ins |
@@ -34,7 +34,7 @@ the site's code run inside the site repo or a worktree of it.
 | [release](release.md) | Put work live (branch and PR, or the queue), check it, undo it | lead only; owner's yes to merge |
 | [technical-seo](technical-seo.md) | The technical SEO standard (about 150 checks) and its checker `growth tech_seo_check`: run it on every page before the pull request, on a production build before launch, and after go-live | lead |
 
-Which playbook for which job, and the owner check-ins: [01-flow.md](../01-flow.md) stage C.
+Which playbook for which job, and the owner check-ins: [01-flow.md](../01-flow.md) stage C. What each kind of page must hold (guide, comparison, pricing, local page and more): [page-shapes](../page-shapes/README.md).
 
 ## Writing a new playbook
 

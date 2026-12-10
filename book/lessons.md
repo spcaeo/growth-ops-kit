@@ -1,6 +1,6 @@
 ---
 title: Lessons
-version: 2.1.0
+version: 2.2.0
 updated: 2026-12-10
 license: CC BY 4.0
 ---
@@ -794,6 +794,10 @@ research (rule 27).
 **Also:** the label "proven" in the reader map means readers are seen asking the question (their own words, a search with volume, a People also ask box), not that the answer is sourced. A sourced answer proves the page is right, not that anyone asks.
 **The guard.** Deep research writes a reader map (stage 5b) and `growth research reader` checks it against the draft; stage 5 cannot be skipped; stage 7 challenges the old outline; a reader review runs before the owner; each review adds a line to `research/lessons.md`.
 
+### 13.7 Every page was researched the same way, and writers guessed what the kind of page must hold
+**What went wrong.** Two more pages (a use-case landing page and a rules guide) were done fast with the reader-first method (10 Dec 2026). The method worked: the outline challenge cut six filler sections, and the reader reviews found faults the page checks missed (a forum sentence used as law, a rival's table cell built from a page nobody opened, a silent-failure rule left out, an FAQ that only repeated the sections). But the method was the same for every page, so each writer had to guess what that kind of page needs, and the reader map started from a blank page. The trials also found kit snags: a soft "not found" page (HTTP 200) and script-only pages passed the sources check; guessed result addresses gave a 404, a soft 404 and a redirect; reading nine rival pages as full text flooded the context; a chained `growth pace google` skipped its wait; the task steps and the playbook disagreed.
+**The guard.** Page shapes ([page-shapes/](page-shapes/README.md)): stage 3 names the shape from the top results, the reader map starts from the shape's usual questions (each kept with evidence or dropped with a reason), the brief follows its skeleton, and the reader review uses its checklist. `growth research outline` reads a rival page and prints only its outline; the sources check flags soft error pages; full result addresses are kept; the pace is its own command; the task steps come from the playbook's one list.
+
 ---
 
 ---
@@ -882,5 +886,6 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-10 | 2.2.0 | Added 13.7: page shapes, so a writer does not guess what each kind of page must hold, and the snags of two fast trials. |
 | 2026-12-10 | 2.1.0 | Added 13.6: research now starts from the reader's questions, in order, and a reader review runs before the owner sees a draft. |
 | 2026-11-18 | 2.0.0 | Merged the cross-project growth lessons, the publishing lessons and the do's and don'ts into one file, with repeats removed and every project name taken out. |
