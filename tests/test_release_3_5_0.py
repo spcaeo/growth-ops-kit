@@ -16,7 +16,7 @@ FLAT = " ".join(PB.split())
 
 
 def test_release_3_5_0():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() == "3.5.0"
+    # VERSION moves on with later releases; 3.6.0 has its own test
     text = (ROOT / "CHANGELOG.md").read_text()
     assert "## 3.5.0 - 2026-12-10" in text
     news = update.news_text(text, "3.4.2", upto="3.5.0")
@@ -30,7 +30,7 @@ def test_release_3_5_0():
 
 
 def test_the_playbook_is_reader_first():
-    assert "version: 0.4.0" in PB
+    # the playbook version moves on with later releases (0.5.0 has its own test in test_release_3_6_0.py)
     for s in ("Stage 5b. The reader map", "Outline challenge", "Reader review", "research/lessons.md", "reader-map.md",
               "Stage 5 cannot be skipped", "Third review (10 Dec 2026)", "At least 5 saved sources", "growth research reader",
               "reader questions answered, in order: N of M"):
@@ -85,9 +85,19 @@ def draft_text(words=(100, 100, 100, 100), details=True):
     return "\n".join(parts) + "\n"
 
 
-def make(tmp_path, mp=None, draft=None, stage5="# Stage 5\nStatus: done\nWe read 6 threads.\n"):
-    (tmp_path / "research" / "raw").mkdir(parents=True)
-    (tmp_path / "research" / "raw" / "forum.md").write_text("Source: https://example.com\nRead: 2026-12-10 (HTTP 200)\nbody\n")
+STAGE5 = ("# Stage 5\nStatus: done\nWe read 6 sources: raw/forum-1.md, raw/forum-2.md, raw/forum-3.md, raw/reviews-1.md, raw/reviews-2.md.\n")
+
+
+def make(tmp_path, mp=None, draft=None, stage5=STAGE5):
+    """A page folder that passes the 3.6.0 depth checks (5 stage 5 sources of 2 kinds, three full rival pages); the tests change one thing."""
+    raw = tmp_path / "research" / "raw"
+    raw.mkdir(parents=True)
+    (raw / "forum.md").write_text("Source: https://example.com\nRead: 2026-12-10 (HTTP 200)\nbody\n")
+    for n in ("forum-1", "forum-2", "forum-3", "reviews-1", "reviews-2"):
+        (raw / f"{n}.md").write_text("Source: https://example.com/x\nRead: 2026-12-10 (HTTP 200)\n\n" + "readers talk about it " * 40 + "\n")
+    for i in range(3):
+        (raw / f"top-rival-{i}.md").write_text(f"Source: https://example.com/rival{i}\nRead date: 2026-12-10\nHTTP status: 200\n\n" + "word " * 400)
+    (tmp_path / "research" / "stage-3-top.md").write_text("# Stage 3\n\n| # | Page | File |\n|---|---|---|\n" + "".join(f"| {i + 1} | Rival {i} | raw/top-rival-{i}.md |\n" for i in range(3)))
     if stage5 is not None:
         (tmp_path / "research" / "stage-5-people.md").write_text(stage5)
     if mp is not None:
@@ -290,9 +300,10 @@ def test_every_source_in_a_cell_is_checked(tmp_path):
 
 
 def test_stage_5_status_is_read_from_its_line_not_from_free_text(tmp_path):
-    text = "# Stage 5\nStatus: done\nTwo forums were blocked by a robot check; one thread was skipped as off topic.\n"
+    text = STAGE5 + "Two forums were blocked by a robot check; one thread was skipped as off topic.\n"
     r = run(make(tmp_path, map_text(), stage5=text))
-    assert r.returncode == 0 and "note:" not in r.stdout, r.stdout
+    notes = [l for l in r.stdout.splitlines() if l.startswith("note:") and "Shape" not in l]       # the missing Shape line has its own note (3.6.0)
+    assert r.returncode == 0 and not notes, r.stdout
     r = run(make(tmp_path / "b", map_text(), stage5="# Stage 5\nWe read 6 threads. Nothing was blocked.\n"))
     assert r.returncode == 0 and "no 'Status: done | partial | blocked' line" in r.stdout
     r = run(make(tmp_path / "c", map_text(), stage5="# Stage 5\n" + "line\n" * 16 + "Status: blocked\n"))      # line 18: too late to count

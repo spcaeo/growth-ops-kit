@@ -43,7 +43,7 @@
     "research": {
       "purpose": "Find out what buyers and Google show before a page is planned: the page's snapshot, dossier, search figures, AI-answer baseline and the research record.",
       "group": "B research",
-      "tools": ["research", "research_gate", "vendor_page", "market"],
+      "tools": ["research", "research_gate", "research_depth", "research_outline", "research_saved", "vendor_page", "market"],
       "libraries": ["fact_sources"],
       "jobs": {
         "snapshot": {"way": "ahead", "runner": "machine", "resource": "none", "stage": "research", "what": "the page's before snapshot (growth page_snapshot): title, headings, links, schema and its Search Console data"},

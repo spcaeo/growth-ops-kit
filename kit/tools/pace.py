@@ -7,6 +7,10 @@
   growth pace google --status         when the next turn may be taken
   growth pace google --locale fr-CA   the same one turn; also prints that locale's Google parameters and files the locale on the turn
 
+Its answer starts with a plain word: `GO: ...` once the turn is yours (exit 0), `WAIT <n> s: ...` when the turn is more than --max-wait
+away (exit 3; with --max-wait 0 it never waits). Run it as its OWN command, never chained (`growth pace google && ...`): a chain
+hides the wait, and a read went out too early in a trial. Read Google only after a line that starts with GO.
+
 Every locale of a project (growth.json market.locales) searches through this ONE door: the pacer does not know markets, so
 three locales never get three times the turns.
 
@@ -119,9 +123,9 @@ def main(argv=None) -> int:
             r = turn(a.name, agent, a.max_wait, locale=loc["locale"] if loc else None)
             if r is None:
                 s = status(a.name)
-                print(f"{a.name}: the next turn is {s['in_s']:.0f} s away (more than --max-wait)")
+                print(f"WAIT {s['in_s']:.0f} s: {a.name}: the next turn is {s['in_s']:.0f} s away (more than --max-wait); do not read Google yet")
                 return 3
-            print(f"{a.name}: your turn (waited {r['waited_s']:.0f} s)" + (f"; {loc['locale']}: use {loc['google_params']}" if loc else ""))
+            print(f"GO: {a.name}: your turn (waited {r['waited_s']:.0f} s)" + (f"; {loc['locale']}: use {loc['google_params']}" if loc else ""))
     except KeyError as e:
         print(f"growth pace: {e.args[0]}", file=sys.stderr)
         return 2

@@ -1,7 +1,7 @@
 ---
 title: The Growth Ops book
-version: 2.0.0
-updated: 2026-11-18
+version: 2.1.0
+updated: 2026-12-10
 license: CC BY 4.0
 ---
 
@@ -53,10 +53,11 @@ connectors (recommended: [Skald](https://skaldanalytics.com), AI traffic analyti
    [foundation.md](foundation.md) if you are also building code.
 3. **Doing a job?** Open the job's playbook in [playbooks/](playbooks/README.md), copy its steps into a task, and
    follow them in order.
-4. **Building or changing a page?** Keep [03-page-rulebook.md](03-page-rulebook.md) open: the checklist at its top
+4. **Researching a page?** Name its [shape](page-shapes/README.md) first: it says what that kind of page must hold.
+5. **Building or changing a page?** Keep [03-page-rulebook.md](03-page-rulebook.md) open: the checklist at its top
    and the numbered rules.
-5. **Briefing a helper agent?** Use the templates in [prompts/](prompts/README.md), or `growth brief`.
-6. **Something went wrong?** Add it to [lessons.md](lessons.md) with its date and what it cost.
+6. **Briefing a helper agent?** Use the templates in [prompts/](prompts/README.md), or `growth brief`.
+7. **Something went wrong?** Add it to [lessons.md](lessons.md) with its date and what it cost.
 
 ## Contents
 
@@ -68,6 +69,7 @@ connectors (recommended: [Skald](https://skaldanalytics.com), AI traffic analyti
 | [04-lanes-and-releases.md](04-lanes-and-releases.md) | Several pages in parallel, each in its own copy of the site, each released alone |
 | [05-board.md](05-board.md) | Kit 3.0: the one database, micro kits, the work board, jobs, resources (Google pacer, shared-code lock), lanes and the machine runner |
 | [06-international.md](06-international.md) | Kit 3.0: a site in several languages and countries: locales in `growth.json`, rule 162 (lang, hreflang, canonical, no redirect by language, sitemap alternates), localize jobs on the board, research per market |
+| [page-shapes/](page-shapes/README.md) | What each kind of page must hold: fifteen shapes (guide, definition, comparison, alternatives, best-of list, pricing, product page, use-case page, industry page, integration page, help article, local page, homepage, case study, topic hub), each with the reader's usual questions, a skeleton, proof, traps and a reader-review checklist |
 | [playbooks/](playbooks/README.md) | One file per job: money page, cluster, new post, update, fact fix, page change, links, link graph, lost pages, leaving pages, images, site map, release, technical SEO, CRO audit |
 | [prompts/](prompts/README.md) | Brief templates for helper agents: auditor, writer, fixer, researcher, builder, hub, comparison, verifier |
 | [lessons.md](lessons.md) | What went wrong, what it cost and the guard; the short do's and don'ts |

@@ -2,6 +2,19 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.6.0 - 2026-12-10
+
+Page shapes and deeper research checks. The page rules are unchanged: a page READY under 3.5.0 is READY under 3.6.0. What changed is the research before a page, and what the research check can see.
+
+(The owner of a real project, 10 Dec 2026: the kit must be detailed and smart enough to work on any site and any type of page. Until now the research method was the same for every page and a writer had to guess what a comparison page, a pricing page or an industry page must hold. Two fast trials also passed the reader check with thin research.)
+
+- **Fifteen page shapes say what each kind of page must hold.** `book/page-shapes/` has one file per shape (guide, definition, comparison, alternatives, best-of list, pricing, product page, use-case page, industry page, integration page, help article, local page, homepage, case study, topic hub): the reader, the questions that reader always asks, the sections that answer them, the proof that works, the next step, the traps, a line per site kind and a checklist for the reader review. The deep-research playbook (0.5.0) names the shape at stage 3. The four gate types are unchanged.
+- **The reader map now starts from the shape's usual questions.** The map has a `Shape:` line, and `growth research reader` prints a note for each seed question of that shape that the map neither keeps nor lists under "Dropped seed questions". A new optional `site_kind` entry in `growth.json` says where this site's readers talk.
+- **`growth research outline` reads a rival page without flooding the agent.** One polite fetch (or one saved file), saved with its header when `--save` is given, and only the title, H1, the H2 and H3 headings with the words under each, total words, dates and a soft-404 warning are printed. It refuses a shortened result address and stops on a 403 or 429 without retrying.
+- **The sources check now also catches pages that say "not found".** `growth research sources` flags a page saved with HTTP 200 whose title or first lines say "page not found" or "doesn't exist", and a script-only shell with under 150 words that was saved as a full page.
+- **The reader check now catches thin research, not only a map that disagrees with its draft.** It counts the saved sources stage 5 links (5 from 2 kinds of places; a page read with HTTP 403, a "not found" page and a log of tries are left out and named), checks that every top page was read in full (its own saved file with one Source address and enough words for its shape; a combined outlines or notes file never counts; short pages by nature such as help or local pages have a lower limit, and a header line `Read in full: yes (N words)` settles it), checks that the core search (or any variant written `a / b`; "or" and "vs" stay part of the phrase) is in the draft's title and in the meta description or opening words, and prints one `depth:` line.
+- **`growth pace google` now says GO or WAIT in plain words.** Its answer starts with `GO` when the turn is yours, or `WAIT <n> s` (exit 3) when the turn is more than `--max-wait` away. Run it as its own command, never chained: a chain hides the wait.
+
 ## 3.5.0 - 2026-12-10
 
 Reader-first research. The page rules are unchanged: a page READY under 3.4.2 is READY under 3.5.0. What changed is the research that comes before a page.

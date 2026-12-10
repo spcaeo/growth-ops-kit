@@ -4,6 +4,8 @@
   "product": "{{name}}",
   "site_url": "{{site_url}}",
   "sitemap_url": "{{site_url}}/sitemap.xml",
+  "site_kind": "",
+  "_site_kind": "Optional. What kind of site this is, so deep research looks for real readers in the right places and reads the right 'By site kind' line of a page shape: saas, e-commerce, local service, b2b services, publisher or marketplace (a site may be two: \"saas, publisher\"). Empty = research asks the owner once and records the answer in docs/01-project-understanding.md. Nothing fails when it is empty.",
   "stack": "static",
   "_stack": "static (any site: live-page checks only) or nextjs (also runs the checks that read a Next.js repo: kit/adapters/nextjs). Other stacks get 'SKIP <id>: no adapter for <stack>' for those checks.",
   "site_repo": "",

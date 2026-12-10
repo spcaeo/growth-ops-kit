@@ -16,8 +16,14 @@ page against it, and the measure step (growth measure) uses its baseline numbers
         --source-url URL --quote "the vendor's own words" [--raw-file research/raw/x.txt] [--read-on D] [--shown-as "$12"]
                                                             --how raw needs --raw-file (growth vendor_page saves it): the
                                                             quote must be in it, its sha256 is stored
-  growth research sources <folder>                          flag saved sources whose header says HTTP 4xx/5xx (an error page is no source)
-  growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it); --template prints the map
+  growth research sources <folder>                          flag saved sources that are error pages: HTTP 4xx/5xx in the header, or a "soft" one (HTTP 200
+                                                            that says "not found", or a script-only shell of under 150 words)
+  growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
+                                                            page's shape, and the depth of the research (stage 5 sources, top pages read in full,
+                                                            the core search in the title); --template prints the map
+  growth research outline <url|file> [--save research/raw]  read a rival page without flooding the context: one fetch, saved with its
+                                                            header, prints only title, H1, H2/H3 with words per section, total words, dates,
+                                                            soft-404 warning (a saved file gets the same outline)
   growth research baseline <path> --key K [--refreeze --reason "..."]   freeze once; again only after growth approve baseline
 
 Every row cites a source (a web address or a saved file), and no date may be after today (audit H9).
@@ -431,6 +437,8 @@ READER_TEMPLATE = """# Reader map
 
 Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one buying stage, their questions in the order they ask them.
 
+Shape: [the page shape from stage 3: a file name in book/page-shapes/, for example use-case-page]
+
 - **Reader:** [role: who they are and what they do]
 - **Buying stage:** [problem-aware | solution-aware | comparing | ready to try] - [the evidence for it]
 - **Worry:** [what they fear]
@@ -445,6 +453,11 @@ Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one b
 
 Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Start the Label cell with one word (proven, likely or guess); a short note may follow it ("proven (small group)").
 Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
+
+Start from the shape's question block (book/page-shapes/<shape>.md): copy its questions in as seeds. Keep each one only with evidence (write "seed N" in its row), or list it here with a reason. Add every new question the research found.
+
+## Dropped seed questions
+- Q[n] dropped: [why no reader asks it, or why it does not fit this product]
 
 The stage 5 file (research/stage-5-....md) must carry one line in its first 15 lines: Status: done | partial | blocked
 """
@@ -695,16 +708,23 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
 
 
 def reader_check(folder) -> tuple[int, str]:
+    import research_depth as depth
+    folder = Path(folder)
     problems = reader_map_problems(folder)
     notes: list[str] = reader_map_notes(folder)
-    n_q = len(reader_rows((Path(folder) / "research" / "reader-map.md").read_text(errors="replace"))) \
-        if (Path(folder) / "research" / "reader-map.md").is_file() else 0
-    answered = 0
-    if (Path(folder) / "page-draft.md").is_file() and (Path(folder) / "research" / "reader-map.md").is_file():
+    mp = folder / "research" / "reader-map.md"
+    rows = reader_rows(mp.read_text(errors="replace")) if mp.is_file() else []
+    n_q, answered = len(rows), 0
+    if mp.is_file():
+        notes += depth.seed_notes(folder, _field, rows)
+    if (folder / "page-draft.md").is_file() and mp.is_file():
         p2, n2, n_q, answered = reader_draft_report(folder)
         problems += p2
         notes += n2
-    lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes]
+    p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
+    problems += p3
+    notes += n3
+    lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
@@ -715,7 +735,7 @@ def reader_check(folder) -> tuple[int, str]:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline"])
     ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
@@ -724,6 +744,7 @@ def main(argv=None):
     ap.add_argument("--answered-in", default="")
     ap.add_argument("--refreeze", action="store_true")
     ap.add_argument("--template", action="store_true")
+    ap.add_argument("--save", default="", help="outline: the raw folder to save the fetched page text in (with its header)")
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
         ap.add_argument("--" + f, default="")
     a = ap.parse_args(argv)
@@ -738,18 +759,42 @@ def main(argv=None):
         return code
     if not a.path:
         ap.error("path is required")
+    if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw]
+        return _outline(a)
     if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
         folder = Path(a.path)
         if not folder.is_dir():
             sys.exit(f"{a.path} is not a folder")
+        import research_saved
         bad = raw_sources_problems(folder)
-        print("\n".join(bad) or f"sources OK: no saved file in {a.path} says it was an HTTP error page")
+        bad += research_saved.soft_problems(folder, skip={b.split(": ", 1)[0] for b in bad})
+        print("\n".join(bad) or f"sources OK: no saved file in {a.path} is an error page (HTTP error, 'not found' text or a script-only shell)")
         return 1 if bad else 0
     if not a.key:
         ap.error("--key is required")
     from config import PROJECT
     with atomic.locked(record_path(PROJECT, a.key)):      # load, change and save of one record under one lock
         return _command(a)
+
+
+def _outline(a) -> int:
+    """growth research outline: one fetch (or one saved file), only the outline printed. Exit 2 = refused or blocked, 1 = failed."""
+    import research_outline as ro
+    try:
+        if a.path.startswith(("http://", "https://")) or ro.SHORTENED.search(a.path) or not Path(a.path).is_file():
+            host, rule = "", ""
+            try:
+                import config
+                host, rule = config.SITE_URL.split("://", 1)[-1].split("/")[0], str(config.CFG.get("live_site_rule", ""))
+            except BaseException:  # noqa: BLE001  no project (or no site_url): nothing to protect
+                pass
+            print(ro.outline_url(a.path, a.save or None, host, rule))
+        else:
+            print(ro.outline_file(a.path))
+    except ro.OutlineError as e:
+        print(str(e), file=sys.stderr)
+        return e.code
+    return 0
 
 
 def _locale(a, cfg):
