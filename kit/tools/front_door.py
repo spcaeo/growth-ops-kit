@@ -327,16 +327,8 @@ def cmd_setup(argv: list[str], ask=None) -> int:
 # ---- page ------------------------------------------------------------------------------------------------------------
 
 def playbook_lines(name: str) -> list[str]:
-    from config import BOOK
-    pb = BOOK / "playbooks" / f"{name}.md"
-    if not pb.is_file():
-        return []
-    text = pb.read_text()
-    m = re.search(r"(?ms)^## Part 2\..*?(?=^---|\Z)", text) or re.search(r"(?ms)^## .*?(?=^---|\Z)", text)
-    body = (m.group(0) if m else text).splitlines()
-    body = [l.replace("**", "") for l in body]
-    numbered = [re.sub(r"\s+", " ", l).strip() for l in body if re.match(r"^\s*\d+[a-z]?\. ", l)]
-    return (numbered or [re.sub(r"\s+", " ", l).strip() for l in body if re.match(r"^\s*- ", l)])[:40]
+    import playbook_lines as pl
+    return pl.lines(name)
 
 
 def cmd_page(argv: list[str]) -> int:
@@ -377,7 +369,7 @@ def cmd_page(argv: list[str]) -> int:
         def add_playbook(db):          # one transaction: another agent's change to the list is never lost
             task = next(t for t in db["tasks"] if t["id"] == tid)
             task["page"] = {"path": path, "type": ptype, "key": key, "playbook": playbook}
-            for line in lines:
+            for line in ([] if task["steps"] else lines):      # growth tasks add --playbook may already have copied them
                 task["steps"].append({"n": len(task["steps"]) + 1, "what": line[:200], "status": "todo", "at": stamp, "output": None})
             counts.append(len(task["steps"]))
         records.tasks_update(project, add_playbook)

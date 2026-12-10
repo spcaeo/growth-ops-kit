@@ -2,6 +2,26 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.4.0 - 2026-12-09
+
+Deep research now ends in a page draft, not at the brief. The page rules are unchanged, with one exception: the research record
+check now fails a record that cites a saved file whose header says HTTP 4xx or 5xx (an error page). Any other page READY under
+3.3.0 stays READY under 3.4.0.
+
+(The owner of a real project, 9 Dec 2026: "why are you stopping till brief? why is not the updated content always produced?")
+- **Deep research gives the brief and the page draft together.** Every [deep-research](book/playbooks/deep-research.md) run (playbook 0.3.0) now produces the
+  brief and the updated page draft in one go. The owner reviews both at once and may send the brief back; only publishing,
+  and any live change, waits for the owner's yes. The draft is checked with the page checks and scored beside the old page first.
+- **`growth tasks add --playbook <name>` now adds the playbook's steps to the task.** Before, the job had no steps unless it was opened with
+  `growth page`. A playbook can mark the exact list with `<!-- growth-steps -->` ... `<!-- /growth-steps -->`; without the marker its
+  numbered lines are used, as before. `growth page` no longer adds them twice.
+- **An error page saved as a source is now flagged, not accepted.** A saved source whose header says it was read with HTTP 4xx or 5xx now fails the
+  research record check, and `growth research sources <folder>` lists such files in a folder of raw reads.
+- **Playbook 0.3.0 carries the lessons learned in a second trial run** (a blog guide and a use-case landing page, both already live): pick the core
+  search from data, reuse earlier research and re-read Google after about 14 days, watch for the browser's real location leaking, give
+  helpers full URLs, never spend a credit on a missing difficulty score, run every command from the project folder, and run the
+  page check on the draft in the page's own place (or with its page id).
+
 ## 3.3.0 - 2026-12-09
 
 Research before writing, a kit that keeps itself up to date, and work that runs side by side. A page READY under 3.2.0

@@ -16,7 +16,7 @@ Each rule has one home: link to it, never copy it here.
 
 Before you act:
 - `growth doctor` must say every step OK before any page work.
-- Open the job's playbook (the book's `playbooks/`) and copy every step into the task (`growth tasks step`). No
+- Open the job's playbook (the book's `playbooks/`) and open the task with `--playbook <name>` so every step is copied into it. No
   shortcuts.
 - Before any page code: `growth preflight <path> --type ... --key ...` must say PASS (rule 0a); the gate runs after
   every commit; no URL to the owner before `growth ready` says READY.

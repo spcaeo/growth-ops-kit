@@ -1,17 +1,21 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.2.0
+version: 0.3.0
 updated: 2026-12-09
 license: CC BY 4.0
 ---
 
 # Playbook: deep research before any page is written
 
-**Version 0.2.0 (trial) · 9 Dec 2026.** Tried on one real page (an industry landing page); the brief was approved and the
-page written from it. It becomes 1.0.0 when the scorecard below passes on three page types. Until then, treat each stage
-as required, and add what each trial teaches to "Traps we already fell into".
+**Version 0.3.0 (trial) · 9 Dec 2026.** Tried on two real pages (an industry landing page, then a blog guide and a
+use-case landing page that were already live). It becomes 1.0.0 when the scorecard below passes on three page types.
+Until then, treat each stage as required, and add what each trial teaches to "Traps we already fell into".
 
-0.2.0 adds: stages run side by side where they can; a fallback for stage 5 when forums are blocked; stage 9, writing from
+0.3.0 changes the method: **a run no longer stops at the brief.** Every run produces the brief and the updated page draft
+together; the owner reviews both at once and may send the brief back. Only publishing, and any live change, waits for the
+owner's yes. It also adds the lessons of the second trial (see "Second trial") and the first-time notes below.
+
+0.2.0 added: stages run side by side where they can; a fallback for stage 5 when forums are blocked; stage 9, writing from
 the brief; the scorecard that measures the method; and the first trial's results.
 
 ## Why this playbook exists
@@ -27,7 +31,8 @@ needs to go and what actually matters is also important". The checks in the old 
 - almost every heading was a question, and rebuilt pages came out shorter than the pages they replaced.
 
 This playbook puts the reader and the search results first, then facts, then an honest fit check, and ends in a
-**section-by-section brief the owner approves before a word of the page is written.**
+**section-by-section brief and the updated page draft, produced together.** The owner reviews both at once. The draft is
+a file beside the old page, so writing it needs no approval; only publishing does.
 
 ## When to use it
 
@@ -44,9 +49,33 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 3. **Read what the project already knows before calling anything "open":** its product facts file, its brand rules and
    earlier research records. In the trial a fact was put to the owner as an open question while the answer sat in the
    project's own product facts file.
-4. Open a task with the nine stages as steps (`growth tasks add`, then `growth tasks step`). Tick each step with its
-   output file as it finishes.
+4. Open a task with the stages as steps: `growth tasks add "<title>" "<owner's words>" --playbook deep-research` copies
+   the list below into the task. Tick each step with its output file as it finishes (`growth tasks tick`).
 5. Tell the owner the plan in a few lines, and give one short progress line per finished stage.
+6. **Stage 0, pick the core search from data.** Take it from Search Console's named searches for the page first, then
+   the keyword tool (stage 4). Write down when it differs from the phrase in the page's title, and why: in the second
+   trial the real search was not the title's phrase on the landing page.
+7. **Page already researched?** Reuse its facts and raw sources: point to the raw files, do not read them again. Re-read
+   Google if the saved read is older than about 14 days or the page changed since. Always redo stage 1 when the earlier
+   work skipped it.
+8. **First-time notes.** Run every command from the project folder with full paths, and never leave the shell inside a
+   deliverable folder (session tools may write files into the current folder). Times in the log come from the tools
+   (`growth tasks step`, `growth tasks tick`), never typed by hand.
+
+The task steps (copied by `growth tasks add ... --playbook deep-research`):
+
+<!-- growth-steps -->
+1. Before you start: core search from data (stage 0), the project's own facts and earlier research read, `deep-research/` folder with PROGRESS.md and raw/ made
+2. Stage 1. Who searches and what they want
+3. Stage 2. Our own data
+4. Stage 3. The top results, read in full
+5. Stage 4. Search numbers
+6. Stage 5. Real people
+7. Stage 6. Facts for each section
+8. Stage 7. Honest fit check
+9. Stage 8. The brief, section by section
+10. Stage 9. The updated page draft, written from the brief, checked, scored, and shown with the brief
+<!-- /growth-steps -->
 
 ## Run stages side by side
 
@@ -63,7 +92,7 @@ agent or one browser tab each, inside the project's limits on agents and browser
 | 6 Facts per section | the must-haves and gaps from stage 3 | facts already known to be needed can start at once |
 | 7 Fit check | 1, 3 and 6 | nothing |
 | 8 Brief | 1 to 7 | nothing |
-| 9 Writing | the owner's yes to 8 | nothing |
+| 9 Draft | 8 (it starts the moment the brief is written; no yes needed) | nothing |
 
 Limits that stay serial whatever the speed: Google reads go through `growth pace google`, one turn for all agents together;
 a site marked no-crawl gets one fetch per page; the owner's keyword tool is read in one tab. In the trial, stages 1 to 7 took
@@ -75,6 +104,10 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Read Google for the core search in the primary market and a second market (`growth pace google` before every read;
   add `pws=0`; one request at a time). Save: AI answer (yes/no and what it covers), the organic order, People also ask,
   related searches.
+- **Read Google with the browser tool's read-the-page-text action, not a script run in the page**: browser extensions block scripts on result pages.
+- **Check for the browser's real location leaking** into the AI answer and the local results (a second market read can
+  show the real city). Set the region in Google's settings, or write the leak in the raw file so nobody counts it as
+  that market's answer.
 - Say what the search **means** to Google (count the results per meaning) and to whom.
 - A reader table: role, the job they are trying to get done, which top result shows it.
 - "For" and "not for": which readers the page serves and which it should send elsewhere.
@@ -89,7 +122,12 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 
 ### Stage 3. The top results, read in full
 - Read the top 8 to 10 pages for the core search, plus 3 to 5 close variants (other phrasings in Search Console or
-  related searches). Read the rendered page (page text if scripts are blocked).
+  related searches). Read the rendered page (use the browser tool's read-the-page-text action if scripts are blocked).
+- **Helpers get full URLs copied from the results**, never the shortened address Google displays (the shortened form was
+  wrong 4 times out of 11). Name a fallback reader in the helper brief: a plain page request, if the browser read fails.
+- Every saved page starts with a header (address, read date, HTTP status). A page read with an HTTP 4xx or 5xx answer is
+  an error page, not a source: read it again or take another. `growth research sources deep-research/raw` flags any
+  saved file whose header says so.
 - Per page: address, rank per market, **page type (landing page or blog/guide)**, rough words, the heading outline.
 - Count the page types per search: the type that wins the core search is the type we build. A different type that wins
   the variants is a candidate for a second page later, linked, never competing.
@@ -103,6 +141,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   is before the first call.
 - Record: monthly searches for the core and its variants per market, difficulty, the tool's "parent topic" (it shows
   which of our pages chase the same topic), the cluster's total, and what the top pages also rank for.
+- A missing difficulty score is no reason to spend a credit: write "unknown".
 - Mark brand-new or company-name phrases as doubtful; do not plan on them.
 - The total decides how many pages the topic can feed. A small niche gets one strong page, not several thin ones.
 
@@ -129,7 +168,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   tool, a work-around), in one honest line.
 - The positioning falls out of this table: who the page is strongest for, and who it is not for.
 
-### Stage 8. The brief, section by section (the owner approves it)
+### Stage 8. The brief, section by section (reviewed with the draft)
 For every section of the planned page:
 - the reader question it answers and who asks it (stage 1, 5);
 - the must-haves it covers (stage 3) and the gap it wins on;
@@ -138,20 +177,27 @@ For every section of the planned page:
 - the heading as a plain statement (a question only where people really ask it that way);
 - the length the content needs (no word target; stage 3 shows the range that wins).
 Then: the page type, the core search and its variants, which sibling page owns which search, the measures
-(searches and pages to watch at day 7, 14, 28 and 56). The owner sees a short summary in chat plus the file, and says
-yes before any writing starts.
+(searches and pages to watch at day 7, 14, 28 and 56). Stage 9 starts at once; the brief does not wait for a yes. The
+owner sees a short summary in chat plus both files (brief and draft) and may send the brief back; if so, the draft is
+redone from the changed brief.
 
-### Stage 9. Write from the brief (only after the owner's yes)
-- Write the page section by section from the brief, in its order, with its headings. A section the brief does not have
-  is not written; a fact the brief does not point to is not used.
+### Stage 9. The updated page draft (runs straight after stage 8)
+- Write the draft section by section from the brief, in its order, with its headings. A section the brief does not have
+  is not written; a fact the brief does not point to is not used. It is a file beside the live page; nothing live changes.
 - Example messages and templates use **[brackets]** for the details (`Load [id]: pickup moved to [time]`), never made-up
   numbers: invented figures fail the number check and read as real data.
 - **Run the project's page checks on the draft before the owner sees it** (the article gate or `growth gate`): banned
   claims, sourced numbers, paragraph length, each page linked once, the closing call. In the trial the check caught a
   sentence the owner's rules ban, before anyone read it.
+- **Say where the draft lives.** A project's page check may find its evidence by the page's folder name. Run the check on the
+  draft in the page's own folder, or pass the page id, and never trust a pass on a copy in an odd folder (the check may
+  have read other evidence than the draft's).
+- **Keep a draft numbers ledger beside the draft** (`draft-numbers.md`): every number in the draft, the raw file it comes from,
+  or "ours" for the business's own figure. The sourced-numbers check and the reviewer read it.
 - Keep the old version untouched beside the new one; score both on level 2 of the scorecard below and show the owner the
-  table with the draft.
-- The independent review and the usual release steps of the page's own playbook follow; this playbook ends at the draft.
+  table with the draft and the brief.
+- The independent review and the usual release steps of the page's own playbook follow; **publishing and any live
+  change wait for the owner's yes**. This playbook ends at the draft.
 
 ## Measure the method: the scorecard
 
@@ -159,8 +205,8 @@ The method is judged on three levels, on more than one kind of page. Keep `score
 
 | Level | When | Measures |
 |---|---|---|
-| 1. The research | after stage 8 | core search found from data; top pages read in full; page type checked; search numbers; sibling pages checked; real people's words; facts from primary sources; fit check; a plan per section; time and money spent |
-| 2. The page | after stage 9, before the owner reads | must-haves covered (of the coverage map); gaps covered; reader needs from the fit table answered; pains told as real moments; question headings (FAQ only); claims proven false or unsourced (0); the owner's own read |
+| 1. The research | after stage 8 (shown with the draft) | core search found from data; top pages read in full; page type checked; search numbers; sibling pages checked; real people's words; facts from primary sources; fit check; a plan per section; time and money spent |
+| 2. The page | after stage 9, shown to the owner with the draft | must-haves covered (of the coverage map); gaps covered; reader needs from the fit table answered; pains told as real moments; question headings (FAQ only); claims proven false or unsourced (0); the owner's own read |
 | 3. Results | day 7, 14, 28 and 56 after going live | indexed with no gap days; average position of the core search; showings and clicks; variant searches that show the page; search and AI visits and leads; sibling pages keep their own searches |
 
 Run it on three page types before 1.0.0: an industry or use-case landing page, a blog post, and a money or comparison
@@ -188,6 +234,16 @@ type, the honest fit and the split with a sibling page. The old method's researc
 and the reader, and strong at checking facts; this playbook keeps the second and adds the first. Level 3 is not measured
 yet, and real people's words (stage 5) are still missing.
 
+## Second trial (9 Dec 2026): a blog guide and a use-case landing page, both already live
+
+Both pages already had strong, current facts. What the method found was not wrong facts:
+- **(a) The real search is not always the title's phrase.** On the landing page, the search people really used differed
+  from the phrase in the page's title (stage 0 now checks this).
+- **(b) The readers' top worry was answered by a product feature the page never mentioned.** Readers wanted proof that a
+  message arrived; the product already had a feature for it. Stage 7's fit table found it.
+- **(c) The blog guide lost on shape, not facts.** It had no copyable checklist; the pages that won did.
+- **(d) One saved source was an error page.** Its header said HTTP 404 and it was nearly cited. The kit now flags it.
+
 ## Checks
 
 - Every stage file exists and is ticked in the task with its output.
@@ -196,7 +252,7 @@ yet, and real people's words (stage 5) are still missing.
 - Every finding is marked **proven** (from data or a source), **likely** (a reading of the evidence) or **untested** (a plan).
 - The brief has no section without a reader question, and no reader need from stage 7 is missing.
 
-## Traps we already fell into (trial, 8 Dec 2026)
+## Traps we already fell into (trials, 8 and 9 Dec 2026)
 
 - **Pages that compete.** Two pages of the same topic were dropped from Google's index for about a month and came back
   together. The keyword tool put both phrases in one "parent topic". Check siblings' index history (stage 2) and parent
@@ -216,12 +272,20 @@ yet, and real people's words (stage 5) are still missing.
 - **Made-up numbers in example texts** failed the number check; use [brackets].
 - **A banned sentence reached the draft** (a free extra the owner never wants mentioned). The page check caught it; run it
   before the owner reads (stage 9).
+- **A saved source that was an error page** (second trial): the file header said it was read with HTTP 404. Check the
+  header of every saved page (`growth research sources`).
+- **Shortened result URLs sent to helpers** were wrong 4 times out of 11. Copy the full address.
+- **A second market read showed the real city** in the AI answer and local results: the browser's own location leaked.
+- **Files written into a deliverable folder** by session tools when the shell was left inside it. Run every command from
+  the project folder with full paths.
+- **Log times typed by hand** drifted from the tools' clock. Let `growth tasks step` and `growth tasks tick` stamp them.
 - **The old method's outputs:** about 97% question headings and rebuilt pages shorter than the old ones. Stage 8's
   heading and length rules exist because of this.
 
 ## Done when
 
-The eight stage files exist, the task's steps are ticked with their outputs, `PROGRESS.md` says every stage is done
-(or blocked, with the reason), and the owner said yes to the stage 8 brief. Then stage 9: the draft is written from the
-brief, passes the project's page checks except the independent review, and is scored on level 2 of the scorecard beside
-the old version. The page's own playbook takes it from there.
+The eight research stage files exist (stages 1 to 8, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
+says every stage is done (or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
+the project's page checks except the independent review, and is scored on level 2 of the scorecard beside the old
+version. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
+there, and publishing waits for the owner's yes.

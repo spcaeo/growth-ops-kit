@@ -71,8 +71,8 @@ page work starts before every step is OK.**
 1. **Inventory current:** re-run `growth inventory` if it is older than a week or the site changed.
 2. **Money pages first.** Take the next page from the inventory's "Money pages" table (most Google demand with the
    weakest position and clicks), unless the owner names one. Posts are worked when they feed a money page.
-3. **Open the task:** `growth tasks add "<job>: <page>" "<owner's words>"`, then copy **every step of the job's
-   playbook** into it with `growth tasks step` (a step starts as todo; a done step needs `--output`) so each step is visible and ticked off. The Stop hook enforces this: it blocks while files changed and no task is open, or a done step has no proof. A chat that is not page work: `growth tasks add "Chat: <topic>" "" --type chat`.
+3. **Open the task:** `growth tasks add "<job>: <page>" "<owner's words>" --playbook <name>`, which copies **every step of the job's
+   playbook** into it (a step starts as todo; a done step needs `--output`) so each step is visible and ticked off. The Stop hook enforces this: it blocks while files changed and no task is open, or a done step has no proof. A chat that is not page work: `growth tasks add "Chat: <topic>" "" --type chat`.
 4. **Snapshot the page:** `growth page_snapshot <path> --task T# --action "<job> start"`: its title, headings, FAQs,
    links and schema, all its Search Console data (every query with clicks, impressions, click rate, position; daily;
    countries) and its analytics (crawlers, AI visits, journeys). The touch is logged against the inventory.
@@ -86,7 +86,7 @@ because it starts several agents.
 
 | Job | Playbook | Owner check-ins |
 | --- | --- | --- |
-| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.2.0): nine stages for the page's core search, side by side where they can run together; the brief is approved, then the page is written from it | the owner's yes to the brief before any writing |
+| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.3.0): nine stages for the page's core search, side by side where they can run together; every run gives the brief and the updated page draft together | the owner reviews both; the yes is for publishing only |
 | **Money page** (a service page, pricing, home) | [money-page](playbooks/money-page.md): research three ways side by side, dossier, fact check, concept; then prototype, check, research check, CRO audit, fix, independent review | 1: a few one-click questions in chat (claims, offers), never a document. 2: the prototype on a local URL, the owner's first look. 3: the yes to release. |
 | Guide, "best software" list, comparison, hub, any page redesign | [cluster-redesign](playbooks/cluster-redesign.md) (snapshot, research, build, check, independent review; up to 3 pages side by side) | each page on a local URL; the yes |
 | New post / post update | [new-post](playbooks/new-post.md) / [update-post](playbooks/update-post.md) | the topic first (new post); the yes |

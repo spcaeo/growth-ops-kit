@@ -362,12 +362,12 @@ def task_steps(ctx):
     own = re.compile(r"https?://(?:www\.)?" + re.escape(site.removeprefix("www.")), re.I) if site else None
     mine = [x for x in t["tasks"] if tok.search(own.sub("", x.get("title", "")) if own else x.get("title", ""))]
     if not mine:
-        ctx.fail("no task names this page", "growth tasks add '<job>: <path>' and copy the playbook steps in (rule 0)")
+        ctx.fail("no task names this page", "growth tasks add '<job>: <path>' \"<owner's words>\" --playbook <name> (it copies the steps; rule 0)")
         return
     open_ = [x for x in mine if x.get("status") != "done"]
     if not open_:                                 # issue #24: page work needs an OPEN task, not one closed on an earlier job
         ctx.fail(f"no OPEN task names this page (only done: {', '.join(x.get('id', '?') for x in mine)})",
-                 "open a task for this job: growth tasks add '<job>: <path>' and copy the playbook steps in (rule 0)")
+                 "open a task for this job: growth tasks add '<job>: <path>' \"<owner's words>\" --playbook <name> (it copies the steps; rule 0)")
         return
     task = open_[-1]
     steps = task.get("steps", [])
