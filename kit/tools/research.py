@@ -23,7 +23,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
                                                             the core search in the title); --template prints the map
   growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
                                                             (reader-map.md, stage files) from the installed kit; nothing else changes
-  growth research outline <url|file> [--save research/raw]  read a rival page without flooding the context: one fetch, saved with its
+  growth research outline <url|file> [--save research/raw [--page <page folder>]]  read a rival page without flooding the context: one fetch, saved with its
                                                             header, prints only title, H1, H2/H3 with words per section, total words, dates,
                                                             soft-404 warning (a saved file gets the same outline)
   growth research baseline <path> --key K [--refreeze --reason "..."]   freeze once; again only after growth approve baseline
@@ -451,13 +451,13 @@ Shape: [the page shape from stage 3: a file name in book/page-shapes/, for examp
 
 | Q | Question (the reader's words) | When they ask it | Source | Label | Section |
 |---|---|---|---|---|---|
-| Q1 | [question] | [moment or stage] | research/raw/[file].md | proven | |
-| Q2 | [question] | [moment or stage] | research/stage-5-[name].md | likely | |
+| Q1 | [the shape's seed question, in the reader's words] (seed 3) | [moment or stage] | research/raw/[file].md | proven | |
+| Q2 | [a question the research found] | [moment or stage] | research/stage-5-[name].md | likely | |
 
 Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Start the Label cell with one word (proven, likely or guess); a short note may follow it ("proven (small group)").
 Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
 
-Start from the shape's question block (book/page-shapes/<shape>.md): copy its questions in as seeds. Keep each one only with evidence (write "seed N" in its row), or list it here with a reason. Add every new question the research found.
+Start from the shape's question block (book/page-shapes/<shape>.md): copy its questions in as seeds. Keep each one only with evidence, and say which seed it is: write "seed N" (N is the number in the shape's question block) in the question cell of its row, like "(seed 3)" in Q1 above; several seeds in one row are written "seeds 9, 12". The check counts a seed as kept only by that mark, or when the row's question uses the seed's own words. Or list the seed under "Dropped seed questions" with a reason ("seed 7 dropped: why", or "Q7 dropped: why"). Add every new question the research found.
 
 ## Dropped seed questions
 - Q[n] dropped: [why no reader asks it, or why it does not fit this product]
@@ -750,6 +750,7 @@ def main(argv=None):
     ap.add_argument("--refreeze", action="store_true")
     ap.add_argument("--template", action="store_true")
     ap.add_argument("--save", default="", help="outline: the raw folder to save the fetched page text in (with its header)")
+    ap.add_argument("--page", default="", help="outline: the page's work folder; a relative --save is then taken from it (else from where you run the command)")
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
         ap.add_argument("--" + f, default="")
     a = ap.parse_args(argv)
@@ -800,7 +801,7 @@ def _outline(a) -> int:
                 host, rule = config.SITE_URL.split("://", 1)[-1].split("/")[0], str(config.CFG.get("live_site_rule", ""))
             except BaseException:  # noqa: BLE001  no project (or no site_url): nothing to protect
                 pass
-            print(ro.outline_url(a.path, a.save or None, host, rule))
+            print(ro.outline_url(a.path, ro.save_folder(a.save, a.page), host, rule))
         else:
             print(ro.outline_file(a.path))
     except ro.OutlineError as e:

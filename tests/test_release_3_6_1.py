@@ -56,6 +56,11 @@ def now():
     return kv.kit_version()
 
 
+from test_release_3_5_0 import make as depth_folder  # noqa: E402  (a page folder that passes the depth checks)
+from test_release_3_6_0 import HTML, Resp, _map, _seed_notes, opener_for  # noqa: E402
+import research_depth as depth  # noqa: E402
+import research_outline as ro  # noqa: E402
+
 # ---- the release ---------------------------------------------------------------------------------------------------------
 def test_release_3_6_1():
     assert tuple(int(x) for x in (ROOT / "kit" / "VERSION").read_text().split()[0].split(".")) >= (3, 6, 1)      # numbers, not text
@@ -68,6 +73,9 @@ def test_release_3_6_1():
         "- growth research stamp-version <page folder> writes or updates those lines in one step",
         "- growth research reader says when a page was made with an older kit",
         "- Reports, audits and plans the kit writes now start with one Made with Growth Ops Kit line",
+        "- growth research outline --save now prints the full path it wrote",
+        '- The reader map says plainly how to mark a kept seed question, and "seeds 9, 12" counts as two',
+        "- A notes file named in the stage 3 text is no longer counted as unread top pages",
     ], news
 
 
@@ -219,3 +227,83 @@ def test_every_tool_that_writes_a_report_stamps_it():
     for tool, needle in must.items():
         assert needle in (ROOT / "kit" / "tools" / f"{tool}.py").read_text(), f"{tool} no longer stamps its output with the kit version"
     assert "_kit_version()" in (ROOT / "kit" / "page-tracker" / "ai_summary.py").read_text()
+
+
+# ---- 3.6.1 reader-check and outline fixes (real runs) ---------------------------------------------------------------------
+def test_outline_save_prints_the_full_path_and_a_relative_save_is_taken_from_the_page_folder(tmp_path, monkeypatch):
+    page, elsewhere = tmp_path / "page", tmp_path / "root"
+    page.mkdir()
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    to = ro.save_folder("research/raw", str(page))
+    assert to == str((page / "research" / "raw").resolve())
+    out = ro.outline_url("https://example.com/rival", save=to, opener=opener_for(Resp(HTML)), today=dt.date(2026, 12, 10))
+    line = next(l for l in out.splitlines() if l.startswith("saved: "))
+    assert Path(line[len("saved: "):]).is_absolute() and Path(line[len("saved: "):]).parent == (page / "research" / "raw").resolve()
+    assert list(elsewhere.iterdir()) == []                                      # nothing landed where the command ran
+    assert ro.save_folder("") is None and ro.save_folder("x/y", "") == str((elsewhere / "x" / "y").resolve())
+    assert ro.save_folder("/abs/raw", str(page)) == str(Path("/abs/raw").resolve())
+
+
+def test_outline_cli_with_page_saves_in_the_page_folder(tmp_path, monkeypatch, capsys):
+    page, elsewhere = tmp_path / "page", tmp_path / "root"
+    page.mkdir()
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(ro, "fetch", lambda url, op=None: (200, url, "text/html", HTML))
+    assert research.main(["outline", "https://example.com/rival", "--save", "research/raw", "--page", str(page)]) == 0
+    assert len(list((page / "research" / "raw").glob("*.md"))) == 1 and list(elsewhere.iterdir()) == []
+    assert str(page.resolve()) in capsys.readouterr().out
+    assert research.main(["outline", "https://example.com/rival", "--save", "raw", "--page", str(tmp_path / "typo")]) == 2
+    assert not (tmp_path / "typo").exists()
+
+
+def test_the_template_says_how_to_mark_a_kept_seed(capsys):
+    research.main(["reader", "--template"])
+    out = capsys.readouterr().out
+    assert "(seed 3)" in out and 'write "seed N"' in out and "seeds 9, 12" in out
+
+
+def test_the_seed_note_says_where_to_write_the_mark(tmp_path):
+    note = _seed_notes(tmp_path, _map())[0]
+    assert "question cell" in note and "(seed 1)" in note
+
+
+def test_several_seeds_in_one_mention_count_each(tmp_path):
+    seeds = depth.shape_questions("use-case-page")
+    for text in ("seeds 1, 2", "seed 1, seed 2", "seeds 1 and 2", "seeds 1/2"):
+        assert depth.seed_numbers(text) == {1, 2}, text
+    assert depth.seed_numbers("seed 3 has 12 words") == {3}
+    rows = ["| Q1 | worded alone? (seeds 1, 2) | early | research/raw/forum-1.md | proven | 1 |",
+            "| Q2 | other worded alone? (seed 3 and 4) | early | research/raw/forum-1.md | likely | 2 |"]
+    dropped = "\n## Dropped seed questions\n- seeds 5 and 6: no reader asks them\n- Q7, Q8 dropped: not our product\n"
+    notes = _seed_notes(tmp_path, _map(rows=rows, dropped=dropped))
+    left = [n for n in notes if any(f"question {i} " in n for i in range(1, 9))]
+    assert left == [], left
+    assert len(notes) == max(0, len(seeds) - 8)
+
+
+def test_a_notes_file_named_in_stage_3_text_is_not_counted_as_unread_pages(tmp_path):
+    f = depth_folder(tmp_path, _map())
+    raw = f / "research" / "raw"
+    (raw / "all-top-pages-notes.md").write_text("Notes on the top pages\n\n## 1. First rival\nshort\n## 2. Second rival\nshort\n## 3. Third\nshort\n")
+    stage3 = f / "research" / "stage-3-top.md"
+    base = stage3.read_text()
+    code, clean = research.reader_check(f)
+    stage3.write_text(base + "\nMy own notes on all of them are in raw/all-top-pages-notes.md (outlines only).\n")
+    code2, text = research.reader_check(f)
+    pick = lambda t: [l for l in t.splitlines() if l.startswith("depth:")]
+    assert pick(text) == pick(clean) and "problem:" not in "".join(l for l in text.splitlines() if "top pages" in l)
+    assert any("all-top-pages-notes.md" in l and "not linked" in l for l in text.splitlines() if l.startswith("note:"))
+    stage3.write_text(base + "\n| 4 | Notes | raw/all-top-pages-notes.md |\n")           # in a table row it IS linked, as before
+    assert pick(research.reader_check(f)[1]) != pick(clean)
+
+
+def test_a_single_page_named_only_in_text_still_counts(tmp_path):
+    f = depth_folder(tmp_path, _map())
+    (f / "research" / "raw" / "top-extra.md").write_text("Source: https://example.com/extra\nRead date: 2026-12-10\nHTTP status: 200\n\n" + "word " * 400)
+    stage3 = f / "research" / "stage-3-top.md"
+    before = [l for l in research.reader_check(f)[1].splitlines() if l.startswith("depth:")]
+    stage3.write_text(stage3.read_text() + "\nAlso read: raw/top-extra.md\n")
+    after = [l for l in research.reader_check(f)[1].splitlines() if l.startswith("depth:")]
+    assert before != after

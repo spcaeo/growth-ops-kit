@@ -289,6 +289,20 @@ def fetch(url: str, opener=urllib.request.urlopen) -> tuple[int, str, str, str]:
     return status, final, ctype, text
 
 
+def save_folder(save: str, page: str = "") -> str | None:
+    """The folder the page text is saved in, as a full path: a relative --save is taken from the page folder when --page is given
+    (and the page folder must exist: a typo must not make a new folder tree), else from the folder the command runs in."""
+    if not save:
+        return None
+    p = Path(save).expanduser()
+    if page and not p.is_absolute():
+        base = Path(page).expanduser()
+        if not base.is_dir():
+            raise OutlineError(f"refused: --page {page} is not a folder; nothing was saved", 2)
+        p = base / p
+    return str(p.resolve())
+
+
 def file_name(url: str, today: dt.date) -> str:
     u = urllib.parse.urlparse(url)
     slug = re.sub(r"[^a-z0-9]+", "-", (u.netloc.removeprefix("www.") + u.path).lower()).strip("-")[:70] or "page"
@@ -321,7 +335,7 @@ def outline_url(url: str, save: str | None = None, project_host: str = "", live_
         folder.mkdir(parents=True, exist_ok=True)
         dest = folder / file_name(url, today)
         dest.write_text("\n".join(header) + "\n\n" + text + "\n")
-        to = str(dest)
+        to = str(dest.resolve())
     out = render(url, header, page_title or o["h1"], o, dates, why, to, note)
     if why:
         return out + "\nnot saved: an error page or a script-only shell is not a source (read it in the browser tool, or take another page)"

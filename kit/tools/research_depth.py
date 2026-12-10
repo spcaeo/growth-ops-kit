@@ -102,7 +102,32 @@ def not_a_source(p: Path, keep_shells: bool = False) -> str:
     return ""
 
 
-def linked_raw(folder, stage_files, drop_serp=False, left_out=None, keep_shells=False) -> list[tuple[Path, str]]:
+LINK_TARGET = re.compile(r"\]\(([^)\s]+)")
+
+
+def text_mention_only(p: Path, line: str, name: str) -> bool:
+    """True when `name` stands in a prose line (not a table row, not a markdown link target) AND the file is not one saved page
+    (a combined notes or outlines file): such a mention is talk about the file, not a link to a page that was read. The caller uses it
+    only when the stage file links its top pages some other way; a stage file that names ONLY a combined file in a sentence is
+    pointing at where the pages are, so that file is still split into its pages."""
+    if line.lstrip().startswith("|") or any(name in t for t in LINK_TARGET.findall(line)):
+        return False
+    header, _, body = _split(p)
+    return bool(page_blocks(body)) or not one_address(header)
+
+
+def has_linked_raw(folder, stage_files) -> bool:
+    """True when a stage file links a saved raw file in a table row or as a markdown link (not only in a sentence)."""
+    for sf in stage_files:
+        for line in Path(sf).read_text(errors="replace").splitlines():
+            if not (line.lstrip().startswith("|") or LINK_TARGET.search(line)):
+                continue
+            if any(_in_raw(p) for name in FILE_RE.findall(re.sub(r"\S+://\S+", " ", line)) for p in _resolve(Path(folder), name)):
+                return True
+    return False
+
+
+def linked_raw(folder, stage_files, drop_serp=False, left_out=None, keep_shells=False, plain_text_ok=True) -> list[tuple[Path, str]]:
     """The saved raw files the stage files link that are sources: [(path, the line that links it)], each file once. A file that is
     not a source (an error page, a log of tries) is left out and added to `left_out` as (path, why); with drop_serp a search
     result digest is left out too (silently: it is expected there). With keep_shells a short page saved as a full read stays in
@@ -116,6 +141,10 @@ def linked_raw(folder, stage_files, drop_serp=False, left_out=None, keep_shells=
                         continue
                     seen.add(p.resolve())
                     if drop_serp and is_digest(p):
+                        continue
+                    if not plain_text_ok and text_mention_only(p, line, name):
+                        if left_out is not None:
+                            left_out.append((p, "named in the text, not linked, and not one saved page: a notes file is not a top page"))
                         continue
                     why = not_a_source(p, keep_shells)
                     if why:
@@ -247,7 +276,7 @@ def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
     if not files:
         return 0, 0, ["no stage 3 file (research/stage-3*.md): the top results are read in full at stage 3, and each is saved in research/raw/"], []
     out_of: list = []
-    links = linked_raw(folder, files, drop_serp=True, left_out=out_of, keep_shells=True)
+    links = linked_raw(folder, files, drop_serp=True, left_out=out_of, keep_shells=True, plain_text_ok=not has_linked_raw(folder, files))
     notes = left_out_note(out_of)
     if not links:
         return 0, 0, ["the stage 3 file links no saved raw page of a top result; save each rival page in research/raw/ and link it "
@@ -479,6 +508,18 @@ def dropped_text(map_text: str) -> str:
     return rest[:nxt.start()] if nxt else rest
 
 
+def seed_numbers(text: str, words: str = "seeds?") -> set[int]:
+    """The seed numbers a text names: 'seed 3', 'seed #3', 'seeds 9, 12', 'seed 9, seed 12', 'seeds 9 and 12', 'seeds 9/12', 'seeds 9-12' (a range)."""
+    out: set[int] = set()
+    item = rf"(?:{words})?\s*#?\s*\d+"
+    for m in re.finditer(rf"(?i)\b(?:{words})\s*#?\s*\d+(?:\s*(?:,|;|/|&|\band\b|\bor\b|\bto\b|-|–)\s*{item})*", text):
+        nums = [int(x) for x in re.findall(r"\d+", m.group(0))]
+        if re.search(r"(?i)\d+\s*(?:-|–|\bto\b)\s*(?:" + words + r")?\s*#?\s*\d+", m.group(0)) and len(nums) == 2 and 0 < nums[1] - nums[0] < 30:
+            nums = list(range(nums[0], nums[1] + 1))
+        out.update(nums)
+    return out
+
+
 def seed_notes(folder, field, rows) -> list[str]:
     """One note per seed question of the named shape that the map neither keeps (a row whose question says the same, or names
     'seed N') nor lists as dropped ('Q3 dropped: reason', 'seed 3' or the question's words)."""
@@ -495,8 +536,8 @@ def seed_notes(folder, field, rows) -> list[str]:
         return [f"the shape '{shape}' has no file or no question block in book/page-shapes/: name an existing shape (or say what is missing)"]
     text = mp.read_text(errors="replace")
     dropped = dropped_text(text)
-    marked = {int(x) for r in rows for tup in re.findall(r"(?i)\bseed\s*#?(\d+)\b|\bS(\d+)\b", " ".join(str(v) for v in r.values())) for x in tup if x}
-    dropped_nums = {int(x) for line in dropped.splitlines() for x in re.findall(r"(?i)\b(?:seed|q)\s*#?(\d+)\b", line)}
+    marked = seed_numbers(" ".join(str(v) for r in rows for v in r.values())) | {int(x) for r in rows for x in re.findall(r"\bS(\d+)\b", " ".join(str(v) for v in r.values()))}
+    dropped_nums = seed_numbers(dropped, "seeds?|q")
     row_words = [_content(r["question"]) for r in rows]
     drop_words = [_content(l) for l in dropped.splitlines() if l.strip()]
     out = []
@@ -508,5 +549,6 @@ def seed_notes(folder, field, rows) -> list[str]:
         if any(len(want & w) >= need for w in row_words + drop_words):
             continue
         out.append(f"seed question not covered: shape '{shape}' question {n} \"{q}\" is neither in the map nor listed as dropped "
-                   "(keep it with evidence, writing 'seed " + str(n) + "' in its row, or list it under 'Dropped seed questions' with a reason)")
+                   "(keep it with evidence: write 'seed " + str(n) + "' in the question cell of its row, for example '... (seed " + str(n) + ")', "
+                   "or list it under 'Dropped seed questions' with a reason; a row whose question uses the seed's own words also counts)")
     return out

@@ -111,7 +111,7 @@ def test_one_file_of_notes_on_several_pages_is_not_one_page_read_in_full(tmp_pat
     stage3(tmp_path, "# Stage 3\n" + "\n".join(f"| {i + 1} | Page | {n} |" for i, n in enumerate(names + ["raw/2026-12-10-top-pages-notes.md"] * 0)) +
            "\nNotes: raw/2026-12-10-top-pages-notes.md\n")
     full, total, probs, notes = top(tmp_path)
-    assert (full, total) == (2, 3) and any("not one saved page" in n for n in notes)
+    assert (full, total) == (2, 2) and any("top-pages-notes.md" in n and "not linked" in n for n in notes)      # 3.6.1: a notes file named only in a sentence is left out
     assert depth.one_address(["Source: https://a.test/x (A)", "Read: 2026-12-10"]) and not depth.one_address(["Source: https://a.test/x and https://b.test/y"])
 
 
