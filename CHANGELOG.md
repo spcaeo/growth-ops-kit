@@ -2,6 +2,17 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.4.2 - 2026-12-10
+
+Readable tops for the brief and the draft. No page rule changed: a page READY under 3.4.1 is READY under 3.4.2.
+
+(The owner of a real project, 10 Dec 2026, with a screenshot: the output on top does not look good; add the suggested page type.)
+- **The brief and the draft now say on top which page type to make, and why.** The brief opens with a "Page to make" table
+  (page type, why that type from the pages that win the core search, address, core search, links to the draft and to
+  `research/`). The draft opens with a "Page details" table (page type, why, address, title, SEO title, meta
+  description, category, author, link to the brief) instead of a YAML block, which many Markdown viewers show as one
+  run-on paragraph. Playbook 0.3.2, the research skill and the research prompt say so.
+
 ## 3.4.1 - 2026-12-10
 
 A tidy page folder. No page rule changed: a page READY under 3.4.0 is READY under 3.4.1.
