@@ -18,7 +18,7 @@ PB = (ROOT / "book" / "playbooks" / "deep-research.md").read_text()
 
 
 def test_release_3_4_0():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() == "3.4.0"
+    # VERSION moves on with later releases; 3.4.1 has its own test
     text = (ROOT / "CHANGELOG.md").read_text()
     assert "## 3.4.0 - 2026-12-09" in text and "## Unreleased" not in text
     news = update.news_text(text, "3.3.0", upto="3.4.0")
@@ -35,7 +35,7 @@ def test_release_3_4_0():
 
 
 def test_the_playbook_no_longer_stops_at_the_brief():
-    assert "version: 0.3.0" in PB
+    assert "version: 0.3." in PB
     assert "owner says yes before any writing" not in PB and "before a word of the page is written.**" not in PB
     assert "Stage 9. The updated page draft" in PB and "publishing and any live" in PB.replace("\n", " ")
     for f in ("book/01-flow.md", "book/playbooks/README.md", "kit/skills/deep-research/SKILL.md"):

@@ -2,6 +2,16 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.4.1 - 2026-12-10
+
+A tidy page folder. No page rule changed: a page READY under 3.4.0 is READY under 3.4.1.
+
+(The owner of a real project, 10 Dec 2026: there are so many documents in the page folder, and many were only captured during research.)
+- **A page folder now shows only the brief and the page draft on top.** Deep research (playbook 0.3.1) keeps `BRIEF.md` and
+  `page-draft.md` in the page's own work folder and puts everything else (progress log, stage files, raw sources,
+  scorecard, ledgers, review notes and the old version in `research/old-version/`) in its `research/` folder. The research
+  skill and prompt say the same, and the first task step sets the folder up that way.
+
 ## 3.4.0 - 2026-12-09
 
 Deep research now ends in a page draft, not at the brief. The page rules are unchanged, with one exception: the research record
