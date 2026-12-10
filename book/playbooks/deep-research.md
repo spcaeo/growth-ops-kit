@@ -172,6 +172,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - **At least 5 saved sources, from at least 2 kinds of places** (forums, Q&A, reviews, community threads, support
   questions, the project's own sales or support emails). If fewer exist, write how many and where you looked.
 - A site behind a robot check or blocked by the browser: write "not readable" and move on. Never get round a check.
+- **Start the stage 5 file with a line `Status: done | partial | blocked`** (in its first 15 lines); the reader check reads it.
 - **When the forums are closed, use the next sources of the readers' own words**, in this order: People also ask and
   related searches (stage 1); the wording of the page's own Search Console queries (stage 2); review sites' public
   reviews of the tools the reader uses (the complaints are the pains); public Q&A on the vendor help pages read in stage 6;
@@ -191,9 +192,15 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
   evidence that readers ask it: their own words in a forum, review or support message, a search with volume, or a People
   also ask box. A fact from a primary source (stage 6) shows the answer is right; it does not show anyone asks. Use
   likely or guess for the rest.
+- **Write the Label cell as one word** (proven, likely or guess); a short note may follow it ("proven (small group)").
+  **Section** is the number of the draft's H2 section that answers the question; "hero" (or 0) means the part above the
+  first H2, and a cell may list several ("hero, 3" or "2 + 5"). A source may be written relative to `research/`, to the page
+  folder or to the project, and one cell may list several, separated by commas, semicolons or "+".
+- **Every stage 5 file carries one line in its first 15 lines: `Status: done | partial | blocked`.** The reader check
+  reads that line, not the free text (blocked is a problem, partial a note, no line a note asking for one).
 - **When every forum and review site blocks automated reads,** record the tries in a raw log file (what was tried, when,
-  what came back), label the questions "likely", and let the stage-5 file say "partial" (not "blocked"). The reader
-  check allows "partial" and prints a note. Stages 8 and 9 may go on; say in the brief that the questions are likely.
+  what came back), label the questions "likely", and let the stage-5 file say `Status: partial` (not blocked). The reader
+  check allows it and prints a note. Stages 8 and 9 may go on; say in the brief that the questions are likely.
 - Questions come from stage 5 first, then People also ask, Search Console queries and the top results' headings. A
   topic that only rival pages cover is not a reader question until a real person asks it.
 - Run `growth research reader <page folder>` to check the map (and, once there is a draft, the draft against it).

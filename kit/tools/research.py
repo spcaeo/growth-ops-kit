@@ -443,7 +443,10 @@ Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one b
 | Q1 | [question] | [moment or stage] | research/raw/[file].md | proven | |
 | Q2 | [question] | [moment or stage] | research/stage-5-[name].md | likely | |
 
-Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced.
+Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Write only the word in the Label cell; a short note may follow it ("proven (small group)").
+Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
+
+The stage 5 file (research/stage-5-....md) must carry one line in its first 15 lines: Status: done | partial | blocked
 """
 
 
@@ -467,25 +470,75 @@ def reader_rows(text: str) -> list[dict]:
         if len(c) < 5 or not re.fullmatch(r"Q\d+", c[0]):
             continue
         c += [""] * (6 - len(c))
-        rows.append({"q": c[0], "question": c[1], "when": c[2], "source": c[3], "label": c[4].lower(), "section": c[5]})
+        word = re.match(r"[\W_]*([A-Za-z]+)", c[4])               # the first word is the label; the rest of the cell is a note
+        rows.append({"q": c[0], "question": c[1], "when": c[2], "source": c[3], "label": word.group(1).lower() if word else "", "section": c[5]})
     return rows
 
 
+FILE_RE = re.compile(r"[\w./-]+\.(?:md|txt|html|json|csv|pdf)\b")
+
+
 def _source_files(source: str) -> list[str]:
-    return re.findall(r"research/[\w./-]+", source)
+    """The saved files a Source cell names. Several may be listed, separated by commas, semicolons or '+'."""
+    out = []
+    for part in re.split(r"[,;+]", source):
+        out += FILE_RE.findall(part)
+    return out
+
+
+def project_roots(folder: Path) -> list[Path]:
+    """Where a source written 'research/x.md' may be relative to: the folders above the page folder that hold growth.json,
+    else the nearest that hold a research/ folder; then the project the tool finds from the environment."""
+    above = [d for d in Path(folder).resolve().parents]
+    roots = [d for d in above if (d / "growth.json").is_file()] or [d for d in above if (d / "research").is_dir()][:1]
+    try:
+        from config import find_project
+        env = find_project()
+        if env and env not in roots:
+            roots.append(env)
+    except Exception:  # noqa: BLE001
+        pass
+    return roots
+
+
+def resolve_source(folder: Path, path: str) -> Path | None:
+    """A saved file: first against <page folder>/research/, then <page folder>/, then the project root."""
+    folder = Path(folder)
+    for base in (folder / "research", folder, *project_roots(folder)):
+        if (base / path).exists():
+            return base / path
+    return None
+
+
+def _kind(path: str) -> str:
+    name = path.rsplit("/", 1)[-1]
+    if re.search(r"(^|/)raw/", path):
+        return "raw"
+    m = re.match(r"stage-(\d)", name)
+    return f"stage{m.group(1)}" if m else ""
+
+
+def stage5_files(folder: Path) -> list[Path]:
+    files = sorted((folder / "research").glob("stage-5*.md")) if (folder / "research").is_dir() else []
+    return [f for f in files if not re.match(r"stage-5b", f.name)]
+
+
+def stage5_status(f: Path) -> str:
+    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file ('' when there is none)."""
+    for line in f.read_text(errors="replace").splitlines()[:15]:
+        m = re.match(r"^\W*status\W*:\s*\**\s*([A-Za-z]+)", line, re.I)
+        if m:
+            return m.group(1).lower()
+    return ""
 
 
 def stage5_problem(folder: Path) -> str | None:
-    files = sorted((folder / "research").glob("stage-5*.md")) if (folder / "research").is_dir() else []
-    files = [f for f in files if not re.match(r"stage-5b", f.name)]
+    files = stage5_files(folder)
     if not files:
         return "no stage 5 file (research/stage-5*.md): stage 5, real people, cannot be skipped"
     for f in files:
-        head = f.read_text(errors="replace")[:3000].lower()
-        if re.search(r"\bpartial\b", head):
-            continue                      # allowed: the tries are logged and the questions labelled likely (see reader_map_notes)
-        if re.search(r"\b(skipped|blocked|not done|not read)\b", head):
-            return f"{f.name} says stage 5 was skipped or blocked: stages 8 and 9 wait until real people are read"
+        if stage5_status(f) in ("blocked", "skipped"):
+            return f"{f.name} says Status: {stage5_status(f)}: stages 8 and 9 wait until real people are read (or the tries are logged and the status is partial)"
     return None
 
 
@@ -510,12 +563,12 @@ def reader_map_problems(folder) -> list[str]:
             out.append(f"{r['q']} has no Source")
         else:
             for f in _source_files(r["source"]):
-                if not (folder / f).exists():
+                if resolve_source(folder, f) is None:
                     out.append(f"{r['q']} names {f}, which does not exist")
         if not r["label"]:
             out.append(f"{r['q']} has no Label (proven, likely or guess)")
         elif r["label"] not in LABELS:
-            out.append(f"{r['q']} has the Label '{r['label']}'; use proven, likely or guess")
+            out.append(f"{r['q']} has the Label '{r['label']}'; the first word must be proven, likely or guess")
     proven = sum(1 for r in rows if r["label"] == "proven")
     if rows and proven < MIN_PROVEN:
         out.append(f"only {proven} questions are labelled proven; at least {MIN_PROVEN} must come from real people or our own data")
@@ -533,16 +586,16 @@ def reader_map_notes(folder) -> list[str]:
         return []
     out = []
     for r in reader_rows(mp.read_text(errors="replace")):
-        files = _source_files(r["source"])
-        if r["label"] == "proven" and files and not any("research/raw/" in f or re.search(r"research/stage-[145]", f) for f in files) \
-                and any(re.search(r"research/stage-6", f) for f in files):
+        kinds = {_kind(f) for f in _source_files(r["source"])}
+        if r["label"] == "proven" and "stage6" in kinds and not kinds & {"raw", "stage1", "stage4", "stage5"}:
             out.append(f"{r['q']} is labelled proven but its Source is a facts file only: proven needs evidence the reader asks this; a sourced answer is not enough")
-    for f in sorted((folder / "research").glob("stage-5*.md")):
-        if re.match(r"stage-5b", f.name):
-            continue
-        if re.search(r"\bpartial\b", f.read_text(errors="replace")[:3000].lower()):
-            out.append(f"{f.name} says stage 5 was partial: allowed when every forum and review site blocked automated reads, "
+    for f in stage5_files(folder):
+        s = stage5_status(f)
+        if s == "partial":
+            out.append(f"{f.name} says Status: partial: allowed when every forum and review site blocked automated reads, "
                        "if the tries are logged in a raw file and the questions are labelled likely")
+        elif s not in ("done", "blocked", "skipped"):
+            out.append(f"{f.name} has no 'Status: done | partial | blocked' line in its first 15 lines: add one")
     return out
 
 
@@ -569,19 +622,35 @@ def draft_sections(text: str) -> list[tuple[str, int]]:
     return out
 
 
-def _section_index(section: str, heads: list[str]) -> int | None:
-    s = section.strip().strip("`")
+HERO = ("hero", "intro", "top", "0")
+MAX_ORDER_NOTES = 5
+
+
+def _one_section(part: str, heads: list[str]) -> int | None:
+    """One section reference as a position: 0 = above the first H2 (hero), n = the n-th H2 (1-based). None if there is none."""
+    s = part.strip().strip("`").strip()
     if not s:
         return None
+    if s.lower() in HERO:
+        return 0
     m = re.fullmatch(r"(?:section\s*)?#?(\d+)", s, re.I)
     if m:
         n = int(m.group(1))
-        return n - 1 if 1 <= n <= len(heads) else None
+        return n if 1 <= n <= len(heads) else None
     low = s.lower()
     for i, h in enumerate(heads):
         if low in h.lower() or (len(h) > 3 and h.lower() in low):
-            return i
+            return i + 1
     return None
+
+
+def section_positions(cell: str, heads: list[str]) -> list[int]:
+    """Every section a Section cell lists ('hero, 3', '2 + 5'); a heading that holds a comma is tried whole first."""
+    whole = _one_section(cell, heads)
+    if whole is not None and not re.fullmatch(r"[\d\s,;+&]+", cell.strip()):
+        return [whole]
+    found = [_one_section(p, heads) for p in re.split(r"[,;+&]|\band\b", cell, flags=re.I)]
+    return [n for n in found if n is not None]
 
 
 def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
@@ -591,17 +660,20 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
     rows = reader_rows((folder / "research" / "reader-map.md").read_text(errors="replace"))
     secs = draft_sections(draft.read_text(errors="replace"))
     heads = [h for h, _ in secs]
-    problems, notes, answered, hit, last = [], [], 0, set(), -1
+    problems, notes, order, answered, hit, prev = [], [], [], 0, set(), None
     for r in rows:
-        i = _section_index(r["section"], heads)
-        if i is None:
+        pos = section_positions(r["section"], heads)
+        if not pos:
             problems.append(f"{r['q']} is answered in no section of the draft (Section: '{r['section']}')")
             continue
         answered += 1
-        hit.add(i)
-        if i < last:
-            notes.append(f"{r['q']} is answered in section {i + 1}, earlier than a question that comes before it (order)")
-        last = max(last, i)
+        hit.update(n - 1 for n in pos if n)
+        if prev is not None and pos[0] < prev:                   # only a question that comes before the one answered just above it
+            order.append(f"{r['q']} is answered in section {pos[0]}, earlier than the question before it (order)")
+        prev = pos[0]
+    notes += order[:MAX_ORDER_NOTES]
+    if len(order) > MAX_ORDER_NOTES:
+        notes.append(f"and {len(order) - MAX_ORDER_NOTES} more questions answered out of order")
     total = sum(w for _, w in secs) or 1
     idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit]
     for n, h, w in idle:

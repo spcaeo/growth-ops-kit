@@ -85,7 +85,7 @@ def draft_text(words=(100, 100, 100, 100), details=True):
     return "\n".join(parts) + "\n"
 
 
-def make(tmp_path, mp=None, draft=None, stage5="# Stage 5\nWe read 6 threads.\n"):
+def make(tmp_path, mp=None, draft=None, stage5="# Stage 5\nStatus: done\nWe read 6 threads.\n"):
     (tmp_path / "research" / "raw").mkdir(parents=True)
     (tmp_path / "research" / "raw" / "forum.md").write_text("Source: https://example.com\nRead: 2026-12-10 (HTTP 200)\nbody\n")
     if stage5 is not None:
@@ -165,7 +165,7 @@ def test_no_stage_5_file_or_a_blocked_one(tmp_path):
 
 def test_a_blocked_stage_5_file(tmp_path):
     r = run(make(tmp_path, map_text(), stage5="# Stage 5\nStatus: blocked, the forums are closed.\n"))
-    assert r.returncode == 1 and "skipped or blocked" in r.stdout
+    assert r.returncode == 1 and "Status: blocked" in r.stdout
 
 
 def test_the_draft_is_mapped_to_the_map(tmp_path):
@@ -234,12 +234,98 @@ def test_proven_with_only_a_facts_file_is_a_note(tmp_path):
 def test_a_partial_stage_5_is_allowed_with_a_note(tmp_path):
     r = run(make(tmp_path, map_text(), stage5="# Stage 5\nStatus: partial. Every forum blocked automated reads; tries in research/raw/tries.md.\n"))
     assert r.returncode == 0, r.stdout
-    assert "note: stage-5-people.md says stage 5 was partial" in r.stdout
+    assert "note: stage-5-people.md says Status: partial" in r.stdout
     r = run(make(tmp_path / "b", map_text(), stage5="# Stage 5\nStatus: blocked.\n"))
-    assert r.returncode == 1 and "skipped or blocked" in r.stdout
+    assert r.returncode == 1 and "Status: blocked" in r.stdout
 
 
 def test_the_template_and_playbook_say_what_proven_means():
     assert "ASK this question" in research.READER_TEMPLATE and "does not mean the answer is sourced" in research.READER_TEMPLATE
     assert '"Proven" means the reader asks it' in FLAT and "partial" in FLAT
     assert "not that the answer is sourced" in (ROOT / "book" / "lessons.md").read_text()
+
+
+# ---- fixes from a live trial ------------------------------------------------------------------------------------------------
+def test_the_label_is_the_first_word_and_the_rest_is_a_note(tmp_path):
+    rows = _rows().splitlines()
+    rows[0] = "| Q1 | q? | early | research/raw/forum.md | Proven (small group) | 1 |"
+    rows[1] = "| Q2 | q? | early | research/raw/forum.md | proven that it is asked; the answer is in stage 6 | 1 |"
+    rows[2] = "| Q3 | q? | early | research/raw/forum.md | **likely**, from two threads | 1 |"
+    r = run(make(tmp_path, map_text(rows="\n".join(rows))))
+    assert r.returncode == 0, r.stdout
+    rows[3] = "| Q4 | q? | early | research/raw/forum.md | sure thing | 1 |"
+    r = run(make(tmp_path / "b", map_text(rows="\n".join(rows))))
+    assert r.returncode == 1 and "Q4 has the Label 'sure'" in r.stdout
+
+
+def test_a_source_resolves_against_research_the_page_folder_then_the_project(tmp_path):
+    proj = tmp_path / "proj"
+    folder = proj / "deliverables" / "page-a"
+    make(folder, map_text())
+    (proj / "growth.json").write_text("{}")
+    (proj / "research" / "raw").mkdir(parents=True)
+    (proj / "research" / "raw" / "pj.md").write_text("x\n")
+    (folder / "extra.md").write_text("x\n")
+    (folder / "research" / "stage-1-who.md").write_text("x\n")
+    rows = _rows().splitlines()
+    rows[0] = "| Q1 | q? | e | raw/forum.md | proven | 1 |"                                # relative to research/
+    rows[1] = "| Q2 | q? | e | extra.md | proven | 1 |"                                     # relative to the page folder
+    rows[2] = "| Q3 | q? | e | research/raw/pj.md | proven | 1 |"                           # relative to the project
+    rows[3] = "| Q4 | q? | e | research/raw/forum.md | proven | 1 |"                        # relative to the page folder
+    rows[4] = "| Q5 | q? | e | research/raw/forum.md, stage-1-who.md; research/raw/pj.md + extra.md | likely | 1 |"
+    r = run(folder)
+    assert r.returncode == 0, r.stdout
+    (folder / "research" / "reader-map.md").write_text(map_text(rows="\n".join(rows)))
+    r = run(folder)
+    assert r.returncode == 0, r.stdout
+
+
+def test_every_source_in_a_cell_is_checked(tmp_path):
+    rows = _rows().splitlines()
+    rows[0] = "| Q1 | q? | e | research/raw/forum.md, research/raw/gone-1.md; research/raw/gone-2.md + research/raw/forum.md | proven | 1 |"
+    r = run(make(tmp_path, map_text(rows="\n".join(rows))))
+    assert r.returncode == 1
+    assert "research/raw/gone-1.md, which does not exist" in r.stdout and "research/raw/gone-2.md, which does not exist" in r.stdout
+    assert r.stdout.count("which does not exist") == 2
+
+
+def test_stage_5_status_is_read_from_its_line_not_from_free_text(tmp_path):
+    text = "# Stage 5\nStatus: done\nTwo forums were blocked by a robot check; one thread was skipped as off topic.\n"
+    r = run(make(tmp_path, map_text(), stage5=text))
+    assert r.returncode == 0 and "note:" not in r.stdout, r.stdout
+    r = run(make(tmp_path / "b", map_text(), stage5="# Stage 5\nWe read 6 threads. Nothing was blocked.\n"))
+    assert r.returncode == 0 and "no 'Status: done | partial | blocked' line" in r.stdout
+    r = run(make(tmp_path / "c", map_text(), stage5="# Stage 5\n" + "line\n" * 16 + "Status: blocked\n"))      # line 18: too late to count
+    assert r.returncode == 0 and "no 'Status:" in r.stdout
+    r = run(make(tmp_path / "d", map_text(), stage5="**Status:** BLOCKED\n"))
+    assert r.returncode == 1 and "Status: blocked" in r.stdout
+
+
+def test_hero_and_several_sections_in_one_cell(tmp_path):
+    rows = _rows(8, section=lambda i: {1: "hero", 2: "0", 3: "intro, 2", 4: "top", 5: "1 + 2", 6: "2, 1", 7: "hero and 1", 8: "9, 2"}[i])
+    r = run(make(tmp_path, map_text(rows=rows), draft_text(words=(100, 100))))
+    assert r.returncode == 0, r.stdout
+    assert "8 answered" in r.stdout
+    r = run(make(tmp_path / "b", map_text(rows=_rows(8, section=lambda i: "9, 10" if i == 8 else "hero")), draft_text(words=(100,))))
+    assert r.returncode == 1 and "Q8 is answered in no section" in r.stdout          # no listed section exists
+
+
+def test_order_notes_use_the_first_section_and_only_adjacent_inversions(tmp_path):
+    # Q1->hero, Q2->3, Q3->1, Q4->2, Q5->2: only Q3 (1 < 3) is lower than the question before it; Q4 is not (2 > 1)
+    sections = {1: "hero", 2: "3", 3: "1", 4: "2", 5: "2, 1", 6: "2", 7: "3", 8: "3"}
+    r = run(make(tmp_path, map_text(rows=_rows(8, section=lambda i: sections[i])), draft_text(words=(100, 100, 100))))
+    assert r.returncode == 0, r.stdout
+    order = [l for l in r.stdout.splitlines() if "(order)" in l]
+    assert len(order) == 1 and order[0].startswith("note: Q3 ") and "section 1" in order[0]
+
+
+def test_order_notes_are_capped_at_five(tmp_path):
+    # sections 6,5,6,5,...: Q2, Q4, Q6, Q8 are inversions (4, under the cap)
+    seq = {1: 6, 2: 5, 3: 6, 4: 5, 5: 6, 6: 5, 7: 6, 8: 5}
+    r = run(make(tmp_path, map_text(rows=_rows(8, section=lambda i: str(seq[i]))), draft_text(words=(100,) * 6)))
+    assert len([l for l in r.stdout.splitlines() if "(order)" in l]) == 4 and "more questions answered out of order" not in r.stdout
+    rows = [f"| Q{i} | q? | e | research/raw/forum.md | proven | {s} |" for i, s in
+            enumerate([6, 5, 4, 3, 2, 1, 6, 5, 4, 3, 2, 1], 1)]               # 12 questions, 10 inversions
+    r = run(make(tmp_path / "b", map_text(rows="\n".join(rows)), draft_text(words=(100,) * 6)))
+    assert len([l for l in r.stdout.splitlines() if "(order)" in l]) == 5
+    assert "note: and 5 more questions answered out of order" in r.stdout
