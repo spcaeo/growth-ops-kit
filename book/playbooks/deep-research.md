@@ -94,7 +94,7 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 The task steps (copied by `growth tasks add ... --playbook deep-research`):
 
 <!-- growth-steps -->
-1. Before you start: core search from data (stage 0), site kind, the project's own facts and earlier research read, page folder made with only BRIEF.md and page-draft.md on top, the rest in research/ (PROGRESS.md, raw/)
+1. Before you start: core search from data (stage 0), site kind, the project's own facts and research read, page folder with only BRIEF.md and page-draft.md on top, the rest in research/
 2. Stage 1. Who searches and what they want
 3. Stage 2. Our own data
 4. Stage 3. The top results, read in full, the page shape named with its evidence
@@ -136,7 +136,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Read Google for the core search in the primary market and a second market (`growth pace google` before every read;
   add `pws=0`; one request at a time). **Run `growth pace google` as its own command, never chained with another
   (`growth pace google && ...`).** If the second command fails, the chain stops before the wait is over and a read goes
-  out too early (one did, in a trial). It prints WAIT (with the seconds) or GO and stops with an error on WAIT; read Google only after GO. Save: AI answer (yes/no and what it covers), the organic order, People also ask,
+  out too early (one did, in a trial). It waits for the turn and prints `GO`; with `--max-wait 0` it prints `WAIT <n> s` and exits with an error instead, so a chain stops there. Read Google only after GO. Save: AI answer (yes/no and what it covers), the organic order, People also ask,
   related searches.
 - **Re-check the browser's tab list before every Google read.** Another agent's work can close or recreate the shared
   tab group; never assume it lives.
@@ -177,8 +177,8 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   (403 or 429: say so and stop).
 - Every saved page starts with a header (address, read date, HTTP status). A page read with an HTTP 4xx or 5xx answer is
   an error page, not a source: read it again or take another. **So is a "soft" error page:** a site may answer HTTP 200
-  with a page that says "not found" or "doesn't exist", or with only a script shell of under about 150 words. `growth research
-  sources research/raw` flags both kinds. A log of tries (not a page read) is not a source: keep it out of the numbers.
+  with a page that says "not found" or "doesn't exist", or with only a script shell of under about 150 words.
+  `growth research sources research/raw` flags both kinds. A log of tries (not a page read) is not a source: keep it out of the numbers.
 - **How many pages.** Read as many pages of the page's own type as the results hold, up to 10; add 3 to 5 close variants
   only when the variants show a different page type. On a small search with seven vendor pages, seven is enough: say so.
 - Per page: address, rank per market, **page type (landing page or blog/guide)**, rough words, the heading outline.
@@ -452,6 +452,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 - `research/reader-map.md` exists, has at least 8 questions in the reader's order, and `growth research reader <page folder>` passes.
 - The reader review answered every line of the shape's checklist.
 - Stage 5 was done (at least 5 sources from 2 kinds of places), and the reader review ran before the owner saw the draft.
+- **Depth, checked by `growth research reader <page folder>`** (it prints `depth: stage 5 N sources / K kinds; top pages read in full X of Y; core search in title: yes|no`): (1) the stage 5 file links at least 5 saved raw sources from at least 2 kinds of places (forum or Q&A, reviews, community thread, support or sales email, People also ask, search volumes), a problem when its Status is done, a note when partial; (2) the stage 3 file links a saved raw page for each top result, and more than half of them under 300 words of body text is a problem (a thin page gets the note "read in full?"); (3) the core search from the brief's "Page to make" table is in the draft's title (H1) or SEO title, and in the meta description or the first 100 words (word order kept, small words and a plural "s" ignored).
 
 ## Traps we already fell into (trials, 8 and 9 Dec 2026)
 
@@ -499,7 +500,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 ## Done when
 
 The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files), the stage 3 file names the page's shape and the brief's "Page to make" table links it, the task's steps are ticked with their outputs, and `PROGRESS.md`
-says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
+says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). The depth checks of `growth research reader` pass (stage 5: 5 sources from 2 kinds; the top pages read in full; the core search in the title and in the meta description or the opening words). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks, passes the reader review, and is scored on level 2 of the scorecard beside the old
 version, and the **project's** `research/lessons.md` (not the page's) has a line for each review. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
 there, and publishing waits for the owner's yes.

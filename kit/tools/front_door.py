@@ -334,7 +334,8 @@ def playbook_lines(name: str) -> list[str]:
 def cmd_page(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="growth page", description="Start a page job.")
     ap.add_argument("target", help="the page: a path (/pricing) or its address")
-    ap.add_argument("--type", choices=PAGE_TYPES, default="")
+    ap.add_argument("--type", choices=PAGE_TYPES, default="", help="the gate's page type (post, money, core, hub); the page's SHAPE "
+                    "(guide, comparison, pricing, local page...) is named in research stage 3: see book/page-shapes/README.md")
     ap.add_argument("--playbook", default="")
     ap.add_argument("--key", default="")
     ap.add_argument("--new", action="store_true", help="a new blog post (uses the new-post playbook)")

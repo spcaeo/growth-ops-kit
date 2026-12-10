@@ -3,6 +3,11 @@
 
   growth pace google                  block until it is this agent's turn, record the turn, then return (exit 0)
   growth pace google --max-wait 30    give up (exit 3) when the turn is more than 30 s away; 0 = ask once, never wait
+  growth pace google --max-wait 0     prints "WAIT n s" (exit 3) when the turn is not yet there, "GO" (exit 0) when it is
+
+Always run it as its OWN command, never chained (`growth pace google && ...`): a chain whose pace step did not run let a read
+go out too early. The last line is `GO ...` once the turn is yours; read Google only after it. On a wait that was refused it
+prints `WAIT <n> s` and exits non-zero, so a chain stops there.
   growth pace google --robot          Google showed its robot check: no agent gets a turn for 10 minutes
   growth pace google --status         when the next turn may be taken
   growth pace google --locale fr-CA   the same one turn; also prints that locale's Google parameters and files the locale on the turn
@@ -119,9 +124,9 @@ def main(argv=None) -> int:
             r = turn(a.name, agent, a.max_wait, locale=loc["locale"] if loc else None)
             if r is None:
                 s = status(a.name)
-                print(f"{a.name}: the next turn is {s['in_s']:.0f} s away (more than --max-wait)")
+                print(f"WAIT {s['in_s']:.0f} s: {a.name}: the next turn is {s['in_s']:.0f} s away (more than --max-wait); do not read Google yet")
                 return 3
-            print(f"{a.name}: your turn (waited {r['waited_s']:.0f} s)" + (f"; {loc['locale']}: use {loc['google_params']}" if loc else ""))
+            print(f"GO: {a.name}: your turn (waited {r['waited_s']:.0f} s)" + (f"; {loc['locale']}: use {loc['google_params']}" if loc else ""))
     except KeyError as e:
         print(f"growth pace: {e.args[0]}", file=sys.stderr)
         return 2
