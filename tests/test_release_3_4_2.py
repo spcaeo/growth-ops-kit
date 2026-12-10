@@ -10,7 +10,7 @@ PB = (ROOT / "book" / "playbooks" / "deep-research.md").read_text()
 
 
 def test_release_3_4_2():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() == "3.4.2"
+    # VERSION moves on with later releases; 3.5.0 has its own test
     news = update.news_text((ROOT / "CHANGELOG.md").read_text(), "3.4.1", upto="3.4.2")
     assert news.splitlines()[0] == "3.4.2 (2026-12-10)"
     assert [l.strip() for l in news.splitlines()[1:]] == [
@@ -20,7 +20,7 @@ def test_release_3_4_2():
 
 def test_the_playbook_asks_for_readable_tops():
     flat = " ".join(PB.split())
-    assert "version: 0.3.2" in PB
+    assert "version: 0.4.0" in PB or "version: 0.3.2" in PB
     assert 'Open the brief with a "Page to make" table' in flat and "the page type to make" in flat
     assert 'Open the draft with a "Page details" table, not a YAML block' in flat
     for f in ("kit/skills/deep-research/SKILL.md", "book/prompts/research.md"):

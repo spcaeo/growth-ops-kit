@@ -86,7 +86,7 @@ because it starts several agents.
 
 | Job | Playbook | Owner check-ins |
 | --- | --- | --- |
-| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.3.0): nine stages for the page's core search, side by side where they can run together; every run gives the brief and the updated page draft together | the owner reviews both; the yes is for publishing only |
+| **Research for any page below** (first, always) | [deep-research](playbooks/deep-research.md) (trial 0.4.0): the stages for the page's core search (including the reader map of questions in order), side by side where they can run together; every run gives the brief and the updated page draft together, after a reader review | the owner reviews both; the yes is for publishing only |
 | **Money page** (a service page, pricing, home) | [money-page](playbooks/money-page.md): research three ways side by side, dossier, fact check, concept; then prototype, check, research check, CRO audit, fix, independent review | 1: a few one-click questions in chat (claims, offers), never a document. 2: the prototype on a local URL, the owner's first look. 3: the yes to release. |
 | Guide, "best software" list, comparison, hub, any page redesign | [cluster-redesign](playbooks/cluster-redesign.md) (snapshot, research, build, check, independent review; up to 3 pages side by side) | each page on a local URL; the yes |
 | New post / post update | [new-post](playbooks/new-post.md) / [update-post](playbooks/update-post.md) | the topic first (new post); the yes |
