@@ -231,11 +231,18 @@ def thin_limit(folder, field=None) -> tuple[int, str]:
     return SHORT_SHAPES.get(shape, saved.THIN_WORDS), shape
 
 
+def one_address(header: list[str]) -> bool:
+    """The header names exactly one web address as its Source (or URL): a saved page, not notes about several pages."""
+    urls = {u.rstrip(".,;)") for l in header if re.match(r"(?i)^\W*(?:source|url)\b", l) for u in re.findall(r"https?://\S+", l)}
+    return len(urls) == 1
+
+
 def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
     """(read in full, top pages, problems, notes) from the raw files the stage 3 file links. A page counts as read in full when its
-    own saved file holds at least the shape's thin limit in words (300 by default) or its header says 'Read in full: yes' (a short
-    page read whole, which `growth research outline` writes). One combined file counts as the pages its numbered headings (or URL
-    lines) split it into, each judged on its own words; a combined file with no such blocks counts as one page."""
+    own saved file (header with ONE Source address, then the page text) holds at least the shape's thin limit in words (300 by
+    default) or its header says 'Read in full: yes' (a short page read whole, which `growth research outline` writes). A combined file
+    counts toward the total as the pages its numbered headings (or URL lines) split it into, but never as a full read: outlines, notes
+    and summaries are not page text. A file with no single Source address is one page, not read in full."""
     files = stage_files(folder, 3)
     if not files:
         return 0, 0, ["no stage 3 file (research/stage-3*.md): the top results are read in full at stage 3, and each is saved in research/raw/"], []
@@ -246,7 +253,7 @@ def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
         return 0, 0, ["the stage 3 file links no saved raw page of a top result; save each rival page in research/raw/ and link it "
                       "(growth research outline <url> --save research/raw)"], notes
     limit, shape = thin_limit(folder, field)
-    pages, split = [], False                                 # (name, words, declared full)
+    pages, split = [], False                                 # (name, words, read in full)
     for p, _ in links:
         text = saved.read_text(p)
         header, _, body = saved.split_saved(text)
@@ -254,27 +261,37 @@ def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
         if blocks:
             split = True
             pages += [(f"{p.name} > {n}", w, False) for n, w in blocks]
+            notes.append(f"{p.name} holds {len(blocks)} pages in one combined file: outlines, notes and summaries are not a full read; "
+                         "save each page's full text in its own file in research/raw/ (growth research outline <url> --save research/raw)")
+            continue
+        n_words = saved.words(body)
+        if not one_address(header):
+            pages.append((p.name, n_words, False))
+            notes.append(f"{p.name} is not one saved page (its header has no single Source address): notes or an outline, not a full read; "
+                         "save each page's text in its own file with its Source address, read date and HTTP status")
         else:
-            pages.append((p.name, saved.words(body), saved.declared_full(header)))
-    thin = [(n, w) for n, w, full in pages if w < limit and not full]
+            pages.append((p.name, n_words, saved.declared_full(header) or n_words >= limit))
+    thin = [(n, w) for n, w, ok in pages if not ok and "> " not in n and w < limit]
     why = f" (under {limit} words is thin for a '{shape}' page)" if limit != saved.THIN_WORDS else ""
     notes += [f"{n} holds only {w} words of body text: read in full?{why} (headings or excerpts are not a full read; a short page read whole "
               "gets the header line 'Read in full: yes (N words)', which growth research outline writes)" for n, w in thin]
+    unread = sum(1 for _, _, ok in pages if not ok)
     listed = listed_pages(files)
     problems = []
     if not listed and not split and len(pages) < 3:
         problems.append(f"cannot count the top pages: the stage 3 file has no numbered table (rank | full address | raw file) and links only "
                         f"{len(pages)} saved file{'s' if len(pages) != 1 else ''} with no '## 1. Page' blocks; list every top result in a table "
                         "and save each page in its own file in research/raw/")
-        return len(pages) - len(thin), len(pages), problems, notes
+        return len(pages) - unread, len(pages), problems, notes
     total = max(len(pages), listed)
     if total > len(pages):
         notes.append(f"the stage 3 file lists {total} pages but links {len(pages)} saved page{'s' if len(pages) != 1 else ''}: "
                      "save each top page in its own file in research/raw/ (one file per page) and link it")
-    if len(thin) + (total - len(pages)) > total * HALF:
-        problems.append(f"{len(thin) + total - len(pages)} of the {total} top pages are thin or not saved (under {limit} words of "
-                        "body text, or no file of their own): the top results were not read in full; read the pages again and save each one's full text")
-    return len(pages) - len(thin), total, problems, notes
+    if unread + (total - len(pages)) > total * HALF:
+        problems.append(f"{unread + total - len(pages)} of the {total} top pages are thin or not saved (under {limit} words of "
+                        "body text, notes or an outline instead of the page text, or no file of their own): the top results were not read in full; "
+                        "read the pages again and save each one's full text")
+    return len(pages) - unread, total, problems, notes
 
 
 # ---- the core search on the page --------------------------------------------------------------------------------------------
@@ -292,8 +309,9 @@ def _toks(s: str) -> list[str]:
 
 
 def core_variants(core: str) -> list[str]:
-    """The searches a 'Core search' cell holds: 'a / b', 'a, b' and 'a or b' are variants of one search (any of them may be on the page)."""
-    return [v.strip() for v in re.split(r"\s/\s|\s*,\s*|\s+or\s+|\s*\|\s*", core) if v.strip()] or [core]
+    """The searches a 'Core search' cell holds: 'a / b' (also 'a | b' and 'a ; b') are variants of one search, and any of them may be on
+    the page. 'or', 'vs', 'and' and a comma are part of ONE phrase ('porcelain or composite crowns' must match as a whole)."""
+    return [v.strip() for v in re.split(r"\s+/\s+|\s*\|\s*|\s*;\s*", core) if v.strip()] or [core]
 
 
 def has_core(text: str, core: str) -> bool:

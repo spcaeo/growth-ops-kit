@@ -92,23 +92,33 @@ def combined(tmp, words_each, n=6, with_urls=True):
     return raw_file(tmp, "2026-12-09-top-pages-outlines.md", "\n".join(blocks), "READ: 2026-12-09 by a helper\n")
 
 
-def test_a_combined_outlines_file_of_headings_is_not_a_full_read_of_its_pages(tmp_path):
-    stage3(tmp_path, f"# Stage 3\n\nFull outlines: {combined(tmp_path, 60)} (6 pages and ours)\n")
+def test_a_combined_outlines_file_is_not_a_full_read_even_when_each_block_runs_past_300_words(tmp_path):      # real outline blocks run 150 to 470 words
+    stage3(tmp_path, f"# Stage 3\n\nFull outlines: {combined(tmp_path, 320)} (6 pages and ours)\n")
     full, total, probs, notes = top(tmp_path)
     assert (full, total) == (0, 6) and len(probs) == 1 and "6 of the 6 top pages are thin" in probs[0]
-    assert sum("Rival" in n and "read in full?" in n for n in notes) == 6 and not any("Ours" in n for n in notes)
+    assert any("6 pages in one combined file" in n and "not a full read" in n for n in notes)
 
 
-def test_a_combined_file_of_full_pages_counts_every_page(tmp_path):
+def test_a_combined_file_counts_every_page_in_the_total_but_never_as_a_full_read(tmp_path):
     stage3(tmp_path, f"# Stage 3\n\nFull text: {combined(tmp_path, 450)}\n")
     full, total, probs, _ = top(tmp_path)
-    assert (full, total, probs) == (6, 6, [])
+    assert (full, total) == (0, 6) and probs
+
+
+def test_one_file_of_notes_on_several_pages_is_not_one_page_read_in_full(tmp_path):         # a notes file: no single Source address in its header
+    raw_file(tmp_path, "2026-12-10-top-pages-notes.md", "word " * 540, "Source: the seven organic pages of the US results, read 2026-12-10\nRead: 2026-12-10. HTTP 200\n")
+    names = [raw_file(tmp_path, f"2026-12-10-top-{i}.md", "word " * 400, f"Source: https://e.test/p{i}\nHTTP status: 200\n") for i in range(2)]
+    stage3(tmp_path, "# Stage 3\n" + "\n".join(f"| {i + 1} | Page | {n} |" for i, n in enumerate(names + ["raw/2026-12-10-top-pages-notes.md"] * 0)) +
+           "\nNotes: raw/2026-12-10-top-pages-notes.md\n")
+    full, total, probs, notes = top(tmp_path)
+    assert (full, total) == (2, 3) and any("not one saved page" in n for n in notes)
+    assert depth.one_address(["Source: https://a.test/x (A)", "Read: 2026-12-10"]) and not depth.one_address(["Source: https://a.test/x and https://b.test/y"])
 
 
 def test_a_combined_file_split_by_url_lines_when_it_has_no_numbered_headings(tmp_path):
     body = "".join(f"- URL: https://r{i}.test/p\n" + "text " * 400 + "\n" for i in range(4))
     stage3(tmp_path, f"# Stage 3\n\nSee {raw_file(tmp_path, '2026-12-09-top-pages-and-forums.md', body, HDR)}\n")
-    assert top(tmp_path)[:2] == (4, 4)
+    assert top(tmp_path)[:2] == (0, 4)
 
 
 def test_numbered_sections_of_one_article_are_not_pages(tmp_path):
@@ -145,8 +155,7 @@ def test_a_search_result_digest_is_found_by_its_source_address_or_a_leading_goog
 
 
 # ---- B4: the core search cell may hold variants ---------------------------------------------------------------------------------
-@pytest.mark.parametrize("cell", ["alarm notification software / alarm notification", "alarm notification software, alarm notification",
-                                  "alarm notification software or alarm notification"])
+@pytest.mark.parametrize("cell", ["alarm notification software / alarm notification", "alarm notification / alarm notification software"])
 def test_a_core_search_with_variants_matches_any_variant(tmp_path, cell):
     (tmp_path / "BRIEF.md").write_text(f"# Brief\n\n| | |\n|---|---|\n| Core search | {cell} |\n")
     (tmp_path / "page-draft.md").write_text(
@@ -154,7 +163,16 @@ def test_a_core_search_with_variants_matches_any_variant(tmp_path, cell):
         "| Meta description | Send an alarm notification as a text. |\n\n---\n\n# Alarm Notification by Text\n\nBody words here.\n")
     where, probs, _ = depth.core_problems(tmp_path)
     assert (where, probs) == ("yes", [])
-    assert depth.core_variants("a b / c d, e f or g h") == ["a b", "c d", "e f", "g h"]
+    assert depth.core_variants("a b / c d | e f ; g h") == ["a b", "c d", "e f", "g h"]
+
+
+@pytest.mark.parametrize("core,title", [("porcelain or composite crowns", "Porcelain Veneers: A Buying Guide"),
+                                        ("repair or replace water heater", "Water Heater Repair Costs"),
+                                        ("shopify or woocommerce", "WooCommerce Hosting Plans"),
+                                        ("spreadsheet vs database", "Database Basics")])
+def test_or_vs_and_a_comma_are_part_of_one_phrase_and_match_as_a_whole(tmp_path, core, title):
+    assert depth.core_variants(core) == [core] and not depth.has_core(title, core)
+    assert depth.has_core(core.title(), core) and depth.has_core(f"{core}: which to pick", core)
 
 
 def test_a_core_search_with_variants_that_matches_none_names_them_all(tmp_path):
