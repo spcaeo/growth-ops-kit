@@ -10,12 +10,12 @@ every page playbook. Every run produces the brief and the updated page draft tog
 
 ## How to work
 
-- Start: find the core search from Search Console, make `deep-research/` in the page's own work folder with `PROGRESS.md` and `raw/`, open a task
+- Start: find the core search from Search Console, set up the page's own work folder (on top only `BRIEF.md` and `page-draft.md`; everything else, `PROGRESS.md`, stage files, `raw/`, ledgers, notes and the old version, in its `research/` folder), open a task
   with `growth tasks add ... --playbook deep-research` (it copies the stages as steps), and tell the owner the plan in a few lines.
 - Before calling any fact open, read the project's product facts, brand rules and earlier research.
 - Start every stage whose inputs exist at the same time (the playbook's "Run stages side by side" table): stages 1, 2, 4
   and 5 start together; the top pages of stage 3 are read side by side. Google stays one paced turn at a time.
-- Save every source to `raw/` the same day. Write each stage to its own short file of tables.
+- Save every source to `research/raw/` the same day. Write each stage to its own short file of tables.
   Tick the task step with the output file and add a timed line to `PROGRESS.md`.
 - One short progress line to the owner per finished stage, in simple English, findings marked proven, likely or untested.
 - Google: `growth pace google` before every read, one request at a time. Never get round a robot check; write "not readable".

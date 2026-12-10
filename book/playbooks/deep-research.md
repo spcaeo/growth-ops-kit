@@ -1,7 +1,7 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.3.0
-updated: 2026-12-09
+version: 0.3.1
+updated: 2026-12-10
 license: CC BY 4.0
 ---
 
@@ -44,8 +44,12 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 
 1. Find the core search from data, not guesswork: the page's Search Console queries (the analytics connector gives the
    top queries per page; read every 93-day window back to the start of the data you need).
-2. Make the folder `deep-research/` inside the page's own work folder (for example `deliverables/<row>/deep-research/`) with `PROGRESS.md` (a stage table: stage, status, output file;
-   and a log with a time on every line) and `raw/` (every source read, saved the same day, word for word for the parts used).
+2. **Keep the page's own work folder clean** (for example `deliverables/<row>/`): on top it holds only the two files the
+   owner reads, `BRIEF.md` (stage 8) and `page-draft.md` (stage 9). Everything else goes in its `research/` folder:
+   `PROGRESS.md` (a stage table: stage, status, output file; and a log with a time on every line), the stage files,
+   `scorecard.md`, the draft's numbers ledger, review notes, any older version of the page (`research/old-version/`),
+   and `raw/` (every source read, saved the same day, word for word for the parts used). A page folder with many files on
+   top hides the two that matter (a real project's owner, 10 Dec 2026).
 3. **Read what the project already knows before calling anything "open":** its product facts file, its brand rules and
    earlier research records. In the trial a fact was put to the owner as an open question while the answer sat in the
    project's own product facts file.
@@ -65,7 +69,7 @@ step of [money-page](money-page.md), [cluster-redesign](cluster-redesign.md), [n
 The task steps (copied by `growth tasks add ... --playbook deep-research`):
 
 <!-- growth-steps -->
-1. Before you start: core search from data (stage 0), the project's own facts and earlier research read, `deep-research/` folder with PROGRESS.md and raw/ made
+1. Before you start: core search from data (stage 0), the project's own facts and earlier research read, page folder made with only BRIEF.md and page-draft.md on top, the rest in research/ (PROGRESS.md, raw/)
 2. Stage 1. Who searches and what they want
 3. Stage 2. Our own data
 4. Stage 3. The top results, read in full
@@ -126,7 +130,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - **Helpers get full URLs copied from the results**, never the shortened address Google displays (the shortened form was
   wrong 4 times out of 11). Name a fallback reader in the helper brief: a plain page request, if the browser read fails.
 - Every saved page starts with a header (address, read date, HTTP status). A page read with an HTTP 4xx or 5xx answer is
-  an error page, not a source: read it again or take another. `growth research sources deep-research/raw` flags any
+  an error page, not a source: read it again or take another. `growth research sources research/raw` flags any
   saved file whose header says so.
 - Per page: address, rank per market, **page type (landing page or blog/guide)**, rough words, the heading outline.
 - Count the page types per search: the type that wins the core search is the type we build. A different type that wins
@@ -177,31 +181,31 @@ For every section of the planned page:
 - the heading as a plain statement (a question only where people really ask it that way);
 - the length the content needs (no word target; stage 3 shows the range that wins).
 Then: the page type, the core search and its variants, which sibling page owns which search, the measures
-(searches and pages to watch at day 7, 14, 28 and 56). Stage 9 starts at once; the brief does not wait for a yes. The
+(searches and pages to watch at day 7, 14, 28 and 56). The brief is `BRIEF.md` on top of the page folder. Stage 9 starts at once; the brief does not wait for a yes. The
 owner sees a short summary in chat plus both files (brief and draft) and may send the brief back; if so, the draft is
 redone from the changed brief.
 
 ### Stage 9. The updated page draft (runs straight after stage 8)
 - Write the draft section by section from the brief, in its order, with its headings. A section the brief does not have
-  is not written; a fact the brief does not point to is not used. It is a file beside the live page; nothing live changes.
+  is not written; a fact the brief does not point to is not used. It is `page-draft.md` on top of the page folder, beside `BRIEF.md`; nothing live changes.
 - Example messages and templates use **[brackets]** for the details (`Load [id]: pickup moved to [time]`), never made-up
   numbers: invented figures fail the number check and read as real data.
 - **Run the project's page checks on the draft before the owner sees it** (the article gate or `growth gate`): banned
   claims, sourced numbers, paragraph length, each page linked once, the closing call. In the trial the check caught a
   sentence the owner's rules ban, before anyone read it.
-- **Say where the draft lives.** A project's page check may find its evidence by the page's folder name. Run the check on the
-  draft in the page's own folder, or pass the page id, and never trust a pass on a copy in an odd folder (the check may
+- **Say where the draft lives.** A project's page check may find its evidence by the page's folder name. Run the check on
+  `page-draft.md` in the page's own folder (evidence and ledger are looked up in its `research/` too), or pass the page id, and never trust a pass on a copy in an odd folder (the check may
   have read other evidence than the draft's).
-- **Keep a draft numbers ledger beside the draft** (`draft-numbers.md`): every number in the draft, the raw file it comes from,
+- **Keep a draft numbers ledger in `research/`** (`research/numbers-ledger.json` or `research/draft-numbers.md`): every number in the draft, the raw file it comes from,
   or "ours" for the business's own figure. The sourced-numbers check and the reviewer read it.
-- Keep the old version untouched beside the new one; score both on level 2 of the scorecard below and show the owner the
+- Keep the old version untouched in `research/old-version/`; score both on level 2 of the scorecard below and show the owner the
   table with the draft and the brief.
 - The independent review and the usual release steps of the page's own playbook follow; **publishing and any live
   change wait for the owner's yes**. This playbook ends at the draft.
 
 ## Measure the method: the scorecard
 
-The method is judged on three levels, on more than one kind of page. Keep `scorecard.md` in the `deep-research/` folder.
+The method is judged on three levels, on more than one kind of page. Keep `scorecard.md` in the page's `research/` folder.
 
 | Level | When | Measures |
 |---|---|---|
@@ -284,7 +288,7 @@ Both pages already had strong, current facts. What the method found was not wron
 
 ## Done when
 
-The eight research stage files exist (stages 1 to 8, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
+The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the seven stage files (stages 1 to 7, each with its raw files), the task's steps are ticked with their outputs, and `PROGRESS.md`
 says every stage is done (or blocked, with the reason). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks except the independent review, and is scored on level 2 of the scorecard beside the old
 version. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
