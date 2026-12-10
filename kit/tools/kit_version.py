@@ -157,7 +157,7 @@ def _stamp_table(text: str, heading: re.Pattern, day: dt.date | None) -> tuple[s
 
 
 def _stamp_header(text: str) -> tuple[str, str]:
-    """Add or update the `Kit: ...` line under the first heading of a research file (one line, so a Status line moves down by one)."""
+    """Add or update the `Kit: ...` line under the first heading of a research file (with a blank line after it; a Status line moves down by two)."""
     new = stage_line()
     lines = text.split("\n")
     for n, l in enumerate(lines[:15]):
@@ -169,7 +169,7 @@ def _stamp_header(text: str) -> tuple[str, str]:
     at = next((n for n, l in enumerate(lines[:15]) if l.startswith("# ")), None)
     if at is None:
         return new + "\n\n" + text, "added"
-    lines.insert(at + 1, new)
+    lines[at + 1:at + 1] = ["", new] if at + 1 < len(lines) and not lines[at + 1].strip() else [new, ""]
     return "\n".join(lines), "added"
 
 

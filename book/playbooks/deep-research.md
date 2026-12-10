@@ -170,7 +170,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   raw file**, one per result with its rank. Never build an address from the display text. Helpers get these full URLs;
   `growth research outline` refuses a shortened one (it contains "..." or "›"). Name a fallback reader in the helper
   brief: a plain page request, if the browser read fails.
-- **Read rival pages without flooding your context.** `growth research outline <url> --save research/raw` fetches the
+- **Read rival pages without flooding your context.** `growth research outline <url> --save research/raw --page <page folder>` fetches the
   page once, saves it with its header, and prints only the title, H1, the H2 and H3 list with words per section, total
   words, dates found and a soft-404 warning. Read a section in full only when it matters. Nine rival pages read as full
   text put about 60 KB into one conversation. On a site marked no-crawl, one fetch per page, and never retry around a block
@@ -185,7 +185,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Count the page types per search: the type that wins the core search is the type we build. A different type that wins
   the variants is a candidate for a second page later, linked, never competing.
 - **List every top result in a numbered table** in the stage 3 file: `rank | full address | raw file`, one row per page, each
-  page saved in its own raw file (`growth research outline <url> --save research/raw` does that). The reader check counts the
+  page saved in its own raw file (`growth research outline <url> --save research/raw --page <page folder>` does that). The reader check counts the
   top pages from this table. A page read whole that is short by nature (a help article, a local page) gets the header line
   `Read in full: yes (N words)`; a file of headings and word counts only is an outline, not a full read.
 - **Name the shape.** End the stage 3 file with a "Shape" block: the shape (the file name in
@@ -303,7 +303,7 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
   may only keep the old outline (a "tune-up") when the challenge shows every question is answered, in order.
 
 **Every stage file starts with a kit line.** `research/reader-map.md` and each `research/stage-*.md` carry, right under their heading,
-`Kit: 3.6.1 (deep-research 0.5.0)`: the kit and playbook that made them. `growth research stamp-version <page folder>` adds or updates it
+`Kit: 3.6.1 (deep-research 0.5.0)` (for example; the installed kit's numbers): the kit and playbook that made them. `growth research stamp-version <page folder>` adds or updates it
 (and the two `Made with` rows below) in one step, and changes nothing else.
 
 ### Stage 8. The brief, section by section (reviewed with the draft)
@@ -311,9 +311,9 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
 use-case page, comparison, list...), why that type (what stage 3 found: the types of the pages that win the core search),
 the address, the core search, **the shape (with a link to its file in `book/page-shapes/`)**, and links to `page-draft.md` and `research/`. The owner sees at a glance what is being
 built and why (a real project's owner, 10 Dec 2026, asked for the suggested page type on top).
-**The table's last row says which kit made the brief:** `| Made with | Growth Ops Kit 3.6.1, deep-research playbook 0.5.0, 10 Dec 2026 |`
+**The table's last row says which kit made the brief:** `| Made with | Growth Ops Kit 3.6.1, deep-research playbook 0.5.0, 10 Dec 2026 |` (for example; the installed kit's numbers)
 (the installed kit's version from `kit/VERSION`, this playbook's own version, today's date). `growth research stamp-version <page folder>`
-writes it, and updates it when a later kit re-runs the page. It lets anyone tell which drafts were made before a new check existed;
+writes it, and updates it when a later kit re-runs the page. Run it before the reviews: a project that keeps a hash of the reviewed draft would otherwise ask for a new review. It lets anyone tell which drafts were made before a new check existed;
 `growth research reader` only notes an older or missing line, it never fails a page for its age.
 Then a short **"Reader and stage"** block from the reader map (reader, buying stage, worry, job, objection). Sections
 follow the reader's order, and the last section gives the next step that fits the stage. **Follow the shape's skeleton**

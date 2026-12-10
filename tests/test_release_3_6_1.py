@@ -3,8 +3,11 @@ stage files), `growth research stamp-version`, the reader notes for an old or mi
 No network."""
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "kit" / "tools"))
@@ -103,7 +106,7 @@ def test_stamp_writes_the_rows_and_lines(tmp_path):
     assert brief.splitlines()[brief.splitlines().index(row) - 1].startswith("| Core search")                                    # the last row
     for name in ("reader-map.md", "stage-5-people.md"):
         lines = (f / "research" / name).read_text().splitlines()
-        assert lines[0].startswith("# ") and lines[1] == kv.stage_line()
+        assert lines[0].startswith("# ") and lines[1] == "" and lines[2] == kv.stage_line() and lines[3] == ""
     assert (f / "research" / "stage-5-people.md").read_text().count("Status: done") == 1
 
 
@@ -118,7 +121,8 @@ def test_stamp_changes_nothing_else_and_is_idempotent(tmp_path, capsys):
     for name, text in before.items():                                           # removing the new lines gives the original files
         got = once[name].splitlines()
         rest = [l for l in got if not l.startswith(("| Made with |", "Kit: "))]
-        assert "\n".join(rest) == text.rstrip("\n")
+        squash = lambda t: re.sub(r"\n{2,}", "\n\n", t).strip("\n")        # the Kit line brings one blank line of its own
+        assert squash("\n".join(rest)) == squash(text)
 
 
 def before_paths(f):
@@ -189,7 +193,7 @@ def test_the_made_with_row_does_not_disturb_the_core_search_checks(tmp_path):
 def test_the_reader_template_shows_the_kit_line(capsys):
     research.main(["reader", "--template"])
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == "# Reader map" and out.splitlines()[1] == kv.stage_line() and "@@KIT@@" not in out
+    assert out.splitlines()[0] == "# Reader map" and out.splitlines()[1] == "" and out.splitlines()[2] == kv.stage_line() and "@@KIT@@" not in out
 
 
 # ---- other tools ---------------------------------------------------------------------------------------------------------
@@ -307,3 +311,83 @@ def test_a_single_page_named_only_in_text_still_counts(tmp_path):
     stage3.write_text(stage3.read_text() + "\nAlso read: raw/top-extra.md\n")
     after = [l for l in research.reader_check(f)[1].splitlines() if l.startswith("depth:")]
     assert before != after
+
+
+# ---- 3.6.1 review fixes --------------------------------------------------------------------------------------------------
+import research_saved  # noqa: E402,F401
+from test_release_3_6_0_real_cases import HDR, QUOTES, raw_file, stage3, top  # noqa: E402
+
+PAGE_HDR = "Source: https://e.test/p{i}\nHTTP status: 200\n"
+
+
+def pages(tmp, n=2, words=400):
+    return [raw_file(tmp, f"2026-12-10-top-{i}.md", "word " * words, PAGE_HDR.format(i=i)) for i in range(n)]
+
+
+def combined_notes(tmp, name="2026-12-10-all-notes.md", n=3):
+    body = "".join(f"## {i}. Rival {i}\n" + "outline text " * 20 + "\n" for i in range(1, n + 1))
+    return raw_file(tmp, name, body, "Source: the top results read on 2026-12-10\n")
+
+
+def test_a_notes_file_named_in_a_sentence_then_linked_in_the_table_still_counts(tmp_path):      # case A: same result as 3.6.0
+    names = pages(tmp_path, 1)
+    notes = combined_notes(tmp_path)
+    stage3(tmp_path, f"# Stage 3\n\nAll the outlines are in {notes}.\n\n| # | Page | File |\n|---|---|---|\n| 1 | A | {names[0]} |\n| 2 | B | {notes} |\n")
+    full, total, probs, _ = top(tmp_path)
+    assert (full, total) == (1, 2) and not probs                                # the very result 3.6.0 gave for this folder
+    linked = depth.linked_raw(tmp_path, depth.stage_files(tmp_path, 3), drop_serp=True, keep_shells=True, plain_text_ok=False)
+    assert "2026-12-10-all-notes.md" in [p.name for p, _ in linked]               # linked in the table later: it is not dropped for the sentence
+
+
+def test_only_the_search_digest_linked_is_not_a_link_to_the_pages(tmp_path):                  # case B
+    digest = raw_file(tmp_path, "2026-12-10-google-us-serp.md", "result " * 80, "Source: https://www.google.com/search?q=x\nHTTP status: 200\n")
+    notes = combined_notes(tmp_path)
+    stage3(tmp_path, f"# Stage 3\n\n| # | Page | File |\n|---|---|---|\n| 1 | Results | {digest} |\n\nThe pages are in {notes}.\n")
+    full, total, probs, _ = top(tmp_path)
+    assert (full, total) == (0, 1) and probs and "thin" in probs[0] and not any("links no saved raw page" in p for p in probs)     # as 3.6.0
+
+
+def test_markdown_links_without_a_table_keep_the_combined_file_named_in_a_sentence(tmp_path):    # case C
+    names = pages(tmp_path, 2)
+    notes = combined_notes(tmp_path, n=2)
+    stage3(tmp_path, f"# Stage 3\n\n- [A]({names[0]})\n- [B]({names[1]})\n\nThe other two are in {notes}.\n")
+    full, total, probs, _ = top(tmp_path)
+    assert (full, total) == (2, 3) and not probs                                # as 3.6.0: the combined file's pages still count
+
+
+def test_a_notes_file_only_in_a_sentence_is_ignored_when_the_table_links_the_pages(tmp_path):
+    names = pages(tmp_path, 3)
+    notes = combined_notes(tmp_path)
+    rows = "".join(f"| {i + 1} | P | {n} |\n" for i, n in enumerate(names))
+    stage3(tmp_path, f"# Stage 3\n\n| # | Page | File |\n|---|---|---|\n{rows}\nMy notes: {notes}\n")
+    out: list = []
+    import research_depth
+    research_depth.linked_raw(tmp_path, research_depth.stage_files(tmp_path, 3), left_out=out, plain_text_ok=False)
+    assert top(tmp_path)[:2] == (3, 3) and [p.name for p, _ in out] == ["2026-12-10-all-notes.md"]
+
+
+@pytest.mark.parametrize("text,seeds", [("seed 3, 10DLC", {3}), ("seed 5, 40 messages", {5}), ("seed 3 - 1 week in", {3}), ("(seeds 9, 12)", {9, 12}),
+                                         ("seeds 9, 12: why", {9, 12}), ("seeds 9 to 12", {9, 10, 11, 12}), ("seed 2, seed 4 and 6", {2, 4, 6}), ("seed 3.5", set())])
+def test_a_plain_number_after_a_seed_is_not_another_seed(text, seeds):
+    assert depth.seed_numbers(text) == seeds
+
+
+def test_page_without_save_is_refused_and_a_save_outside_the_page_is_noted(tmp_path, monkeypatch, capsys):
+    page = tmp_path / "page"
+    (page / "research").mkdir(parents=True)
+    with pytest.raises(SystemExit) as e:
+        research.main(["outline", "https://example.com/rival", "--page", str(page)])
+    assert "give --save too" in str(e.value)
+    monkeypatch.setattr(ro, "fetch", lambda url, op=None: (200, url, "text/html", HTML))
+    research.main(["outline", "https://example.com/rival", "--save", "research/raw", "--page", str(page)])
+    assert "note:" not in capsys.readouterr().err
+    research.main(["outline", "https://example.com/rival", "--save", str(page).lstrip("/") + "/research/raw", "--page", str(page)])
+    assert "outside" in capsys.readouterr().err
+
+
+def test_a_status_line_pushed_down_by_the_kit_line_is_still_read(tmp_path):
+    f = tmp_path / "stage-5-people.md"
+    f.write_text("# Stage 5\n" + "intro line\n" * 13 + "Status: done\n")
+    assert research.stage5_status(f) == "done"
+    f.write_text(kv._stamp_header(f.read_text())[0])
+    assert research.stage5_status(f) == "done"

@@ -436,6 +436,7 @@ LABELS = ("proven", "likely", "guess")
 MIN_QUESTIONS, MIN_PROVEN, FILLER_SHARE = 8, 3, 0.15
 FIELDS = ("Reader", "Buying stage", "Worry", "Job", "Objection", "Next step")
 READER_TEMPLATE = """# Reader map
+
 @@KIT@@
 
 Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one buying stage, their questions in the order they ask them.
@@ -541,8 +542,8 @@ def stage5_files(folder: Path) -> list[Path]:
 
 
 def stage5_status(f: Path) -> str:
-    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file ('' when there is none)."""
-    for line in f.read_text(errors="replace").splitlines()[:15]:
+    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file, plus the 2 lines a `Kit:` line adds ('' when there is none)."""
+    for line in f.read_text(errors="replace").splitlines()[:17]:
         m = re.match(r"^\W*status\W*:\s*\**\s*([A-Za-z]+)", line, re.I)
         if m:
             return m.group(1).lower()
@@ -772,7 +773,9 @@ def main(argv=None):
         import kit_version
         print("\n".join(kit_version.stamp_folder(a.path)))
         return 0
-    if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw]
+    if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw --page <page folder>]
+        if a.page and not a.save:
+            sys.exit("refused: --page only says where a relative --save starts; give --save too (for example --save research/raw)")
         return _outline(a)
     if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
         folder = Path(a.path)
@@ -801,7 +804,11 @@ def _outline(a) -> int:
                 host, rule = config.SITE_URL.split("://", 1)[-1].split("/")[0], str(config.CFG.get("live_site_rule", ""))
             except BaseException:  # noqa: BLE001  no project (or no site_url): nothing to protect
                 pass
-            print(ro.outline_url(a.path, ro.save_folder(a.save, a.page), host, rule))
+            to = ro.save_folder(a.save, a.page)
+            if a.page and to and not Path(to).is_relative_to((Path(a.page) / "research").resolve()):
+                print(f"note: the save folder {to} is outside {Path(a.page).resolve() / 'research'}: --save is taken from --page, so "
+                      "write it relative to the page folder (for example research/raw)", file=sys.stderr)
+            print(ro.outline_url(a.path, to, host, rule))
         else:
             print(ro.outline_file(a.path))
     except ro.OutlineError as e:

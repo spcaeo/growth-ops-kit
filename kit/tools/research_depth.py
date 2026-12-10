@@ -122,7 +122,7 @@ def has_linked_raw(folder, stage_files) -> bool:
         for line in Path(sf).read_text(errors="replace").splitlines():
             if not (line.lstrip().startswith("|") or LINK_TARGET.search(line)):
                 continue
-            if any(_in_raw(p) for name in FILE_RE.findall(re.sub(r"\S+://\S+", " ", line)) for p in _resolve(Path(folder), name)):
+            if any(_in_raw(p) and not is_digest(p) for name in FILE_RE.findall(re.sub(r"\S+://\S+", " ", line)) for p in _resolve(Path(folder), name)):
                 return True
     return False
 
@@ -132,26 +132,28 @@ def linked_raw(folder, stage_files, drop_serp=False, left_out=None, keep_shells=
     not a source (an error page, a log of tries) is left out and added to `left_out` as (path, why); with drop_serp a search
     result digest is left out too (silently: it is expected there). With keep_shells a short page saved as a full read stays in
     (the top pages check judges its words itself)."""
-    out, seen = [], set()
+    out, seen, mentioned = [], set(), {}
     for sf in stage_files:
         for line in Path(sf).read_text(errors="replace").splitlines():
             for name in FILE_RE.findall(re.sub(r"\S+://\S+", " ", line)):
                 for p in _resolve(Path(folder), name):
                     if not _in_raw(p) or p.resolve() in seen:
                         continue
-                    seen.add(p.resolve())
                     if drop_serp and is_digest(p):
+                        seen.add(p.resolve())
                         continue
                     if not plain_text_ok and text_mention_only(p, line, name):
-                        if left_out is not None:
-                            left_out.append((p, "named in the text, not linked, and not one saved page: a notes file is not a top page"))
+                        mentioned[p.resolve()] = p                     # named in a sentence: it may still be linked further down
                         continue
+                    seen.add(p.resolve())
                     why = not_a_source(p, keep_shells)
                     if why:
                         if left_out is not None:
                             left_out.append((p, why))
                         continue
                     out.append((p, line))
+    if left_out is not None:                                           # only a file that was never linked is left out for being talked about
+        left_out += [(p, "named in the text, not linked, and not one saved page: a notes file is not a top page") for r, p in mentioned.items() if r not in seen]
     return out
 
 
@@ -276,7 +278,7 @@ def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
     if not files:
         return 0, 0, ["no stage 3 file (research/stage-3*.md): the top results are read in full at stage 3, and each is saved in research/raw/"], []
     out_of: list = []
-    links = linked_raw(folder, files, drop_serp=True, left_out=out_of, keep_shells=True, plain_text_ok=not has_linked_raw(folder, files))
+    links = linked_raw(folder, files, drop_serp=True, left_out=out_of, keep_shells=True, plain_text_ok=not (listed_pages(files) and has_linked_raw(folder, files)))
     notes = left_out_note(out_of)
     if not links:
         return 0, 0, ["the stage 3 file links no saved raw page of a top result; save each rival page in research/raw/ and link it "
@@ -508,14 +510,30 @@ def dropped_text(map_text: str) -> str:
     return rest[:nxt.start()] if nxt else rest
 
 
+SEP = r"(?:\s*(?:,|;|/|&|\band\b|\bor\b|\bto\b|-|–)\s*)"
+BARE_END = r"(?=\s*(?:[,;:/&)\].]|\band\b|\bor\b|\bto\b|-|–|dropped\b|kept\b|covered\b|$))"
+
+
 def seed_numbers(text: str, words: str = "seeds?") -> set[int]:
-    """The seed numbers a text names: 'seed 3', 'seed #3', 'seeds 9, 12', 'seed 9, seed 12', 'seeds 9 and 12', 'seeds 9/12', 'seeds 9-12' (a range)."""
+    """The seed numbers a text names: 'seed 3', 'seed #3', 'seeds 9, 12', 'seed 9, seed 12', 'seeds 9 and 12', 'seeds 9/12', 'seeds 9-12' (a range).
+    A bare number after a separator counts only when it ends the list ('seeds 9, 12)', 'seeds 9, 12: why'), so 'seed 3, 10DLC' or
+    'seed 5, 40 messages' name one seed."""
     out: set[int] = set()
-    item = rf"(?:{words})?\s*#?\s*\d+"
-    for m in re.finditer(rf"(?i)\b(?:{words})\s*#?\s*\d+(?:\s*(?:,|;|/|&|\band\b|\bor\b|\bto\b|-|–)\s*{item})*", text):
-        nums = [int(x) for x in re.findall(r"\d+", m.group(0))]
-        if re.search(r"(?i)\d+\s*(?:-|–|\bto\b)\s*(?:" + words + r")?\s*#?\s*\d+", m.group(0)) and len(nums) == 2 and 0 < nums[1] - nums[0] < 30:
-            nums = list(range(nums[0], nums[1] + 1))
+    first = rf"\b(?:{words})\s*#?\s*(\d+)(?![\w.]|\.\d)"
+    nxt = rf"{SEP}(?:(?:{words})\s*#?\s*(\d+)(?![\w.]|\.\d)|(\d+)(?![\w]){BARE_END})"
+    for m in re.finditer(first, text, re.I):
+        nums, pos, prev = [int(m.group(1))], m.end(), m.group(0)
+        while True:
+            n = re.compile(nxt, re.I).match(text, pos)
+            if not n:
+                break
+            sep = text[pos:n.start(1) if n.group(1) else n.start(2)]
+            v = int(n.group(1) or n.group(2))
+            if re.search(r"(?i)(?:-|–|\bto\b)\s*(?:" + words + r")?\s*#?\s*$", sep) and 0 < v - nums[-1] < 30:
+                nums += list(range(nums[-1] + 1, v + 1))
+            else:
+                nums.append(v)
+            pos = n.end()
         out.update(nums)
     return out
 
