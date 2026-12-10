@@ -57,7 +57,7 @@ Example skeleton (topic: "lawn care", Brightline Lawn Care; a clinic's hub is "g
 | 4 | Common mistakes | 3 to 5, each linking to the page that fixes it | Real reports |
 | 5 | When to get help | A plain line | An official source |
 | 6 | Tools and costs | The range, linking to the pricing or product page | Approved price words |
-| 7 | Next step | One ask that fits | n/a |
+| 7 | Next step | One kind of ask that fits (rule 32) | n/a |
 
 Each link is used once. A hub covers each sub-topic in a few lines and links to the page that owns it; it does not
 repeat what those pages say.

@@ -135,8 +135,8 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 ### Stage 1. Who searches and what they want
 - Read Google for the core search in the primary market and a second market (`growth pace google` before every read;
   add `pws=0`; one request at a time). **Run `growth pace google` as its own command, never chained with another
-  (`growth pace google && ...`).** If the second command fails, the chain stops before the wait is over and a read goes
-  out too early (one did, in a trial). It waits for the turn and prints `GO`; with `--max-wait 0` it prints `WAIT <n> s` and exits with an error instead, so a chain stops there. Read Google only after GO. Save: AI answer (yes/no and what it covers), the organic order, People also ask,
+  (`growth pace google && ...`).** A chain hides the wait: a read went out too early in a trial. The command waits for the turn
+  and prints a line that starts with `GO`; with `--max-wait 0` it never waits and prints `WAIT <n> s` (exit 3). Read Google only after GO. Save: AI answer (yes/no and what it covers), the organic order, People also ask,
   related searches.
 - **Re-check the browser's tab list before every Google read.** Another agent's work can close or recreate the shared
   tab group; never assume it lives.
@@ -184,6 +184,10 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 - Per page: address, rank per market, **page type (landing page or blog/guide)**, rough words, the heading outline.
 - Count the page types per search: the type that wins the core search is the type we build. A different type that wins
   the variants is a candidate for a second page later, linked, never competing.
+- **List every top result in a numbered table** in the stage 3 file: `rank | full address | raw file`, one row per page, each
+  page saved in its own raw file (`growth research outline <url> --save research/raw` does that). The reader check counts the
+  top pages from this table. A page read whole that is short by nature (a help article, a local page) gets the header line
+  `Read in full: yes (N words)`; a file of headings and word counts only is an outline, not a full read.
 - **Name the shape.** End the stage 3 file with a "Shape" block: the shape (the file name in
   [book/page-shapes/](../page-shapes/README.md), for example `use-case-page`), the evidence (how many of the top results
   are that shape, and two or three titles that show it), what the other shapes in the results win, and its gate type.
@@ -225,6 +229,9 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
 | Publisher | Comments, newsletter replies, social replies | Search questions, forum threads on the topic |
 | Marketplace | Both sides' forums (sellers and buyers), support tickets, app reviews | Seller groups, dispute and fee complaints |
 
+- **A quote file is an excerpt.** Write the word `excerpt` in the header of a file that holds only a few quotes from a thread
+  (`Read: ... (HTTP 200, excerpt)`); without it the sources check flags a short file as a script shell. A log of tries, a page
+  read with HTTP 403 and a "not found" page are not sources: the reader check leaves them out of the count and names them.
 - **Always add** (they work when forums block automated reads): Google People also ask and related searches; searches
   with volume (stage 4); the site's own support and sales emails (never names, numbers or addresses). A Discourse forum
   thread's `.json` address returns every reply when the page text shows only the first.
@@ -422,7 +429,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 - The reader map gave the draft its order. Reader reviews found the drafts answered nearly every question on the map, in order.
 - The **outline challenge cut six filler sections** that served no reader question.
 - The reader review found real faults the page checks missed: a forum sentence used as law, a rival's cell built from a
-  page nobody opened, a missing "put each address in the To line" rule that would have failed silently, an FAQ that only
+  page nobody opened, a missing setup rule (which field holds the value)  that would have failed silently, an FAQ that only
   repeated the sections, and a "proven" label on questions that were only sourced answers.
 - Reading the buyer's side (the senders), not the receivers, changed the questions.
 
@@ -433,7 +440,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 3. Saved Google reads kept only the shortened address. Stage 3 now says how to keep the full address and save it.
 4. A soft "not found" page (HTTP 200) and script-only pages passed the sources check. It now flags both.
 5. Nine rival pages read as full text flooded the context (about 60 KB). `growth research outline` prints only the outline.
-6. A chained `growth pace google && ...` skipped the wait. The pace is its own command and prints WAIT or GO.
+6. A chained `growth pace google && ...` skipped the wait. The pace is its own command and its answer starts with GO or WAIT.
 7. The keyword tool's own address forms and the `+` in a phrase cost time. Stage 4 lists them.
 8. The numbers ledger and the banned-word check were found only by running them. Stage 9 says to read what the check
    expects and to run it early.
@@ -452,7 +459,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 - `research/reader-map.md` exists, has at least 8 questions in the reader's order, and `growth research reader <page folder>` passes.
 - The reader review answered every line of the shape's checklist.
 - Stage 5 was done (at least 5 sources from 2 kinds of places), and the reader review ran before the owner saw the draft.
-- **Depth, checked by `growth research reader <page folder>`** (it prints `depth: stage 5 N sources / K kinds; top pages read in full X of Y; core search in title: yes|no`): (1) the stage 5 file links at least 5 saved raw sources from at least 2 kinds of places (forum or Q&A, reviews, community thread, support or sales email, People also ask, search volumes), a problem when its Status is done, a note when partial; (2) the stage 3 file links a saved raw page for each top result, and more than half of them under 300 words of body text is a problem (a thin page gets the note "read in full?"); (3) the core search from the brief's "Page to make" table is in the draft's title (H1) or SEO title, and in the meta description or the first 100 words (word order kept, small words and a plural "s" ignored).
+- **Depth, checked by `growth research reader <page folder>`** (it prints `depth: stage 5 N sources / K kinds; top pages read in full X of Y; core search in title: yes|no`): (1) the stage 5 file links at least 5 saved raw sources from at least 2 kinds of places (forum or Q&A, reviews, community thread, support or sales email, People also ask, search volumes), a problem when its Status is done, a note when partial; a linked file that is not a source (header says HTTP 4xx or 5xx, a log of tries, a "not found" page, a script shell) is left out of the count and named in a note; (2) the stage 3 file lists every top result in a numbered table (`rank | full address | raw file`) and each page is saved in its own raw file (one combined file counts as its numbered `## 1. Page` blocks, each with its address, judged on its own words; a combined file with no blocks counts as one page, and a stage 3 file that cannot be counted is a problem); a page counts as read in full at 300 words of body text (120 for a local or help page, 150 for pricing or a homepage, 200 for a definition) or when its header says `Read in full: yes (N words)` (`growth research outline` writes it for a short page it read whole); more than half thin is a problem, one thin page gets the note "read in full?"; (3) the core search from the brief's "Page to make" table (the row holds ONE search; variants written `a / b`, `a, b` or `a or b` count as one: any of them may be on the page) is in the draft's title (H1) or SEO title, and in the meta description or the first 100 words of the page text (the H1 and the other headings do not count as opening words; word order kept, small words and a plural "s" ignored).
 
 ## Traps we already fell into (trials, 8 and 9 Dec 2026)
 

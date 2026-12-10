@@ -50,8 +50,8 @@ list, sets the order.
 
 ## Sections that answer them, in order
 
-Example skeleton (job: "text patients a reminder the day before", a dental clinic; the same shape serves "alert the
-on-call engineer by text"):
+Example skeleton (job: "text patients a reminder the day before", a dental clinic; the same shape serves "tell a customer
+when an order has shipped"):
 
 | # | Section | Must contain | Proof that works here |
 |---|---|---|---|

@@ -721,7 +721,7 @@ def reader_check(folder) -> tuple[int, str]:
         p2, n2, n_q, answered = reader_draft_report(folder)
         problems += p2
         notes += n2
-    p3, n3, depth_line = depth.depth_report(folder, stage5_status)
+    p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
     problems += p3
     notes += n3
     lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]

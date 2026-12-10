@@ -18,7 +18,17 @@ import research_saved as saved
 
 MIN_SOURCES, MIN_KINDS, HALF = 5, 2, 0.5
 FILE_RE = re.compile(r"[\w./*?-]+\.(?:md|txt|html)\b")
-SERP_NAME = re.compile(r"(?i)serp|google|result|urls?\b|addresses|tries|\blog\b")     # a Google result digest is not a rival page
+# a digest of a search engine's result page is not a rival page: decided by the header's Source address (a search address), and,
+# when the header has no web address, by a name that STARTS with <date>-google-us / bing-ca / serp (not by any word in the name:
+# `growth research outline` names a file after the page's own address, so a Sheets or URL-builder page must stay a page)
+SERP_HEAD = re.compile(r"(?i)https?://[^\s]*?(?:google|bing|duckduckgo|yahoo|brave|ecosia)[^\s/]*/(?:search|\?q=|html/?\?)")
+SERP_NAME = re.compile(r"(?i)^(?:\d{4}-\d\d-\d\d-)?(?:(?:google|bing)-[a-z]{2}\b|serp\b)|(?:^|-)serp(?:-|\.)")
+TRIES_NAME = re.compile(r"(?i)(?:^|[-_ .])(?:attempts?|tries|tried|blocked|not-read|unread)(?:[-_. ]|$)")      # a log of tries, not a page
+TRIES_HEAD = re.compile(r"(?i)\b(?:log of (?:tries|attempts)|attempts? log|tries log|blocked read)\b")
+NOT_READ_HEAD = re.compile(r"(?i)\bnot read\b")                    # a file that says "not read" and holds almost no text; a source that also lists pages not read is fine
+NOT_READ_WORDS = 100
+REAL_PAGE_WORDS = 300
+SHORT_SHAPES = {"local-page": 120, "help-article": 120, "pricing": 150, "homepage": 150, "definition": 200}   # short by nature: the shape sets the limit
 SITE_KINDS = ("saas", "e-commerce", "local service", "b2b services", "publisher", "marketplace")
 
 # the kinds of places stage 5 reads: first match wins (the file name is tried first, then the line that links the file)
@@ -58,8 +68,45 @@ def _in_raw(p: Path) -> bool:
     return "raw" in p.parts[:-1]
 
 
-def linked_raw(folder, stage_files, drop_serp=False) -> list[tuple[Path, str]]:
-    """The saved raw files the stage files link: [(path, the line that links it)], each file once."""
+def _split(p: Path):
+    return saved.split_saved(saved.read_text(p))
+
+
+def is_digest(p: Path) -> bool:
+    """A saved Google/Bing result page (or a list of result addresses), not a page read: decided by the header's Source address, else by the name."""
+    header = _split(p)[0]
+    src = next((l for l in header if re.match(r"(?i)^\W*(?:source|url)\b", l)), "")
+    if SERP_HEAD.search(src):
+        return True
+    if re.search(r"https?://", src):
+        return False                                    # the header names a real page address: the name does not matter
+    return bool(SERP_NAME.search(p.name))
+
+
+def not_a_source(p: Path, keep_shells: bool = False) -> str:
+    """Why a saved file is not a source ('' when it is): an HTTP 4xx or 5xx header, a soft error page or script shell, or a log of tries."""
+    text = saved.read_text(p)
+    header, titles, body = saved.split_saved(text)
+    code = saved.header_status(header)
+    if code and code[0] in "45":
+        return f"HTTP {code} in its header"
+    top_lines = " ".join(l for l in text.splitlines()[:8] if re.match(r"(?i)^\W*(?:source|url|read|fetched|http status|note)\s*:", l))   # header-like lines only
+    real_page = re.search(r"https?://", " ".join(header)) and saved.words(body) >= REAL_PAGE_WORDS      # a long page with an address: the name does not matter
+    if (TRIES_NAME.search(p.name) and not real_page) or TRIES_HEAD.search(top_lines) or (NOT_READ_HEAD.search(top_lines) and saved.words(body) < NOT_READ_WORDS) or re.match(r"(?i)^\W*(?:log of|tries|attempts?)\b", body.lstrip()[:40]):
+        return "a log of tries, not a page read"
+    why = saved.soft_error_problem(text, p.name)
+    if why:
+        if "script-only" in why:
+            return "" if keep_shells else "an error page or a script shell (mark a quote file 'excerpt' in its header)"
+        return "a page that says not found"
+    return ""
+
+
+def linked_raw(folder, stage_files, drop_serp=False, left_out=None, keep_shells=False) -> list[tuple[Path, str]]:
+    """The saved raw files the stage files link that are sources: [(path, the line that links it)], each file once. A file that is
+    not a source (an error page, a log of tries) is left out and added to `left_out` as (path, why); with drop_serp a search
+    result digest is left out too (silently: it is expected there). With keep_shells a short page saved as a full read stays in
+    (the top pages check judges its words itself)."""
     out, seen = [], set()
     for sf in stage_files:
         for line in Path(sf).read_text(errors="replace").splitlines():
@@ -67,11 +114,20 @@ def linked_raw(folder, stage_files, drop_serp=False) -> list[tuple[Path, str]]:
                 for p in _resolve(Path(folder), name):
                     if not _in_raw(p) or p.resolve() in seen:
                         continue
-                    if drop_serp and SERP_NAME.search(p.name):
-                        continue
                     seen.add(p.resolve())
+                    if drop_serp and is_digest(p):
+                        continue
+                    why = not_a_source(p, keep_shells)
+                    if why:
+                        if left_out is not None:
+                            left_out.append((p, why))
+                        continue
                     out.append((p, line))
     return out
+
+
+def left_out_note(left_out) -> list[str]:
+    return ["left out of the count (not sources): " + "; ".join(f"{p.name} ({why})" for p, why in left_out)] if left_out else []
 
 
 def kind_of(path: Path, line: str = "") -> str:
@@ -91,11 +147,12 @@ def stage_files(folder, n: int) -> list[Path]:
 def stage5_depth(folder, status_of) -> tuple[int, int, list[str], list[str]]:
     """(sources, kinds, problems, notes). A source is a saved raw file the stage 5 file links; a kind is a kind of place."""
     files = stage_files(folder, 5)
-    links = linked_raw(folder, files)
+    out_of = []
+    links = linked_raw(folder, files, left_out=out_of)
     kinds = {k for p, line in links if (k := kind_of(p, line))}
     n = len(links)
     status = next((s for s in (status_of(f) for f in files) if s), "")
-    problems, notes = [], []
+    problems, notes = [], left_out_note(out_of)
     if files and (n < MIN_SOURCES or len(kinds) < MIN_KINDS):
         msg = (f"stage 5 links {n} saved sources of {len(kinds)} kinds ({', '.join(sorted(kinds)) or 'none'}); it needs at least "
                f"{MIN_SOURCES} sources from {MIN_KINDS} kinds of places (forum or Q&A, reviews, community thread, support or sales "
@@ -123,27 +180,101 @@ def listed_pages(files) -> int:
     return best
 
 
-def top_depth(folder) -> tuple[int, int, list[str], list[str]]:
-    """(read in full, top pages, problems, notes) from the raw files the stage 3 file links."""
+NUM_HEAD = re.compile(r"^(#{1,4})\s*(\d{1,2})[.):]\s+(.+?)\s*$")
+URL_LINE = re.compile(r"^\s*[-*]?\s*(?:URL|Address)\s*:\s*https?://\S+", re.I)
+OURS = re.compile(r"(?i)^\W*(?:ours?\b|our (?:page|site)\b)")
+
+
+def page_blocks(body: str) -> list[tuple[str, int]]:
+    """The pages inside ONE combined file: [(name, words)] of its numbered headings ('## 3. Rival, title') or, when it has none, of
+    its 'URL: https://...' lines; [] when the file holds one page (fewer than two blocks, or numbered headings with no address: the
+    steps or examples of one article are not pages). The words of a block run from its heading
+    to the next heading of the same or a higher level. A block named 'Ours' is the project's own page and is not counted."""
+    lines = body.splitlines()
+    heads = [(i, len(m.group(1)), m.group(3)) for i, l in enumerate(lines) if (m := NUM_HEAD.match(l))]
+    blocks = []
+    if len(heads) >= 2:
+        for i, lvl, name in heads:
+            end = next((j for j in range(i + 1, len(lines)) if re.match(rf"^#{{1,{lvl}}}\s", lines[j])), len(lines))
+            chunk = lines[i + 1:end]
+            has_url = bool(re.search(r"https?://", name + " " + " ".join(chunk[:8])))
+            blocks.append((name, saved.words("\n".join(chunk)), has_url))
+        if sum(1 for b in blocks if b[2]) * 2 <= len(blocks):          # numbered sections of ONE page (examples, steps), not pages
+            blocks = []
+        blocks = [b[:2] for b in blocks]
+    else:
+        urls = [i for i, l in enumerate(lines) if URL_LINE.match(l)]
+        if len(urls) >= 2:
+            for k, i in enumerate(urls):
+                end = urls[k + 1] if k + 1 < len(urls) else len(lines)
+                blocks.append((re.sub(r"(?i)^\W*(?:url|address)\s*:\s*", "", lines[i]).strip()[:60], saved.words("\n".join(lines[i + 1:end]))))
+    return [(n, w) for n, w in blocks if not OURS.match(n)] if len(blocks) >= 2 else []
+
+
+def _shape_line(text: str) -> str:
+    m = re.search(r"(?im)^[\s>*-]*\**\s*shape\s*\**\s*:\s*\**\s*(.*)$", text)
+    return m.group(1).strip() if m else ""
+
+
+def thin_limit(folder, field=None) -> tuple[int, str]:
+    """(words under which a rival page is thin, the shape): 300, or the shape's own limit for a shape that is short by nature
+    (local, help, pricing, homepage, definition). The shape comes from the reader map, the brief, or the stage 3 file."""
+    try:
+        shape = shape_name(folder, field or (lambda t, n: _shape_line(t)))
+    except Exception:  # noqa: BLE001  no kit book next to this tool: no shape, the default limit
+        shape = ""
+    if not shape:
+        for f in stage_files(folder, 3):
+            shape = _shape_line(Path(f).read_text(errors="replace")).lower().replace(".md", "").strip(" `*_[]()")
+            if shape:
+                break
+    return SHORT_SHAPES.get(shape, saved.THIN_WORDS), shape
+
+
+def top_depth(folder, field=None) -> tuple[int, int, list[str], list[str]]:
+    """(read in full, top pages, problems, notes) from the raw files the stage 3 file links. A page counts as read in full when its
+    own saved file holds at least the shape's thin limit in words (300 by default) or its header says 'Read in full: yes' (a short
+    page read whole, which `growth research outline` writes). One combined file counts as the pages its numbered headings (or URL
+    lines) split it into, each judged on its own words; a combined file with no such blocks counts as one page."""
     files = stage_files(folder, 3)
     if not files:
         return 0, 0, ["no stage 3 file (research/stage-3*.md): the top results are read in full at stage 3, and each is saved in research/raw/"], []
-    links = linked_raw(folder, files, drop_serp=True)
+    out_of: list = []
+    links = linked_raw(folder, files, drop_serp=True, left_out=out_of, keep_shells=True)
+    notes = left_out_note(out_of)
     if not links:
         return 0, 0, ["the stage 3 file links no saved raw page of a top result; save each rival page in research/raw/ and link it "
-                      "(growth research outline <url> --save research/raw)"], []
-    thin = [(p, saved.body_words(p)) for p, _ in links]
-    thin = [(p, w) for p, w in thin if w < saved.THIN_WORDS]
-    notes = [f"{p.name} holds only {w} words of body text: read in full? (headings or excerpts are not a full read)" for p, w in thin]
+                      "(growth research outline <url> --save research/raw)"], notes
+    limit, shape = thin_limit(folder, field)
+    pages, split = [], False                                 # (name, words, declared full)
+    for p, _ in links:
+        text = saved.read_text(p)
+        header, _, body = saved.split_saved(text)
+        blocks = page_blocks(body)
+        if blocks:
+            split = True
+            pages += [(f"{p.name} > {n}", w, False) for n, w in blocks]
+        else:
+            pages.append((p.name, saved.words(body), saved.declared_full(header)))
+    thin = [(n, w) for n, w, full in pages if w < limit and not full]
+    why = f" (under {limit} words is thin for a '{shape}' page)" if limit != saved.THIN_WORDS else ""
+    notes += [f"{n} holds only {w} words of body text: read in full?{why} (headings or excerpts are not a full read; a short page read whole "
+              "gets the header line 'Read in full: yes (N words)', which growth research outline writes)" for n, w in thin]
+    listed = listed_pages(files)
     problems = []
-    total = max(len(links), listed_pages(files))
-    if total > len(links):
-        notes.append(f"the stage 3 file lists {total} pages but links {len(links)} saved file{'s' if len(links) != 1 else ''}: "
+    if not listed and not split and len(pages) < 3:
+        problems.append(f"cannot count the top pages: the stage 3 file has no numbered table (rank | full address | raw file) and links only "
+                        f"{len(pages)} saved file{'s' if len(pages) != 1 else ''} with no '## 1. Page' blocks; list every top result in a table "
+                        "and save each page in its own file in research/raw/")
+        return len(pages) - len(thin), len(pages), problems, notes
+    total = max(len(pages), listed)
+    if total > len(pages):
+        notes.append(f"the stage 3 file lists {total} pages but links {len(pages)} saved page{'s' if len(pages) != 1 else ''}: "
                      "save each top page in its own file in research/raw/ (one file per page) and link it")
-    if len(thin) + (total - len(links)) > total * HALF:
-        problems.append(f"{len(thin) + total - len(links)} of the {total} top pages are thin or not saved (under {saved.THIN_WORDS} words of "
+    if len(thin) + (total - len(pages)) > total * HALF:
+        problems.append(f"{len(thin) + total - len(pages)} of the {total} top pages are thin or not saved (under {limit} words of "
                         "body text, or no file of their own): the top results were not read in full; read the pages again and save each one's full text")
-    return len(links) - len(thin), total, problems, notes
+    return len(pages) - len(thin), total, problems, notes
 
 
 # ---- the core search on the page --------------------------------------------------------------------------------------------
@@ -158,6 +289,15 @@ def _toks(s: str) -> list[str]:
             continue
         out.append(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
     return out
+
+
+def core_variants(core: str) -> list[str]:
+    """The searches a 'Core search' cell holds: 'a / b', 'a, b' and 'a or b' are variants of one search (any of them may be on the page)."""
+    return [v.strip() for v in re.split(r"\s/\s|\s*,\s*|\s+or\s+|\s*\|\s*", core) if v.strip()] or [core]
+
+
+def has_core(text: str, core: str) -> bool:
+    return any(has_phrase(text, v) for v in core_variants(core))
 
 
 def has_phrase(text: str, phrase: str) -> bool:
@@ -228,21 +368,21 @@ def core_problems(folder) -> tuple[str, list[str], list[str]]:
     draft = draft_f.read_text(errors="replace")
     d = draft_details(draft)
     problems = []
-    in_title = has_phrase(d["title"], core) or has_phrase(d["seo"], core)
+    in_title = has_core(d["title"], core) or has_core(d["seo"], core)
     if not d["title"] and not d["seo"]:
         problems.append(f"the draft's Page details table has no title (H1) or SEO title row: the core search '{core}' cannot be checked")
         return "no", problems, []
     if not in_title:
         problems.append(f"the core search '{core}' is not in the draft's title (H1) or SEO title ('{d['title'][:70]}' / '{d['seo'][:70]}')")
-    if not (has_phrase(d["meta"], core) or has_phrase(first_words(draft, d["start"]), core)):
+    if not (has_core(d["meta"], core) or has_core(first_words(draft, d["start"]), core)):
         problems.append(f"the core search '{core}' is in neither the meta description nor the first 100 words of the page")
     return ("yes" if in_title else "no"), problems, []
 
 
-def depth_report(folder, status_of) -> tuple[list[str], list[str], str]:
+def depth_report(folder, status_of, field=None) -> tuple[list[str], list[str], str]:
     """(problems, notes, the one-line summary) of the depth checks of a page folder."""
     p5, k5, prob5, note5 = stage5_depth(folder, status_of)
-    full, total, prob3, note3 = top_depth(folder)
+    full, total, prob3, note3 = top_depth(folder, field)
     core, probc, notec = core_problems(folder)
     line = (f"depth: stage 5 {p5} sources / {k5} kinds; top pages read in full {full} of {total}; core search in title: {core}")
     return prob5 + prob3 + probc, note5 + note3 + notec, line
@@ -263,6 +403,23 @@ def shape_questions(shape: str) -> list[str]:
     return [re.sub(r"^\s*\d+[.)]\s*", "", l).strip() for l in (m.group(1) if m else "").splitlines() if re.match(r"^\s*\d+[.)]\s", l)]
 
 
+def _match_known(text: str, known: set[str]) -> str:
+    """A shape file name inside free text: 'use-case-page', 'Use-case landing page (7 of 9)' or 'guide' all name a shape. The words are
+    joined with hyphens; a whole name wins, then a name without its last word ('use-case' for use-case-page)."""
+    tokens = re.findall(r"[a-z0-9]+", re.sub(r"\([^)]*\)|\.md\b", " ", str(text).lower()))
+    def seq(name: str) -> bool:
+        parts = name.split("-")
+        return any(tokens[i:i + len(parts)] == parts for i in range(len(tokens) - len(parts) + 1))
+    for name in sorted(known, key=len, reverse=True):
+        if seq(name):
+            return name
+    for name in sorted(known, key=len, reverse=True):
+        short = name.rsplit("-", 1)[0] if name.count("-") >= 1 and name.rsplit("-", 1)[1] in ("page", "article") else ""
+        if short and seq(short):
+            return name
+    return ""
+
+
 def shape_name(folder, field) -> str:
     """The shape the reader map ('Shape:' line) or the brief ('Shape' row) names: a shape file name, link markup removed. '' if none."""
     folder = Path(folder)
@@ -275,11 +432,11 @@ def shape_name(folder, field) -> str:
         texts.append(table_value(bf.read_text(errors="replace"), "shape", "the shape", "page shape"))
     known = {f.stem for f in shapes_dir().glob("*.md") if f.stem != "README"} if shapes_dir().is_dir() else set()
     for t in texts:
-        names = re.findall(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", re.sub(r"\.md\b", "", str(t).lower()))
-        hit = next((n for n in names if n in known), "")
+        hit = _match_known(t, known)
         if hit:
             return hit
         if t.strip() and not re.fullmatch(r"\[[^\]]*\]", t.strip()):
+            names = re.findall(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", re.sub(r"\.md\b", "", str(t).lower()))
             return names[0] if names else ""
     return ""
 
@@ -321,7 +478,7 @@ def seed_notes(folder, field, rows) -> list[str]:
     text = mp.read_text(errors="replace")
     dropped = dropped_text(text)
     marked = {int(x) for r in rows for tup in re.findall(r"(?i)\bseed\s*#?(\d+)\b|\bS(\d+)\b", " ".join(str(v) for v in r.values())) for x in tup if x}
-    dropped_nums = {int(x) for line in dropped.splitlines() for x in re.findall(r"(?i)\b(?:seed|shape|q|s)\s*\[?#?(\d+)\]?", line)}
+    dropped_nums = {int(x) for line in dropped.splitlines() for x in re.findall(r"(?i)\b(?:seed|q)\s*#?(\d+)\b", line)}
     row_words = [_content(r["question"]) for r in rows]
     drop_words = [_content(l) for l in dropped.splitlines() if l.strip()]
     out = []

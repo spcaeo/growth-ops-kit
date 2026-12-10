@@ -28,9 +28,15 @@ import research_saved as saved  # noqa: E402
 
 USER_AGENT = "Mozilla/5.0 (compatible; growth-ops-kit-research/3.6; reading one page for research)"
 MAX_BYTES = 3_000_000
+FULL_MIN_WORDS = 40          # a page with a heading and at least this many words is saved as "Read in full: yes"
 TIMEOUT_S = 25
 SHORTENED = re.compile(r"\.\.\.|…|›|»")
-SKIP_TAGS = {"script", "style", "noscript", "svg", "template", "nav", "footer", "aside", "form", "iframe"}
+SKIP_TAGS = {"script", "style", "noscript", "svg", "template", "nav", "footer", "aside", "iframe",
+             "select", "textarea", "button", "option", "datalist"}        # form is NOT skipped: some sites wrap the whole page in one <form>
+HARD_SKIP = {"script", "style", "noscript", "svg", "template", "iframe", "select", "textarea", "button", "option", "datalist"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+CONTENT_START = {"main", "article", "h1"}                                # an unclosed <nav> ends where the page's own content starts
+SWALLOWED = 0.2                                                          # kept words under this share of all words: the skip ate the page
 BLOCK_TAGS = {"p", "div", "li", "tr", "section", "article", "br", "ul", "ol", "table", "main", "blockquote", "td", "th", "dd", "dt", "figcaption"}
 MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December|"
           "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec")
@@ -50,16 +56,21 @@ class OutlineError(Exception):
 
 # ---- HTML to text ------------------------------------------------------------------------------------------------------
 class _Text(HTMLParser):
-    """Visible text as markdown-ish lines: headings as '#'..'######', blocks as lines. Navigation, footers, forms and scripts skipped."""
+    """Visible text as markdown-ish lines: headings as '#'..'######', blocks as lines. Navigation, footers, scripts and form controls
+    are skipped (their words are not the page's). Open tags are tracked on a stack, so an end tag closes everything opened inside
+    it: an unclosed <nav> cannot swallow the rest of the page. `light` skips only scripts, styles and form controls."""
 
-    def __init__(self):
+    def __init__(self, light: bool = False):
         super().__init__(convert_charrefs=True)
+        self.skipset = HARD_SKIP if light else SKIP_TAGS
         self.out: list[str] = []
         self.buf: list[str] = []
-        self.skip = 0
+        self.stack: list[str] = []
+        self.skipped = 0                       # open tags on the stack that are skipped
         self.head: int | None = None
         self.title = ""
         self.in_title = False
+        self.title_done = False
         self.meta_dates: list[str] = []
 
     def _flush(self):
@@ -67,6 +78,17 @@ class _Text(HTMLParser):
         self.buf = []
         if t:
             self.out.append(("#" * self.head + " " if self.head else "") + t)
+
+    def _pop_to(self, tag: str) -> bool:
+        if tag not in self.stack:
+            return False
+        while self.stack:
+            t = self.stack.pop()
+            if t in self.skipset:
+                self.skipped -= 1
+            if t == tag:
+                break
+        return True
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -76,12 +98,20 @@ class _Text(HTMLParser):
                 self.meta_dates.append(a.get("content") or "")
         if tag == "time" and a.get("datetime"):
             self.meta_dates.append(a["datetime"])
-        if tag == "title":
-            self.in_title = True
-        if tag in SKIP_TAGS:
-            self.skip += 1
+        if tag == "title" and not self.skipped and not self.title_done:
+            self.in_title = True                                  # only the first <title>, never one inside an <svg>
+        if tag in CONTENT_START and self.skipped:
+            while "nav" in self.stack:                            # an unclosed <nav>: the page's own content starts here
+                self._pop_to("nav")
+        if tag in VOID:
+            if tag == "br" and not self.skipped:
+                self._flush()
             return
-        if self.skip:
+        self.stack.append(tag)
+        if tag in self.skipset:
+            self.skipped += 1
+            return
+        if self.skipped:
             return
         if re.fullmatch(r"h[1-6]", tag):
             self._flush()
@@ -89,13 +119,16 @@ class _Text(HTMLParser):
         elif tag in BLOCK_TAGS:
             self._flush()
 
+    def handle_startendtag(self, tag, attrs):
+        if tag == "br" and not self.skipped:
+            self._flush()
+
     def handle_endtag(self, tag):
-        if tag == "title":
-            self.in_title = False
-        if tag in SKIP_TAGS:
-            self.skip = max(0, self.skip - 1)
+        if tag == "title" and self.in_title:
+            self.in_title, self.title_done = False, True
+        if tag in VOID:
             return
-        if self.skip:
+        if not self._pop_to(tag) or self.skipped:
             return
         if re.fullmatch(r"h[1-6]", tag):
             self._flush()
@@ -106,21 +139,44 @@ class _Text(HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title += data
-        elif not self.skip:
+        elif not self.skipped:
             self.buf.append(data)
 
 
-def html_to_text(raw: str) -> tuple[str, str, list[str]]:
-    """(text as markdown-ish lines, the <title>, dates the markup names: meta tags, <time datetime>, JSON-LD)."""
-    jsonld = re.findall(r'"(?:datePublished|dateModified)"\s*:\s*"([^"]+)"', raw)
-    p = _Text()
+def _parse(raw: str, light: bool) -> _Text:
+    p = _Text(light)
     try:
         p.feed(raw)
         p.close()
     except Exception:  # noqa: BLE001  broken markup: use what was read
         pass
     p._flush()
-    return "\n".join(p.out), re.sub(r"\s+", " ", _html.unescape(p.title)).strip(), p.meta_dates + jsonld
+    return p
+
+
+def _word_count(lines: list[str]) -> int:
+    return saved.words(re.sub(r"(?m)^#{1,6}\s+", "", "\n".join(lines)))
+
+
+def html_to_text_ex(raw: str) -> tuple[str, str, list[str], str]:
+    """(text, <title>, dates, note). The note is '' normally; when skipping navigation and footers would leave under a fifth of the
+    page's words, the page is read again without that skip and the note says so (the counts then include menu and footer words)."""
+    jsonld = re.findall(r'"(?:datePublished|dateModified)"\s*:\s*"([^"]+)"', raw)
+    p = _parse(raw, False)
+    note = ""
+    kept = _word_count(p.out)
+    light = _parse(raw, True)
+    every = _word_count(light.out)
+    if every >= 50 and kept < every * SWALLOWED:
+        p, note = light, (f"the page's navigation or footer markup could not be told apart from its content: only {kept} of {every} words "
+                          "were outside it, so the counts below include menu and footer words")
+    return "\n".join(p.out), re.sub(r"\s+", " ", _html.unescape(p.title)).strip(), p.meta_dates + jsonld, note
+
+
+def html_to_text(raw: str) -> tuple[str, str, list[str]]:
+    """(text as markdown-ish lines, the <title>, dates the markup names: meta tags, <time datetime>, JSON-LD)."""
+    text, title, dates, _ = html_to_text_ex(raw)
+    return text, title, dates
 
 
 # ---- the outline -----------------------------------------------------------------------------------------------------------
@@ -157,13 +213,16 @@ def dates_in(text: str, extra=()) -> list[str]:
     return found[:8]
 
 
-def render(src: str, header: list[str], title: str, o: dict, dates: list[str], warning: str | None, saved_to: str | None = None) -> str:
+def render(src: str, header: list[str], title: str, o: dict, dates: list[str], warning: str | None, saved_to: str | None = None,
+           note: str = "") -> str:
     code = saved.header_status(header)
     out = [f"source: {src}" + (f"  (HTTP {code})" if code else ""),
            f"title: {title or '(none found)'}", f"h1: {o['h1'] or '(none found)'}", "outline (words under each heading):"]
     out += [f"  {'  ' * (lvl - 2)}H{lvl} [{w} words] {h}" for lvl, h, w in o["sections"]] or ["  (no H2 or H3 headings)"]
     out.append(f"total words: {o['total']} (words before the first H2: {o['intro']})")
     out.append("dates found: " + (", ".join(dates) if dates else "none"))
+    if note:
+        out.append(f"NOTE: {note}")
     if warning:
         out.append(f"WARNING soft 404: {warning}")
     if saved_to:
@@ -177,16 +236,16 @@ def outline_file(path) -> str:
         raise OutlineError(f"{path} is not a file", 1)
     raw = p.read_bytes()[:MAX_BYTES].decode(errors="replace")
     extra: list[str] = []
-    page_title = ""
+    page_title, note = "", ""
     if p.suffix == ".html":
-        raw, page_title, extra = html_to_text(raw)
+        raw, page_title, extra, note = html_to_text_ex(raw)
     header, titles, _ = saved.split_saved(raw)
     body = saved.without_header(raw)
     o = outline(body)
     title = page_title or saved.title_of(header, titles, body)
     src = next((re.sub(r"(?i)^\W*(?:source|url)\W*:\s*", "", l).strip() for l in header if re.match(r"(?i)^\W*(source|url)\b", l)), str(p))
     return render(src, header, title, o, dates_in("\n".join(header) + "\n" + body, extra),
-                  saved.soft_error_problem(raw, p.name), None)
+                  saved.soft_error_problem(raw, p.name), None, note)
 
 
 # ---- the fetch (the only part that touches the network) ------------------------------------------------------------------
@@ -241,8 +300,9 @@ def outline_url(url: str, save: str | None = None, project_host: str = "", live_
     today = today or dt.date.today()
     check_url(url, project_host, live_rule)
     status, final, ctype, raw = fetch(url, opener)
+    note = ""
     if "html" in ctype.lower() or re.search(r"(?i)<html|<body|<!doctype", raw[:2000]):
-        text, page_title, meta = html_to_text(raw)
+        text, page_title, meta, note = html_to_text_ex(raw)
     else:
         text, page_title, meta = raw, "", []
     header = [f"Source: {url}", f"Read date: {today.isoformat()}", f"HTTP status: {status}"]
@@ -251,14 +311,18 @@ def outline_url(url: str, save: str | None = None, project_host: str = "", live_
     if page_title:
         header.append(f"Title: {page_title}")
     o = outline(text)
+    if o["total"] >= FULL_MIN_WORDS and (o["h1"] or o["sections"]):
+        header.append(f"Read in full: yes ({o['total']} words)")   # the sources check and the depth check then accept a short page
     why = saved.soft_error_problem("\n".join(header) + "\n\n" + text, "this page")
     dates = dates_in(text, meta)
     to = None
-    if save:
+    if save and not why:
         folder = Path(save)
         folder.mkdir(parents=True, exist_ok=True)
         dest = folder / file_name(url, today)
         dest.write_text("\n".join(header) + "\n\n" + text + "\n")
         to = str(dest)
-    out = render(url, header, page_title or o["h1"], o, dates, why, to)
+    out = render(url, header, page_title or o["h1"], o, dates, why, to, note)
+    if why:
+        return out + "\nnot saved: an error page or a script-only shell is not a source (read it in the browser tool, or take another page)"
     return out if save else out + "\nnot saved (add --save <raw folder> to keep the text with its header)"

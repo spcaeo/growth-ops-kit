@@ -18,10 +18,15 @@ SOFT_NOT_FOUND_MAX_WORDS = 300        # a long page that mentions "not found" in
 SHELL_WORDS = 150                     # a page saved as read in full (HTTP 200) with fewer words is a script-only shell or an excerpt
 THIN_WORDS = 300                      # a rival page under this is probably headings or excerpts, not a full read
 
-NOT_FOUND = re.compile(
-    r"(?i)(?<![\w$.,])(?:404|page not found|not found|(?:does|do)\s*n[o']?t\s+exist|doesn[’']t exist|can[’']?not be found|"
+NOT_FOUND = re.compile(                                 # words that name a missing page by themselves
+    r"(?i)(?<![\w$.,])(?:page not found|(?:does|do)\s*n[o']?t\s+exist|doesn[’']t exist|can[’']?not be found|"
     r"can[’']t be found|could not (?:be )?find|couldn[’']t (?:be )?find|nothing (?:here|found|to see)|no longer (?:exists?|available)|"
     r"we (?:can[’']t|cannot|could not|couldn[’']t) find)(?![\w])")
+WEAK_NOT_FOUND = re.compile(r"(?i)(?<![\w$.,])(?:404|not found)(?![\w])")    # also in the title of a help article about a 404 error
+PAGE_WORD = re.compile(r"(?i)\b(?:page|oops|sorry)\b")
+WEAK_SHORT_WORDS = 120                # under this, a bare "404" or "not found" in the first lines is an error page
+HEADINGS_SAVE = 100                   # from this many words on, a page with H2 or H3 headings is a real page, not an error page
+DECLARED_FULL = re.compile(r"(?i)^\W*read in full\W*:?\s*yes\b")
 HTTP_CODE = re.compile(r"(?i)\b(?:HTTP(?:/\d(?:\.\d)?)?|status)(?:[ :=]+(?:status|code))?[ :=(]*\s*(\d{3})\b")
 HTTP_CHAIN = re.compile(r"(?:->|=>|→)\s*(\d{3})\b")
 PARTIAL = re.compile(r"(?i)\b(?:excerpt|excerpts|partial|snippet|snippets|summary|digest|not read|headings only|log of|tries)\b")
@@ -79,6 +84,11 @@ def header_status(header: list[str]) -> str:
     return ""
 
 
+def declared_full(header: list[str]) -> bool:
+    """The header says 'Read in full: yes' (for example `Read in full: yes (short page, 90 words)`): a short page read whole, not a shell."""
+    return any(DECLARED_FULL.match(l) for l in header)
+
+
 def title_of(header: list[str], titles: list[str], body: str) -> str:
     for line in header:
         m = re.match(r"(?i)^\W*title\W*:\s*(.+)$", line)
@@ -94,7 +104,9 @@ def soft_error_problem(text: str, name: str = "the saved file") -> str | None:
     """Why a saved page that did NOT say HTTP 4xx/5xx is still not a usable source, or None. Two cases:
     1. its title or first lines say 'page not found', '404', 'doesn't exist', 'nothing here' and it is short (under 300 words);
     2. its header says HTTP 200 (a full page) but the body holds under 150 words (a script-only shell). A digest of Google's
-       result page, or a file marked excerpt/partial/summary, is not held to this."""
+       result page, a file marked excerpt/partial/summary, or a short page whose header says 'Read in full: yes' is not held to this.
+    A bare '404' or 'not found' counts only with the words page, oops or sorry in the first lines, or under 120 words, and a page of
+    100 words or more with its own H2 or H3 headings is a real page (a help article about a 404 error is not an error page)."""
     header, titles, body = split_saved(text)
     code = header_status(header)
     if code and code[0] in "45":
@@ -103,11 +115,16 @@ def soft_error_problem(text: str, name: str = "the saved file") -> str | None:
     first = [l for l in body.splitlines() if l.strip()][:4]
     zone = " ".join([title_of(header, titles, body)] + titles + first)
     hit = NOT_FOUND.search(zone)
+    if not hit:
+        weak = WEAK_NOT_FOUND.search(zone)
+        hit = weak if weak and (n < WEAK_SHORT_WORDS or PAGE_WORD.search(zone)) else None
+    if hit and n >= HEADINGS_SAVE and re.search(r"(?m)^#{2,3}\s+\S", body):
+        hit = None                                    # a short real page with its own sections (for example a help article about a 404 error)
     if hit and n < SOFT_NOT_FOUND_MAX_WORDS:
         return (f"{name} answered HTTP {code or '200'} but its title or first lines say '{hit.group(0).strip()}' ({n} words): "
                 "a soft error page is not a source; read the page again (browser) or take another, and do not cite this file")
     head_text = " ".join(header)
-    if code.startswith("2") and n < SHELL_WORDS and not PARTIAL.search(head_text) and "google.com/search" not in head_text:
+    if code.startswith("2") and n < SHELL_WORDS and not PARTIAL.search(head_text) and not declared_full(header) and "google.com/search" not in head_text:
         return (f"{name} says HTTP {code} (a full page) but holds only {n} words of text: a script-only shell or an excerpt, "
                 "not a source; read it in a real browser, or mark it 'not read' and do not cite it")
     return None

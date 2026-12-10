@@ -60,7 +60,7 @@ Example skeleton ("best running shoes for flat feet", a shoe shop):
 | 5 | What owners say | Short quotes, good and bad | Review pages, forums |
 | 6 | What you can skip | Features or price tiers that do not matter for this need | Reasoned argument |
 | 7 | Trying and returning | How to test, return, or use the trial | The seller's own policy page |
-| 8 | Next step | One ask for the top pick, or the category page | n/a |
+| 8 | Next step | One kind of ask, for the top pick or the category page (repeated by the sticky bar, rules 32 and 35) | n/a |
 
 Rank by the reader's need. Where we sell one of the picks, say so before the list.
 

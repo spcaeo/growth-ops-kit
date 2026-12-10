@@ -86,6 +86,7 @@ Paragraphs stay under 60 words. A step the reader asks about in a different orde
 
 - **An FAQ that repeats the sections above.** An FAQ holds only questions the page did not answer. Delete, do not reword.
 - **Legal or medical rules taken from forums.** State a rule only from its official text. Say what you did not check.
+  A health, legal or money guide is checked by a qualified person before it goes up.
 - **Filler written for search engines:** "In today's fast-paced world..." and three paragraphs before the answer.
 - **A YAML block on top of the draft.** Use the Page details table.
 - **Claiming what the product does not do** in the "what next" line. Check the product facts file.
@@ -110,4 +111,4 @@ Paragraphs stay under 60 words. A step the reader asks about in a different orde
 - [ ] Is every number or rule tied to a source with a read date?
 - [ ] Does the mistakes section use things real people report, not guesses?
 - [ ] Does any section answer no question on the reader map (filler)?
-- [ ] Does the closing step fit the reader's stage, with one ask?
+- [ ] Does the closing step fit the reader's stage, with one kind of ask (rule 32)?

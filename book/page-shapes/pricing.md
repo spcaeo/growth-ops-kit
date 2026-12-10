@@ -110,4 +110,4 @@ owner allows it, and what drives the price.
 - [ ] Are all extra costs listed, each tied to the terms?
 - [ ] Are trial, refund and cancel stated plainly, from the terms?
 - [ ] Is every price one the owner has approved and dated?
-- [ ] Is the ask the one conversion, made once, with no pressure line?
+- [ ] Is the ask the one conversion (the hero, the sticky bar and the end repeat it, rules 32 and 35), never a second kind of ask, with no pressure line?

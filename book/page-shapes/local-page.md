@@ -74,6 +74,8 @@ the local reviews, a local fact. Without one, do not build the page.
 - Local reviews, linked to their source.
 - Hours that match the map listing.
 - A real service-area list.
+- **LocalBusiness structured data** (JSON-LD) whose name, address, phone and hours equal what the page shows and the map
+  listing holds. Mark up only what a visitor can see on the page.
 
 ## The next step that fits
 
@@ -86,7 +88,10 @@ the local reviews, a local fact. Without one, do not build the page.
 - **Doorway pages:** a page per suburb with only the place name changed.
 - **Hours that disagree** with the map listing.
 - **A different phone number or name format** on the page than in the listing.
-- **Made-up reviews or counts.** Use only real ones with their source.
+- **Made-up reviews or counts.** Use only real ones with their source. Review markup (stars in search results) only for
+  reviews of the business that the page itself shows; never mark up reviews copied from another site.
+- **Health, legal or money advice with no expert check.** A dental, law or finance page is read by a qualified person
+  before it goes up (the owner says who); name that person only with their consent.
 - **Claiming a licence or service that the business does not hold.**
 - **Legal or professional rules from forums.**
 - **An FAQ that repeats the sections.**

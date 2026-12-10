@@ -109,4 +109,4 @@ The page's own interactive element (a calculator, a configurator, a size guide) 
 - [ ] Is there an honest "who it is not for" line?
 - [ ] Does every claim match the product facts file?
 - [ ] Is there a way out (trial, refund, return) from the terms?
-- [ ] Is there one ask, made once, that fits the stage?
+- [ ] Is it one kind of ask that fits the stage (the hero button, the sticky bar and the end all repeat it, rules 32 and 35), never a second, different ask?

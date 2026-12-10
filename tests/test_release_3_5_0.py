@@ -89,14 +89,15 @@ STAGE5 = ("# Stage 5\nStatus: done\nWe read 6 sources: raw/forum-1.md, raw/forum
 
 
 def make(tmp_path, mp=None, draft=None, stage5=STAGE5):
-    """A page folder that passes the 3.6.0 depth checks (5 stage 5 sources of 2 kinds, one full rival page); the tests change one thing."""
+    """A page folder that passes the 3.6.0 depth checks (5 stage 5 sources of 2 kinds, three full rival pages); the tests change one thing."""
     raw = tmp_path / "research" / "raw"
     raw.mkdir(parents=True)
     (raw / "forum.md").write_text("Source: https://example.com\nRead: 2026-12-10 (HTTP 200)\nbody\n")
     for n in ("forum-1", "forum-2", "forum-3", "reviews-1", "reviews-2"):
-        (raw / f"{n}.md").write_text("Source: https://example.com/x\nRead: 2026-12-10 (HTTP 200)\n\nreaders talk\n")
-    (raw / "top-rival.md").write_text("Source: https://example.com/rival\nRead date: 2026-12-10\nHTTP status: 200\n\n" + "word " * 400)
-    (tmp_path / "research" / "stage-3-top.md").write_text("# Stage 3\nPages read: raw/top-rival.md\n")
+        (raw / f"{n}.md").write_text("Source: https://example.com/x\nRead: 2026-12-10 (HTTP 200)\n\n" + "readers talk about it " * 40 + "\n")
+    for i in range(3):
+        (raw / f"top-rival-{i}.md").write_text(f"Source: https://example.com/rival{i}\nRead date: 2026-12-10\nHTTP status: 200\n\n" + "word " * 400)
+    (tmp_path / "research" / "stage-3-top.md").write_text("# Stage 3\n\n| # | Page | File |\n|---|---|---|\n" + "".join(f"| {i + 1} | Rival {i} | raw/top-rival-{i}.md |\n" for i in range(3)))
     if stage5 is not None:
         (tmp_path / "research" / "stage-5-people.md").write_text(stage5)
     if mp is not None:

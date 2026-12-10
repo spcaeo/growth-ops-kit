@@ -1,6 +1,6 @@
 """3.6.0: page shapes (book/page-shapes/), the shape's seed questions in the reader check, soft error pages in `sources`,
 `growth research outline`, the depth checks of `growth research reader`, `growth pace google` GO / WAIT, steps parity.
-No network: the fetch is tested with a fake opener and saved fixtures."""
+No stock: the fetch is tested with a fake opener and saved fixtures."""
 import datetime as dt
 import io
 import re
@@ -30,7 +30,7 @@ SECTIONS = ("When this shape wins", "The reader", "Questions this reader always 
 
 # ---- the release ---------------------------------------------------------------------------------------------------------
 def test_release_3_6_0():
-    assert (ROOT / "kit" / "VERSION").read_text().strip() >= "3.6.0"      # later releases move VERSION on
+    assert tuple(int(x) for x in (ROOT / "kit" / "VERSION").read_text().split()[0].split(".")) >= (3, 6, 0)      # numbers, not text: 3.10.0 > 3.6.0
     text = (ROOT / "CHANGELOG.md").read_text()
     assert "## 3.6.0 - 2026-12-10" in text
     news = update.news_text(text, "3.5.0", upto="3.6.0")
@@ -41,7 +41,7 @@ def test_release_3_6_0():
         "- growth research outline reads a rival page without flooding the agent",
         '- The sources check now also catches pages that say "not found"',
         "- The reader check now catches thin research, not only a map that disagrees with its draft",
-        "- growth pace google now prints GO or WAIT so a chained command stops",
+        "- growth pace google now says GO or WAIT in plain words",
     ], news
 
 
@@ -249,7 +249,7 @@ def test_a_url_is_fetched_once_saved_with_a_header_and_only_the_outline_is_print
     files = list((tmp_path / "raw").glob("*.md"))
     assert [f.name for f in files] == ["2026-12-10-example-com-rival.md"]
     text = files[0].read_text()
-    assert text.startswith("Source: https://example.com/rival\nRead date: 2026-12-10\nHTTP status: 200\nTitle: Guide to alerts | Example\n\n")
+    assert text.startswith("Source: https://example.com/rival\nRead date: 2026-12-10\nHTTP status: 200\nTitle: Guide to alerts | Example\nRead in full: yes (")
     assert "## What an alert is" in text and "alpha alpha" in text and "footer words" not in text
     assert "H2 [160 words] What an alert is" in out and "saved: " in out and "alpha alpha" not in out
     assert research.error_page_problem(text[:4096], "x.md") is None and saved.soft_error_problem(text, "x.md") is None   # the saved file passes `sources`
@@ -270,7 +270,7 @@ def test_403_and_429_stop_without_a_retry(tmp_path):
         assert len(seen) == 1 and not (tmp_path / "raw").exists()
 
 
-def test_a_404_a_network_error_and_a_pdf_are_clean_failures(tmp_path):
+def test_a_404_a_stock_error_and_a_pdf_are_clean_failures(tmp_path):
     with pytest.raises(ro.OutlineError) as e:
         ro.outline_url("https://example.com/x", opener=opener_for(error=urllib.error.HTTPError("u", 404, "nf", {}, None)))
     assert e.value.code == 1 and "404" in str(e.value) and "not a source" in str(e.value)
@@ -282,10 +282,10 @@ def test_a_404_a_network_error_and_a_pdf_are_clean_failures(tmp_path):
     assert "not a web page" in str(e.value) and not (tmp_path / "raw").exists()
 
 
-def test_a_soft_404_from_a_server_is_warned_and_still_saved_for_the_record(tmp_path):
+def test_a_soft_404_from_a_server_is_warned_and_not_saved(tmp_path):
     body = "<html><head><title>Page not found</title></head><body><h1>Page not found</h1><p>Nothing here.</p></body></html>"
     out = ro.outline_url("https://example.com/gone", save=str(tmp_path / "raw"), opener=opener_for(Resp(body)), today=dt.date(2026, 12, 10))
-    assert "WARNING soft 404" in out
+    assert "WARNING soft 404" in out and "not saved" in out and not list((tmp_path / "raw").glob("*"))      # its own output must not fail `sources`
 
 
 @pytest.mark.parametrize("url", ["https://www.example.com/blog/how-to-...", "https://example.com/a › b › c", "https://example.com/p…"])
@@ -325,7 +325,7 @@ def folder(tmp_path, stage5_files=5, kinds=("forum", "reviews"), status="done", 
     links = []
     for i in range(stage5_files):
         name = f"{kinds[i % len(kinds)]}-{i}.md"
-        (raw / name).write_text("Source: https://e.test/x\nHTTP status: 200\n\nreaders talk\n")
+        (raw / name).write_text("Source: https://e.test/x\nHTTP status: 200\n\n" + "readers talk about it " * 40 + "\n")
         links.append(f"raw/{name}")
     (tmp_path / "research" / "stage-5-people.md").write_text(f"# Stage 5\nStatus: {status}\n" + "\n".join(f"| {l} |" for l in links) + "\n")
     s3 = []
@@ -333,12 +333,12 @@ def folder(tmp_path, stage5_files=5, kinds=("forum", "reviews"), status="done", 
         (raw / f"top-{i}.md").write_text(f"Source: https://e.test/top{i}\nRead date: 2026-12-10\nHTTP status: 200\n\n" + "word " * w)
         s3.append(f"| {i + 1} | Rival {i} | raw/top-{i}.md |")
     (tmp_path / "research" / "stage-3-top.md").write_text("# Stage 3\n\n| # | Page | File |\n|---|---|---|\n" + "\n".join(s3) + "\n\nShape: x\n")
-    (tmp_path / "BRIEF.md").write_text("# Brief\n\n## Page to make\n\n| | |\n|---|---|\n| Page type to make | guide |\n| Core search | **network alerts** (150 a month) |\n")
-    title = "Turn Your Network Alerts Into Texts" if core_ok else "Turn Your Monitor Emails Into Texts"
+    (tmp_path / "BRIEF.md").write_text("# Brief\n\n## Page to make\n\n| | |\n|---|---|\n| Page type to make | guide |\n| Core search | **stock alerts** (150 a month) |\n")
+    title = "Turn Your Stock Alerts Into Texts" if core_ok else "Turn Your Monitor Emails Into Texts"
     (tmp_path / "page-draft.md").write_text(
         "# Page details\n\n| Detail | Value |\n|---|---|\n" f"| Title (H1) | {title} |\n| SEO title | Alerts by text |\n"
-        f"| Meta description | {'Get network alerts by text when a link goes down.' if core_ok else 'Get a text when a link goes down.'} |\n\n---\n\n"
-        f"# {title}\n\n" + ("Network alerts reach a phone as a text. " if core_ok else "A text reaches a phone. ") + "more words " * 30 + "\n")
+        f"| Meta description | {'Get stock alerts by text when a link goes down.' if core_ok else 'Get a text when a link goes down.'} |\n\n---\n\n"
+        f"# {title}\n\n" + ("Stock alerts reach a phone as a text. " if core_ok else "A text reaches a phone. ") + "more words " * 30 + "\n")
     return tmp_path
 
 
@@ -404,26 +404,26 @@ def test_a_glob_in_the_stage_3_file_links_every_matching_page(tmp_path):
 
 def test_the_core_search_must_be_in_the_title_and_in_the_meta_or_the_opening(tmp_path):
     probs, _, line = depth.depth_report(folder(tmp_path / "a", core_ok=False), STATUS)
-    assert any("'network alerts' is not in the draft's title" in p for p in probs) and any("neither the meta description nor the first 100 words" in p for p in probs)
+    assert any("'stock alerts' is not in the draft's title" in p for p in probs) and any("neither the meta description nor the first 100 words" in p for p in probs)
     assert line.endswith("core search in title: no")
     f = folder(tmp_path / "b")                                            # in the SEO title only, and in the meta
-    d = (f / "page-draft.md").read_text().replace("| Title (H1) | Turn Your Network Alerts Into Texts |", "| Title (H1) | Turn Emails Into Texts |")
-    (f / "page-draft.md").write_text(d.replace("| SEO title | Alerts by text |", "| SEO title | Network Alerts by Text |"))
+    d = (f / "page-draft.md").read_text().replace("| Title (H1) | Turn Your Stock Alerts Into Texts |", "| Title (H1) | Turn Emails Into Texts |")
+    (f / "page-draft.md").write_text(d.replace("| SEO title | Alerts by text |", "| SEO title | Stock Alerts by Text |"))
     assert depth.depth_report(f, STATUS)[0] == []
     f = folder(tmp_path / "c")                                            # in the title but not the meta, and not the opening words
-    d = (f / "page-draft.md").read_text().replace("Get network alerts by text", "Get texts").replace("Network alerts reach", "Texts reach")
+    d = (f / "page-draft.md").read_text().replace("Get stock alerts by text", "Get texts").replace("Stock alerts reach", "Texts reach")
     (f / "page-draft.md").write_text(d)
     probs = depth.depth_report(f, STATUS)[0]
     assert len(probs) == 1 and "neither the meta description nor the first 100 words" in probs[0]
 
 
 def test_core_search_matching_ignores_case_small_words_and_a_plural_but_keeps_word_order():
-    assert depth.has_phrase("Alert for the Network", "network alert") is False          # order kept
-    assert depth.has_phrase("NETWORK ALERTS: turn them into texts", "network alerts")
-    assert depth.has_phrase("A guide to the network alert", "network alerts")
-    assert depth.has_phrase("Network down alerts", "network alerts") is False           # words side by side
+    assert depth.has_phrase("Alert for the Stock", "stock alert") is False          # order kept
+    assert depth.has_phrase("STOCK ALERTS: turn them into texts", "stock alerts")
+    assert depth.has_phrase("A guide to the stock alert", "stock alerts")
+    assert depth.has_phrase("Stock down alerts", "stock alerts") is False           # words side by side
     assert depth.has_phrase("How to send an SMS to the team", "send SMS team") is True  # small words ignored
-    assert depth.core_search("| Core search | **network alerts** (150 a month; page's top search) |") == "network alerts"
+    assert depth.core_search("| Core search | **stock alerts** (150 a month; page's top search) |") == "stock alerts"
     assert depth.core_search("| Core search | `how to cut noise` ; variants: x |") == "how to cut noise"
     assert depth.core_search("| Something | else |") == ""
 

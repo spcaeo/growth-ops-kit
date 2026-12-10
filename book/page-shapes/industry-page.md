@@ -84,7 +84,7 @@ two pages could swap the word "dentist" for "plumber" and still read the same, t
 
 - **A swapped-noun page.** The industry word changes; nothing else does.
 - **Claiming a trade rule or a certification the product does not meet.** Say "ask your own advisor" and cite the text.
-- **Legal rules from forums.**
+- **Legal rules from forums.** For a health, legal or finance industry, a qualified person checks the page before it goes up.
 - **Claiming customers or logos from that industry without a permission row.**
 - **An FAQ that repeats the sections.**
 - **Filler written for search engines:** "[industry] is a fast-growing field".

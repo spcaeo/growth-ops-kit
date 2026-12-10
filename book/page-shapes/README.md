@@ -97,3 +97,4 @@ fitted. Add what each run teaches to the shape's "Traps", with the date.
 | Date | Version | What changed |
 |---|---|---|
 | 2026-12-10 | 1.0.0 | First version: fifteen shapes (the fourteen page kinds and the topic hub), made with the 3.6.0 release. |
+| 2026-12-10 | 1.0.1 | Review fixes: "one kind of ask" matches rules 32 and 35; local page adds LocalBusiness data and review markup rules; health, legal and money pages get an expert check; neutral examples. |

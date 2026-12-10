@@ -17,7 +17,7 @@ Fairness is what makes the page worth reading.
 - The top results are "X vs Y" pages: a title with "vs", "or", "compared", a table in the first screens.
 - The mix is vendor pages (each pushing its own side), review sites and a few forum threads.
 - People also ask holds "is X better than Y", "X or Y for [use]", "difference between X and Y".
-- A comparison between two kinds of things ("email to text or a texting app", "porcelain or composite crowns") counts too.
+- A comparison between two kinds of things ("a spreadsheet or a database", "porcelain or composite crowns") counts too.
 - **Wrong shape if** the search names one product only (a product page or a review), or many options (use
   alternatives or best-of), or the two are only two words for one thing (use a definition).
 
@@ -59,7 +59,7 @@ Example skeleton ("[our product] vs [rival]", a SaaS tool):
 | 5 | What users say | Short quotes on both sides | Review pages, forum posts, support questions |
 | 6 | Switching or starting | Steps and time to move, what you lose | Rival's own help page |
 | 7 | When neither fits | A plain line: when to do nothing, or use a third kind of tool | n/a |
-| 8 | Next step | One ask that fits the comparing stage | n/a |
+| 8 | Next step | One kind of ask that fits the comparing stage (repeated by the sticky bar, rules 32 and 35) | n/a |
 
 Say who you are first (rulebook rule 16). A rival's own page is the source for every fact about the rival.
 
@@ -107,4 +107,4 @@ Say who you are first (rulebook rule 16). A rival's own page is the source for e
 - [ ] Is the price shown for a real case, with its source and date?
 - [ ] Are the rows the same for both sides, with no row built to make us look good?
 - [ ] Is there a "when neither fits" line?
-- [ ] Does the ask suit a comparing reader, and is it made once?
+- [ ] Does the ask suit a comparing reader, and is it one kind of ask (the hero, the sticky bar and the end repeat it, rules 32 and 35)?
