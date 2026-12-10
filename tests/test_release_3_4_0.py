@@ -35,7 +35,7 @@ def test_release_3_4_0():
 
 
 def test_the_playbook_no_longer_stops_at_the_brief():
-    assert "version: 0.3." in PB
+    assert "version: 0." in PB   # the playbook moves on with later releases; 3.5.0 has its own test
     assert "owner says yes before any writing" not in PB and "before a word of the page is written.**" not in PB
     assert "Stage 9. The updated page draft" in PB and "publishing and any live" in PB.replace("\n", " ")
     for f in ("book/01-flow.md", "book/playbooks/README.md", "kit/skills/deep-research/SKILL.md"):
@@ -44,7 +44,7 @@ def test_the_playbook_no_longer_stops_at_the_brief():
 
 def test_the_playbook_lists_its_steps_in_a_marked_block():
     steps = playbook_lines.lines("deep-research")
-    assert len(steps) == 10 and steps[0].startswith("1. Before you start") and "Stage 9" in steps[-1]
+    assert len(steps) == 12 and steps[0].startswith("1. Before you start") and "Reader review" in steps[-1] and any("Stage 9" in s for s in steps)
 
 
 def test_tasks_add_with_a_playbook_copies_its_steps(tmp_path):
@@ -57,7 +57,7 @@ def test_tasks_add_with_a_playbook_copies_its_steps(tmp_path):
     tid = r.stdout.strip().splitlines()[-1]
     shown = growth(tmp_path, "tasks", "show", tid, cwd=folder).stdout
     assert "Before you start" in shown and "Stage 1." in shown and "Stage 9." in shown
-    assert shown.count("[todo]") == 10
+    assert shown.count("[todo]") == 12
 
 
 def _book(tmp_path, monkeypatch, name, text):

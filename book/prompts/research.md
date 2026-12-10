@@ -8,9 +8,9 @@ Page: `__FILE__` (read it fully first; note every claim). Live path `__URL__`.
 Related pages to read: __RELATED__
 Search results for "__KW__" (from `__PROJECT__/research/serp/`, with People Also Ask): __SERP__
 
-Follow the nine stages of [playbooks/deep-research.md](../playbooks/deep-research.md): one core search, one folder
+Follow the stages of [playbooks/deep-research.md](../playbooks/deep-research.md): one core search, one folder
 (the page's own work folder, with only `BRIEF.md` and `page-draft.md` on top and everything else in its `research/`
-folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8 that opens with a "Page to make" table (the page type to make and why). The
+folder: `PROGRESS.md`, `raw/`, one file per stage), a section-by-section brief at stage 8 that opens with a "Page to make" table (the page type to make and why) and a "Reader and stage" block, with every section naming the reader-map question ids (Q1, Q2, ...) it answers. Before the brief, stage 5b writes `research/reader-map.md` from the people who would buy or do the job (stage 5 cannot be skipped); read `research/lessons.md` first. The
 lead writes the stage 9 page draft straight after the brief, with no wait for a yes. The list below is what the stage files must contain.
 
 ## Research questions
@@ -36,11 +36,11 @@ One file: `__PROJECT__/research/__SLUG__-research-__DATE__.md` with:
    Our own Search Console data and index history, also for sibling pages on the same topic. Search numbers per variant.
 3. The fact base (tables: claim / source / date / confidence), grouped.
 4. Every claim of the current page: true / false / outdated / unsourced, with the fix.
-5. Real pain points with quotes and links.
+5. Real pain points with quotes and links, from the people who would buy or do the job first (at least 5 saved sources from 2 kinds of places), then the reader map: reader, buying stage, worry, job, objection, next step, and at least 8 questions in the order the reader asks them.
 6. Ideas for interactive elements a reader would actually use (for Brightline: a "what will my lawn cost" calculator
    on an entered lawn size): each with what it does, what data it needs, where the data comes from. Practical, not
    decoration.
-7. An honest fit check (reader need / product does, partly, does not / what the page says), then the brief section by
+7. An honest fit check (reader need / product does, partly, does not / what the page says), then the outline challenge (sections that answer no reader question; questions no section answers), then the brief section by
    section: reader question, must-haves, facts with raw files, keep/cut/add with the reader reason, a plain heading.
 8. What you could not verify.
 

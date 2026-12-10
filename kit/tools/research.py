@@ -17,6 +17,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
                                                             --how raw needs --raw-file (growth vendor_page saves it): the
                                                             quote must be in it, its sha256 is stored
   growth research sources <folder>                          flag saved sources whose header says HTTP 4xx/5xx (an error page is no source)
+  growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it); --template prints the map
   growth research baseline <path> --key K [--refreeze --reason "..."]   freeze once; again only after growth approve baseline
 
 Every row cites a source (a web address or a saved file), and no date may be after today (audit H9).
@@ -421,20 +422,322 @@ def future(s, today) -> str | None:
     return f"the date {s} is after today" if d and d > today else None
 
 
+# ---- the reader map (stage 5b of the deep-research playbook) ---------------------------------------------------------------
+STAGES = ("problem-aware", "solution-aware", "comparing", "ready to try")
+LABELS = ("proven", "likely", "guess")
+MIN_QUESTIONS, MIN_PROVEN, FILLER_SHARE = 8, 3, 0.15
+FIELDS = ("Reader", "Buying stage", "Worry", "Job", "Objection", "Next step")
+READER_TEMPLATE = """# Reader map
+
+Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one buying stage, their questions in the order they ask them.
+
+- **Reader:** [role: who they are and what they do]
+- **Buying stage:** [problem-aware | solution-aware | comparing | ready to try] - [the evidence for it]
+- **Worry:** [what they fear]
+- **Job:** [the job they are trying to get done]
+- **Objection:** [what holds them back]
+- **Next step:** [the next step that fits this stage]
+
+| Q | Question (the reader's words) | When they ask it | Source | Label | Section |
+|---|---|---|---|---|---|
+| Q1 | [question] | [moment or stage] | research/raw/[file].md | proven | |
+| Q2 | [question] | [moment or stage] | research/stage-5-[name].md | likely | |
+
+Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Start the Label cell with one word (proven, likely or guess); a short note may follow it ("proven (small group)").
+Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
+
+The stage 5 file (research/stage-5-....md) must carry one line in its first 15 lines: Status: done | partial | blocked
+"""
+
+
+def _field(text: str, name: str) -> str:
+    m = re.search(r"(?im)^[ \t>*-]*\**" + re.escape(name) + r"\**\s*:\**\s*(.*)$", text)
+    v = m.group(1).strip().strip("*").strip() if m else ""
+    return "" if re.fullmatch(r"\[[^\]]*\]", v) else v
+
+
+def _cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def reader_rows(text: str) -> list[dict]:
+    """The question table rows: {q, question, when, source, label, section}."""
+    rows = []
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        c = _cells(line)
+        if len(c) < 5 or not re.fullmatch(r"Q\d+", c[0]):
+            continue
+        c += [""] * (6 - len(c))
+        word = re.match(r"[\W_]*([A-Za-z]+)", c[4])               # the first word is the label; the rest of the cell is a note
+        rows.append({"q": c[0], "question": c[1], "when": c[2], "source": c[3], "label": word.group(1).lower() if word else "", "section": c[5]})
+    return rows
+
+
+FILE_RE = re.compile(r"[\w./-]+\.(?:md|txt|html|json|csv|pdf)\b")
+
+
+def _source_files(source: str) -> list[str]:
+    """The saved files a Source cell names. Several may be listed, separated by commas, semicolons or '+'."""
+    out = []
+    source = re.sub(r"\S+://\S+", " ", source)                # a web address is a link, not a saved file
+    for part in re.split(r"[,;+]", source):
+        out += FILE_RE.findall(part)
+    return out
+
+
+def project_roots(folder: Path) -> list[Path]:
+    """Where a source written 'research/x.md' may be relative to: the folders above the page folder that hold growth.json,
+    else the nearest that hold a research/ folder; then the project the tool finds from the environment."""
+    above = [d for d in Path(folder).resolve().parents]
+    roots = [d for d in above if (d / "growth.json").is_file()] or [d for d in above if (d / "research").is_dir()][:1]
+    try:
+        from config import find_project
+        env = find_project()
+        if env and env not in roots:
+            roots.append(env)
+    except Exception:  # noqa: BLE001
+        pass
+    return roots
+
+
+def resolve_source(folder: Path, path: str) -> Path | None:
+    """A saved file: first against <page folder>/research/, then <page folder>/, then the project root."""
+    folder = Path(folder)
+    for base in (folder / "research", folder, *project_roots(folder)):
+        if (base / path).exists():
+            return base / path
+    return None
+
+
+def _kind(path: str) -> str:
+    name = path.rsplit("/", 1)[-1]
+    if re.search(r"(^|/)raw/", path):
+        return "raw"
+    m = re.match(r"stage-(\d)", name)
+    return f"stage{m.group(1)}" if m else ""
+
+
+def stage5_files(folder: Path) -> list[Path]:
+    files = sorted((folder / "research").glob("stage-5*.md")) if (folder / "research").is_dir() else []
+    return [f for f in files if not re.match(r"stage-5b", f.name)]
+
+
+def stage5_status(f: Path) -> str:
+    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file ('' when there is none)."""
+    for line in f.read_text(errors="replace").splitlines()[:15]:
+        m = re.match(r"^\W*status\W*:\s*\**\s*([A-Za-z]+)", line, re.I)
+        if m:
+            return m.group(1).lower()
+    return ""
+
+
+def stage5_problem(folder: Path) -> str | None:
+    files = stage5_files(folder)
+    if not files:
+        return "no stage 5 file (research/stage-5*.md): stage 5, real people, cannot be skipped"
+    for f in files:
+        if stage5_status(f) in ("blocked", "skipped"):
+            return f"{f.name} says Status: {stage5_status(f)}: stages 8 and 9 wait until real people are read (or the tries are logged and the status is partial)"
+    return None
+
+
+def reader_map_problems(folder) -> list[str]:
+    folder = Path(folder)
+    mp = folder / "research" / "reader-map.md"
+    if not mp.is_file():
+        return ["no reader map: write research/reader-map.md (growth research reader --template prints it)"]
+    text = mp.read_text(errors="replace")
+    out = []
+    for name in FIELDS:
+        if not _field(text, name):
+            out.append(f"the reader map has no {name} line (or it is still the template's [placeholder])")
+    stage = re.sub(r"[-\s]+", " ", _field(text, "Buying stage").lower())
+    if "[" in stage or " | " in stage:
+        out.append("the buying stage is still the template's [placeholder]; choose one of: " + ", ".join(STAGES))
+    elif stage and not any(s.replace("-", " ") in stage for s in STAGES):
+        out.append(f"the buying stage must be one of: {', '.join(STAGES)} (found: {_field(text, 'Buying stage')})")
+    rows = reader_rows(text)
+    if len(rows) < MIN_QUESTIONS:
+        out.append(f"the reader map has {len(rows)} questions; it needs at least {MIN_QUESTIONS}")
+    for r in rows:
+        if not r["source"]:
+            out.append(f"{r['q']} has no Source")
+        else:
+            for f in _source_files(r["source"]):
+                if resolve_source(folder, f) is None:
+                    out.append(f"{r['q']} names {f}, which does not exist")
+        if not r["label"]:
+            out.append(f"{r['q']} has no Label (proven, likely or guess)")
+        elif r["label"] not in LABELS:
+            out.append(f"{r['q']} has the Label '{r['label']}'; the first word must be proven, likely or guess")
+    proven = sum(1 for r in rows if r["label"] == "proven")
+    if rows and proven < MIN_PROVEN:
+        out.append(f"only {proven} questions are labelled proven; at least {MIN_PROVEN} must come from real people or our own data")
+    why = stage5_problem(folder)
+    if why:
+        out.append(why)
+    return out
+
+
+def reader_map_notes(folder) -> list[str]:
+    """Notes (not problems) about the reader map itself."""
+    folder = Path(folder)
+    mp = folder / "research" / "reader-map.md"
+    if not mp.is_file():
+        return []
+    out = []
+    for r in reader_rows(mp.read_text(errors="replace")):
+        kinds = {_kind(f) for f in _source_files(r["source"])}
+        if r["label"] == "proven" and "stage6" in kinds and not kinds & {"raw", "stage1", "stage4", "stage5"}:
+            out.append(f"{r['q']} is labelled proven but its Source is a facts file only: proven needs evidence the reader asks this; a sourced answer is not enough")
+    for f in stage5_files(folder):
+        s = stage5_status(f)
+        if s == "partial":
+            out.append(f"{f.name} says Status: partial: allowed when every forum and review site blocked automated reads, "
+                       "if the tries are logged in a raw file and the questions are labelled likely")
+        elif not s:
+            out.append(f"{f.name} has no 'Status: done | partial | blocked' line in its first 15 lines: add one")
+        elif s not in ("done", "blocked", "skipped"):
+            out.append(f"{f.name} says Status '{s}', which is not one of done, partial, blocked")
+    return out
+
+
+def draft_sections(text: str) -> list[tuple[str, int]]:
+    """The H2 sections of page-draft.md: (heading, words). A leading Page details table, up to its --- line, is skipped."""
+    lines = text.splitlines()
+    start = 0
+    for n, l in enumerate(lines[:40]):
+        if re.match(r"(?i)^#{1,2}\s+page details", l):
+            start = n + 1                                           # at worst the heading itself is dropped, never counted as a section
+            for i in range(n + 1, min(len(lines), n + 60)):
+                if re.fullmatch(r"\s*---+\s*", lines[i]):
+                    start = i + 1
+                    break
+            break
+    out, head, words, fenced = [], None, 0, False
+    for l in lines[start:]:
+        if l.lstrip().startswith("```"):
+            fenced = not fenced
+        m = None if fenced else re.match(r"^##\s+(.*\S)\s*$", l)
+        if m and not l.startswith("###"):
+            if head is not None:
+                out.append((head, words))
+            head, words = m.group(1), 0
+        elif head is not None:
+            words += len(l.split())
+    if head is not None:
+        out.append((head, words))
+    return out
+
+
+HERO = ("hero", "intro", "top", "0")
+MAX_ORDER_NOTES = 5
+
+
+def _one_section(part: str, heads: list[str]) -> int | None:
+    """One section reference as a position: 0 = above the first H2 (hero), n = the n-th H2 (1-based). None if there is none."""
+    s = part.strip().strip("`").strip()
+    if not s:
+        return None
+    if s.lower() in HERO:
+        return 0
+    m = re.fullmatch(r"(?:section\s*)?#?(\d+)", s, re.I)
+    if m:
+        n = int(m.group(1))
+        return n if 1 <= n <= len(heads) else None
+    low = s.lower()
+    for i, h in enumerate(heads):
+        if low in h.lower() or (len(h) > 3 and h.lower() in low):
+            return i + 1
+    return None
+
+
+def section_positions(cell: str, heads: list[str]) -> list[int]:
+    """Every section a Section cell lists ('hero, 3', '2 + 5'); a heading that holds a comma is tried whole first."""
+    whole = _one_section(cell, heads)
+    if whole is not None and not re.fullmatch(r"[\d\s,;+&]+", cell.strip()):
+        return [whole]
+    found = [_one_section(p, heads) for p in re.split(r"[,;+&]|\band\b", cell, flags=re.I)]
+    return [n for n in found if n is not None]
+
+
+def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
+    """(problems, notes, questions, questions answered in the draft) of page-draft.md against the reader map."""
+    folder = Path(folder)
+    draft = folder / "page-draft.md"
+    rows = reader_rows((folder / "research" / "reader-map.md").read_text(errors="replace"))
+    secs = draft_sections(draft.read_text(errors="replace"))
+    heads = [h for h, _ in secs]
+    problems, notes, order, answered, hit, prev = [], [], [], 0, set(), None
+    for r in rows:
+        pos = section_positions(r["section"], heads)
+        if not pos:
+            problems.append(f"{r['q']} is answered in no section of the draft (Section: '{r['section']}')")
+            continue
+        answered += 1
+        hit.update(n - 1 for n in pos if n)
+        if prev is not None and pos[0] < prev:                   # only a question that comes before the one answered just above it
+            order.append(f"{r['q']} is answered in {'the hero' if pos[0] == 0 else 'section ' + str(pos[0])}, earlier than the question before it (order)")
+        prev = pos[0]
+    notes += order[:MAX_ORDER_NOTES]
+    if len(order) > MAX_ORDER_NOTES:
+        notes.append(f"and {len(order) - MAX_ORDER_NOTES} more questions answered out of order")
+    total = sum(w for _, w in secs) or 1
+    idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit]
+    for n, h, w in idle:
+        notes.append(f"section {n + 1} '{h}' serves no reader question: {w} words")
+    share = sum(w for _, _, w in idle) / total
+    if share > FILLER_SHARE:
+        problems.append(f"sections that serve no reader question hold {share:.0%} of the page's words (limit {FILLER_SHARE:.0%})")
+    return problems, notes, len(rows), answered
+
+
+def reader_check(folder) -> tuple[int, str]:
+    problems = reader_map_problems(folder)
+    notes: list[str] = reader_map_notes(folder)
+    n_q = len(reader_rows((Path(folder) / "research" / "reader-map.md").read_text(errors="replace"))) \
+        if (Path(folder) / "research" / "reader-map.md").is_file() else 0
+    answered = 0
+    if (Path(folder) / "page-draft.md").is_file() and (Path(folder) / "research" / "reader-map.md").is_file():
+        p2, n2, n_q, answered = reader_draft_report(folder)
+        problems += p2
+        notes += n2
+    lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes]
+    if problems:
+        lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
+        return 1, "\n".join(lines)
+    lines.append(f"reader map OK: {n_q} questions, {answered} answered in the draft")
+    return 0, "\n".join(lines)
+
+
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources"])
-    ap.add_argument("path")
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader"])
+    ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
     ap.add_argument("--days", type=int, default=28)
     ap.add_argument("--declined", default="")
     ap.add_argument("--answered-in", default="")
     ap.add_argument("--refreeze", action="store_true")
+    ap.add_argument("--template", action="store_true")
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
         ap.add_argument("--" + f, default="")
     a = ap.parse_args(argv)
+    if a.cmd == "reader":                   # growth research reader <page folder> | --template
+        if a.template:
+            print(READER_TEMPLATE, end="")
+            return 0
+        if not a.path or not Path(a.path).is_dir():
+            sys.exit(f"{a.path or '(no folder)'} is not a folder: give the page's work folder, or --template")
+        code, text = reader_check(a.path)
+        print(text)
+        return code
+    if not a.path:
+        ap.error("path is required")
     if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
         folder = Path(a.path)
         if not folder.is_dir():

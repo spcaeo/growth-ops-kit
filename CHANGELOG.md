@@ -2,6 +2,27 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.5.0 - 2026-12-10
+
+Reader-first research. The page rules are unchanged: a page READY under 3.4.2 is READY under 3.5.0. What changed is the research that comes before a page.
+
+(The owner of a real project, 10 Dec 2026: the page draft does not cover the depth, or the questions and mindset of the reader and their stage. Three independent reviews of three drafts agreed: the facts were right, but each draft was built from rival pages' topics and our own facts, not from the reader's questions in order.)
+
+- **Research now maps the reader's questions in order before the brief.** The new stage 5b of the
+  [deep-research playbook](book/playbooks/deep-research.md) (0.4.0) writes `research/reader-map.md`: the reader, their buying stage,
+  worry, job, objection and next step, and at least 8 questions in the order they ask them. Stage 5 (real people) now reads the
+  people who buy or do the job first, needs 5 saved sources from 2 kinds of places, can no longer be skipped, and its file carries a
+  `Status: done | partial | blocked` line (an older folder without one gets a note, not a failure). "Proven" on a question means readers are seen
+  asking it, not that its answer is sourced. Stage 7 adds an
+  outline challenge, and every brief section names the questions it answers.
+- **`growth research reader` checks the map and the draft against each other.** `growth research reader <page folder>` flags a
+  missing field, a wrong buying stage, fewer than 8 questions, a bad label or source, a skipped stage 5, questions the draft
+  never answers, and filler sections that hold more than 15% of the words; `--template` prints the map.
+- **An independent reader review reads the draft as the reader before the owner does.** After the page checks, a reviewer who did not
+  write the draft reads it as that reader at that stage and reports the questions answered, out of order or missing, and the filler.
+- **Each project keeps a lessons file that the next research run reads first.** Every reader review and owner comment on a draft adds one
+  dated line to `research/lessons.md`, and the next run reads it, with the kit's `book/lessons.md`, before it starts.
+
 ## 3.4.2 - 2026-12-10
 
 Readable tops for the brief and the draft. No page rule changed: a page READY under 3.4.1 is READY under 3.4.2.

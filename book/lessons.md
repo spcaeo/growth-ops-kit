@@ -1,13 +1,13 @@
 ---
 title: Lessons
-version: 2.0.0
-updated: 2026-11-18
+version: 2.1.0
+updated: 2026-12-10
 license: CC BY 4.0
 ---
 
 # Lessons: what went wrong, what it cost, and the guard
 
-**Version 2.0.0 (generic edition) · 18 Nov 2026**
+**Version 2.1.0 (generic edition) · 10 Dec 2026**
 
 The mistakes teams made while growing real websites with an AI coding agent, what each one cost, and the guard that
 stops it. They come from long runs of real work on several business websites and a large
@@ -789,6 +789,11 @@ research (rule 27).
 **What went wrong.** Marketing pages showed old screenshots after the product changed.
 **The guard.** When the product changes, update its pictures and pages in the same round.
 
+### 13.6 The facts were right, the reader's questions were not
+**What went wrong.** Three drafts (a guide, a use-case page, an industry page) passed every page check and still missed the reader's depth and mindset (10 Dec 2026). They were built from rival pages' topics and our own facts, not from the questions the reader asks, in order, at their buying stage. Real-people research read the wrong side (receivers, not senders) or was skipped, the brief was capped as a tune-up so the old outline was never questioned, and nobody read the draft as the reader.
+**Also:** the label "proven" in the reader map means readers are seen asking the question (their own words, a search with volume, a People also ask box), not that the answer is sourced. A sourced answer proves the page is right, not that anyone asks.
+**The guard.** Deep research writes a reader map (stage 5b) and `growth research reader` checks it against the draft; stage 5 cannot be skipped; stage 7 challenges the old outline; a reader review runs before the owner; each review adds a line to `research/lessons.md`.
+
 ---
 
 ---
@@ -877,4 +882,5 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-10 | 2.1.0 | Added 13.6: research now starts from the reader's questions, in order, and a reader review runs before the owner sees a draft. |
 | 2026-11-18 | 2.0.0 | Merged the cross-project growth lessons, the publishing lessons and the do's and don'ts into one file, with repeats removed and every project name taken out. |
