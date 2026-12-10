@@ -106,7 +106,8 @@ def main(argv=None):
     print(f"\nRequests made: {len(f.log)} (read-only GET/HEAD)")
     if a.md:
         with open(a.md, "w", encoding="utf-8") as fh:
-            fh.write(rep.to_markdown() + "\n")
+            import kit_version
+            fh.write(kit_version.made_with("tech-seo-check") + "\n\n" + rep.to_markdown() + "\n")
     return rep.exit_code()
 
 

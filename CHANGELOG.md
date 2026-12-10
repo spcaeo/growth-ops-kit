@@ -2,6 +2,20 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.6.1 - 2026-12-10
+
+Every output now names the kit that made it. There are no rule changes: a page READY under 3.6.0 is READY under 3.6.1, and an older brief or draft never fails because of its age.
+
+(The owner of a real project, 10 Dec 2026: "we should add kit version in outputs on top". A brief or a page draft did not say which kit made it, so nobody could tell which drafts were made before a new check, such as the depth checks of 3.6.0, existed.)
+
+- **Every brief and page draft now says which kit version made it.** The brief's "Page to make" table and the draft's "Page details" table end with a row `Made with | Growth Ops Kit 3.6.1, deep-research playbook 0.5.0, 10 Dec 2026`, and `research/reader-map.md` and every `research/stage-*.md` start under their heading with `Kit: 3.6.1 (deep-research 0.5.0)`. `growth research reader --template`, the deep-research skill, the research prompt and the playbook show it.
+- **`growth research stamp-version <page folder>` writes or updates those lines in one step.** It reads the installed kit and the playbook's own version and changes nothing else, so a page re-run under a new kit gets a new line at once. Run twice, it changes nothing the second time.
+- **`growth research reader` says when a page was made with an older kit.** It prints a note "made with kit X, installed kit is Y: run the new checks and update the Made with line" or "no Made with line", and never a problem.
+- **Reports, audits and plans the kit writes now start with one `Made with Growth Ops Kit` line.** This covers the brand scan, the page inventory, the link graph report, the page snapshot, the tech SEO report, the gate report, the task brief, the research plan, the review file, the checkpoints file, the owner journal (its notes, index, action list and page) and the page tracker's AI summary. A JSON file keeps its shape and gets a `kit_version` key instead.
+- **`growth research outline --save` now prints the full path it wrote.** A new `--page <folder>` option sets where a relative save folder starts; `--page` without `--save` is refused, and a save folder outside `<page>/research` gets a note. In a real run a relative `--save` landed in the folder the command was run from, not in the page's `research/raw`. With `--page <page folder>` a relative `--save` starts from the page folder (a folder that does not exist is refused, nothing is made), and the `saved:` line is always the full path.
+- **The reader map says plainly how to mark a kept seed question, and "seeds 9, 12" counts as two.** The template shows `(seed 3)` in the question cell and explains it, and the note for an uncovered seed says where to write the mark. "seed 9, seed 12", "seeds 9 and 12", "seeds 9/12" and "seeds 9-12" count each seed, in a row and in the dropped list.
+- **A notes file named in the stage 3 text is no longer counted as unread top pages.** When the stage 3 file links its pages in a table row or a markdown link, a combined notes or outlines file that is only mentioned in a sentence is left out and named in a note. (A stage 3 file with no numbered table, or one that names a combined file in a sentence and also links it later, is read exactly as in 3.6.0: the depth lines of five real page folders did not change.) A single saved page mentioned in text still counts.
+
 ## 3.6.0 - 2026-12-10
 
 Page shapes and deeper research checks. The page rules are unchanged: a page READY under 3.5.0 is READY under 3.6.0. What changed is the research before a page, and what the research check can see.

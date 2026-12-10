@@ -53,7 +53,8 @@ def main(argv=None):
     if f.exists():
         sys.exit(f"{f} exists; edit it")
     f.parent.mkdir(exist_ok=True)
-    f.write_text(template(a.key, a.reviewer, a.builder, day))
+    import kit_version
+    f.write_text(kit_version.stamp_md(template(a.key, a.reviewer, a.builder, day), "review"))
     print(f"wrote {f.relative_to(PROJECT)}: {len(items())} items to answer")
     return 0
 

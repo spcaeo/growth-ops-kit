@@ -39,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import PROJECT, TZ, CFG  # noqa: E402
 import paths  # noqa: E402  (one form of a site path)
+import kit_version  # noqa: E402  (every generated file names the kit that made it)
 import atomic  # noqa: E402  (lock + atomic write: the page notes are rebuilt under one lock)
 import records  # noqa: E402  (the one access layer: ids are taken inside the write transaction, so parallel adds never clash)
 
@@ -214,7 +215,7 @@ def render_actions(cur):
     out += ["", "## Done", "", "| # | Action | Done | Note |", "| --- | --- | --- | --- |"]
     for e in [r for r in rows if r.get("status") != "open"]:
         out.append(f"| {e['id']} | {e['title']} | {e.get('done_at', '')} | {e.get('done_note', '')} |")
-    atomic.write_text(J / "OWNER-ACTIONS.md", "\n".join(out) + "\n")
+    atomic.write_text(J / "OWNER-ACTIONS.md", kit_version.stamp_md("\n".join(out) + "\n", "journal"))
 
 
 def cmd_actions(a):
@@ -376,10 +377,10 @@ def _render_notes(touched=None):
                                ("Answered and done questions", [e for e in es if e["kind"] == "question" and e.get("status") != "open"]),
                                ("Notes", [e for e in es if e["kind"] == "note"])):
                 out += [f"## {title}", ""] + ([fmt(e) for e in sel] or ["- none"]) + [""]
-            atomic.write_text(note, "\n".join(out))
+            atomic.write_text(note, kit_version.stamp_md("\n".join(out), "journal"))
         idx.append(f"| [[{slug(p)}]] | {len(es)} | {len(openq)} | {len(due)} | {es[-1]['at'] if es else ''} |")
     idx += ["", "Owner action items: [[OWNER-ACTIONS]]"]
-    atomic.write_text(J / "INDEX.md", "\n".join(idx) + "\n")
+    atomic.write_text(J / "INDEX.md", kit_version.stamp_md("\n".join(idx) + "\n", "journal"))
     render_actions(cur)
 
 

@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import CFG, DOCS, PROJECT, TZ  # noqa: E402
 import atomic  # noqa: E402
+import kit_version  # noqa: E402  (every generated file names the kit that made it)
 import records  # noqa: E402  (the one access layer for the journal)
 
 OUT = PROJECT / "journal" / "owner-journal.html"
@@ -90,7 +91,7 @@ def _build():
                         + (f'<p class="answer">Answer: {esc(e.get("answer"))}</p>' if e.get("answer") else ""))
                    for e in ens if e.get("kind") not in ("action", "owner-action"))
     built = dt.datetime.now(TZ).strftime("%b %-d, %Y %-I:%M %p %Z")
-    page = TEMPLATE.replace("{{name}}", CFG.get("name", "Project")).replace("{{built}}", built).replace("{{n1}}", str(len(st))).replace("{{n2}}", str(len(actions))) \
+    page = TEMPLATE.replace("{{name}}", CFG.get("name", "Project")).replace("{{built}}", built).replace("{{madewith}}", html.escape(kit_version.made_with("owner-journal"))).replace("{{n1}}", str(len(st))).replace("{{n2}}", str(len(actions))) \
         .replace("{{n3}}", str(len(ens) - len(actions))).replace("{{tab1}}", tab1).replace("{{tab2}}", tab2).replace("{{tab3}}", tab3)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     atomic.write_text(OUT, page)
@@ -112,7 +113,7 @@ main{padding:16px}.row{background:var(--card);border:1px solid var(--line);borde
 .row h3{font-size:15px;margin:2px 0 6px}.row p{margin:4px 0}.meta,.where{color:var(--muted);font-size:13px}code{font-size:13px}
 .kind{font-weight:600}.open{color:var(--accent);font-weight:600}.answer{border-left:3px solid var(--accent);padding-left:8px}
 [hidden]{display:none!important}</style></head><body>
-<header><div class="wrap"><h1>{{name}} owner journal</h1><div class="sub">Built {{built}} · newest first</div>
+<header><div class="wrap"><h1>{{name}} owner journal</h1><div class="sub">Built {{built}} · newest first · {{madewith}}</div>
 <nav role="tablist"><button role="tab" data-tab="instructions">Your instructions ({{n1}})</button>
 <button role="tab" data-tab="todos">Your to-dos ({{n2}})</button><button role="tab" data-tab="pages">Page journal ({{n3}})</button></nav>
 <input type="search" id="q" placeholder="Search the journal" aria-label="Search the journal"></div></header>

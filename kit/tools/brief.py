@@ -133,7 +133,8 @@ def main():
     if a.out:
         p = PROJECT / a.out
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        import kit_version
+        p.write_text(kit_version.stamp_md(text, "brief"))
         shown = p.relative_to(PROJECT) if p.resolve().is_relative_to(PROJECT.resolve()) else p
         print(f"wrote {shown}: {len(scoped)} rules, {len(pb_steps)} playbook lines, {len(rows)} owner instructions")
     else:

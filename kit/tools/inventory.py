@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sitemaps  # noqa: E402
 import fetch_rule  # noqa: E402
+import kit_version  # noqa: E402  (every generated file names the kit that made it)
 import parallel  # noqa: E402
 from config import CFG, PROJECT as ROOT, SITE_URL, TZ, UA  # noqa: E402
 
@@ -179,7 +180,7 @@ def main(argv=None):
     OUT.mkdir(exist_ok=True)
     meta = {"generated": now(), "base": base, "sitemap_source": str(source), "search_console_range": gsc_range,
             "sitemap_urls": len(sm), "rows": len(rows)}
-    (OUT / "inventory.json").write_text(json.dumps({"meta": meta, "pages": rows}, indent=1, ensure_ascii=False) + "\n")
+    (OUT / "inventory.json").write_text(json.dumps({"kit_version": kit_version.kit_version(), "meta": meta, "pages": rows}, indent=1, ensure_ascii=False) + "\n")
     cols = ["path", "money_page", "touched", "status", "type", "silo", "pillar", "stage", "in_sitemap", "lastmod", "words", "faqs",
             "schema", "noindex", "gsc_impressions", "gsc_clicks", "gsc_position", "visitors", "title", "h1", "meta_description"]
     with open(OUT / "inventory.csv", "w", newline="") as f:
@@ -224,7 +225,7 @@ def write_md(rows, meta):
           "| --- | --- | ---: | ---: | ---: | ---: |"]
     for r in sorted(live, key=lambda r: -r["gsc_impressions"])[:15]:
         L.append(f"| `{r['path']}` | {r['silo']} | {r['gsc_impressions']} | {r['gsc_clicks']} | {r['gsc_position'] or '-'} | {r.get('words', '')} |")
-    (OUT / "INVENTORY.md").write_text("\n".join(L) + "\n")
+    (OUT / "INVENTORY.md").write_text(kit_version.stamp_md("\n".join(L) + "\n", "inventory"))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,9 @@ page against it, and the measure step (growth measure) uses its baseline numbers
   growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
-  growth research outline <url|file> [--save research/raw]  read a rival page without flooding the context: one fetch, saved with its
+  growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
+                                                            (reader-map.md, stage files) from the installed kit; nothing else changes
+  growth research outline <url|file> [--save research/raw [--page <page folder>]]  read a rival page without flooding the context: one fetch, saved with its
                                                             header, prints only title, H1, H2/H3 with words per section, total words, dates,
                                                             soft-404 warning (a saved file gets the same outline)
   growth research baseline <path> --key K [--refreeze --reason "..."]   freeze once; again only after growth approve baseline
@@ -435,6 +437,8 @@ MIN_QUESTIONS, MIN_PROVEN, FILLER_SHARE = 8, 3, 0.15
 FIELDS = ("Reader", "Buying stage", "Worry", "Job", "Objection", "Next step")
 READER_TEMPLATE = """# Reader map
 
+@@KIT@@
+
 Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one buying stage, their questions in the order they ask them.
 
 Shape: [the page shape from stage 3: a file name in book/page-shapes/, for example use-case-page]
@@ -448,13 +452,13 @@ Shape: [the page shape from stage 3: a file name in book/page-shapes/, for examp
 
 | Q | Question (the reader's words) | When they ask it | Source | Label | Section |
 |---|---|---|---|---|---|
-| Q1 | [question] | [moment or stage] | research/raw/[file].md | proven | |
-| Q2 | [question] | [moment or stage] | research/stage-5-[name].md | likely | |
+| Q1 | [the shape's seed question, in the reader's words] (seed 3) | [moment or stage] | research/raw/[file].md | proven | |
+| Q2 | [a question the research found] | [moment or stage] | research/stage-5-[name].md | likely | |
 
 Label "proven" means there is evidence that readers ASK this question (their own words in a forum, review or support message, a search with volume, a People Also Ask box). It does not mean the answer is sourced. Start the Label cell with one word (proven, likely or guess); a short note may follow it ("proven (small group)").
 Section is the number of the page's H2 section that answers the question; "hero" (or 0) means the part above the first H2, and a cell may list several ("hero, 3" or "2 + 5").
 
-Start from the shape's question block (book/page-shapes/<shape>.md): copy its questions in as seeds. Keep each one only with evidence (write "seed N" in its row), or list it here with a reason. Add every new question the research found.
+Start from the shape's question block (book/page-shapes/<shape>.md): copy its questions in as seeds. Keep each one only with evidence, and say which seed it is: write "seed N" (N is the number in the shape's question block) in the question cell of its row, like "(seed 3)" in Q1 above; several seeds in one row are written "seeds 9, 12". The check counts a seed as kept only by that mark, or when the row's question uses the seed's own words. Or list the seed under "Dropped seed questions" with a reason ("seed 7 dropped: why", or "Q7 dropped: why"). Add every new question the research found.
 
 ## Dropped seed questions
 - Q[n] dropped: [why no reader asks it, or why it does not fit this product]
@@ -538,8 +542,8 @@ def stage5_files(folder: Path) -> list[Path]:
 
 
 def stage5_status(f: Path) -> str:
-    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file ('' when there is none)."""
-    for line in f.read_text(errors="replace").splitlines()[:15]:
+    """The explicit line `Status: done | partial | blocked` in the first 15 lines of a stage 5 file, plus the 2 lines a `Kit:` line adds ('' when there is none)."""
+    for line in f.read_text(errors="replace").splitlines()[:17]:
         m = re.match(r"^\W*status\W*:\s*\**\s*([A-Za-z]+)", line, re.I)
         if m:
             return m.group(1).lower()
@@ -724,6 +728,8 @@ def reader_check(folder) -> tuple[int, str]:
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
     problems += p3
     notes += n3
+    import kit_version
+    notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
     lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
@@ -735,7 +741,7 @@ def reader_check(folder) -> tuple[int, str]:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version"])
     ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
@@ -745,12 +751,14 @@ def main(argv=None):
     ap.add_argument("--refreeze", action="store_true")
     ap.add_argument("--template", action="store_true")
     ap.add_argument("--save", default="", help="outline: the raw folder to save the fetched page text in (with its header)")
+    ap.add_argument("--page", default="", help="outline: the page's work folder; a relative --save is then taken from it (else from where you run the command)")
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
         ap.add_argument("--" + f, default="")
     a = ap.parse_args(argv)
     if a.cmd == "reader":                   # growth research reader <page folder> | --template
         if a.template:
-            print(READER_TEMPLATE, end="")
+            import kit_version
+            print(READER_TEMPLATE.replace("@@KIT@@", kit_version.stage_line()), end="")
             return 0
         if not a.path or not Path(a.path).is_dir():
             sys.exit(f"{a.path or '(no folder)'} is not a folder: give the page's work folder, or --template")
@@ -759,7 +767,15 @@ def main(argv=None):
         return code
     if not a.path:
         ap.error("path is required")
-    if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw]
+    if a.cmd == "stamp-version":            # growth research stamp-version <page folder>
+        if not Path(a.path).is_dir():
+            sys.exit(f"{a.path} is not a folder: give the page's work folder")
+        import kit_version
+        print("\n".join(kit_version.stamp_folder(a.path)))
+        return 0
+    if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw --page <page folder>]
+        if a.page and not a.save:
+            sys.exit("refused: --page only says where a relative --save starts; give --save too (for example --save research/raw)")
         return _outline(a)
     if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
         folder = Path(a.path)
@@ -788,7 +804,11 @@ def _outline(a) -> int:
                 host, rule = config.SITE_URL.split("://", 1)[-1].split("/")[0], str(config.CFG.get("live_site_rule", ""))
             except BaseException:  # noqa: BLE001  no project (or no site_url): nothing to protect
                 pass
-            print(ro.outline_url(a.path, a.save or None, host, rule))
+            to = ro.save_folder(a.save, a.page)
+            if a.page and to and not Path(to).is_relative_to((Path(a.page) / "research").resolve()):
+                print(f"note: the save folder {to} is outside {Path(a.page).resolve() / 'research'}: --save is taken from --page, so "
+                      "write it relative to the page folder (for example research/raw)", file=sys.stderr)
+            print(ro.outline_url(a.path, to, host, rule))
         else:
             print(ro.outline_file(a.path))
     except ro.OutlineError as e:
@@ -911,7 +931,8 @@ def _command(a):
     elif a.cmd == "plan":
         out = PROJECT / "research" / "plans" / f"{a.key}-from-research.md"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(plan_markdown(rec))
+        import kit_version
+        out.write_text(kit_version.made_with("research plan") + "\n\n" + plan_markdown(rec))
         pj = PROJECT / "research" / "plans" / f"{a.key}.json"
         def fill(plan):
             plan["target_searches"] = target_searches(rec)
