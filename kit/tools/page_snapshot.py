@@ -133,7 +133,8 @@ def main():
     slug = paths.snapshot_slug(key)
     out = INV / "pages" / slug
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{today}.json").write_text(json.dumps(snap, indent=1, ensure_ascii=False) + "\n")
+    import kit_version
+    (out / f"{today}.json").write_text(json.dumps(kit_version.stamp_json(snap, "page-snapshot"), indent=1, ensure_ascii=False) + "\n")
     e = snap["elements"]
     md = [f"# Page snapshot: {path}", "", f"Taken {snap['taken']} · task {a.task or '-'} · {a.action}", "",
           "## Where it sits (inventory)", "",
@@ -155,7 +156,7 @@ def main():
            "", "## Queries kept by the page tracker", ""]
     md += [f"- {q['query']}: {q['impressions']} impressions, {q['clicks']} clicks, position {q['position']}"
            for q in snap.get("stored_queries", [])] or ["- none stored"]
-    (out / f"{today}.md").write_text("\n".join(md) + "\n")
+    (out / f"{today}.md").write_text(kit_version.stamp_md("\n".join(md) + "\n", "page-snapshot"))
     log = INV / "work-log.json"
     entries = json.loads(log.read_text()) if log.exists() else []
     entries.append({"path": path, "at": snap["taken"], "task": a.task, "action": a.action,

@@ -874,9 +874,11 @@ def cmd_report(a):
     g = Graph(c)
     A = analyse(g)
     if a.json:
-        print(json.dumps(jsonable(g, A), indent=1, ensure_ascii=False))
+        import kit_version
+        print(json.dumps(kit_version.stamp_json(jsonable(g, A), "link_graph"), indent=1, ensure_ascii=False))
         return
-    text = build_report(g, A)
+    import kit_version
+    text = kit_version.stamp_md(build_report(g, A), "link_graph")
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(text)
@@ -907,7 +909,8 @@ def jsonable(g, A):
 def cmd_export(a):
     c = connect(create=False)
     g = Graph(c)
-    out = json.dumps(jsonable(g, analyse(g)), indent=1, ensure_ascii=False)
+    import kit_version
+    out = json.dumps(kit_version.stamp_json(jsonable(g, analyse(g)), "link_graph"), indent=1, ensure_ascii=False)
     if a.stdout:
         print(out)
         return

@@ -102,7 +102,8 @@ def print_lines(ctx, title, md=None):
                                                            + (f" {n['BLOCKED']} check(s) could not run: READY needs them." if n["BLOCKED"] and not n["FAIL"] else "")]
     print("\n".join(out))
     if md:
-        Path(md).write_text("\n".join(["```", *out, "```", ""]))
+        import kit_version
+        Path(md).write_text("\n".join([kit_version.made_with("gate"), "", "```", *out, "```", ""]))
     return 1 if n["FAIL"] else 0
 
 

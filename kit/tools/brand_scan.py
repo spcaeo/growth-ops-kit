@@ -531,8 +531,9 @@ def main(argv=None):
     wrote = []
     if not a.dry_run:
         config.DOCS.mkdir(parents=True, exist_ok=True)
-        (config.DOCS / "brand-scan.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")
-        (config.DOCS / "brand-scan.md").write_text(render_md(result))
+        import kit_version
+        (config.DOCS / "brand-scan.json").write_text(json.dumps(kit_version.stamp_json(result, "brand-scan"), indent=1, ensure_ascii=False) + "\n")
+        (config.DOCS / "brand-scan.md").write_text(kit_version.stamp_md(render_md(result), "brand-scan"))
         wrote = ["docs/brand-scan.json", "docs/brand-scan.md"]
     print(summary(result, wrote))
     return 0

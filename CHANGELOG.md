@@ -2,6 +2,17 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.6.1 - 2026-12-10
+
+Every output now names the kit that made it. There are no rule changes: a page READY under 3.6.0 is READY under 3.6.1, and an older brief or draft never fails because of its age.
+
+(The owner of a real project, 10 Dec 2026: "we should add kit version in outputs on top". A brief or a page draft did not say which kit made it, so nobody could tell which drafts were made before a new check, such as the depth checks of 3.6.0, existed.)
+
+- **Every brief and page draft now says which kit version made it.** The brief's "Page to make" table and the draft's "Page details" table end with a row `Made with | Growth Ops Kit 3.6.1, deep-research playbook 0.5.0, 10 Dec 2026`, and `research/reader-map.md` and every `research/stage-*.md` start under their heading with `Kit: 3.6.1 (deep-research 0.5.0)`. `growth research reader --template`, the deep-research skill, the research prompt and the playbook show it.
+- **`growth research stamp-version <page folder>` writes or updates those lines in one step.** It reads the installed kit and the playbook's own version and changes nothing else, so a page re-run under a new kit gets a new line at once. Run twice, it changes nothing the second time.
+- **`growth research reader` says when a page was made with an older kit.** It prints a note "made with kit X, installed kit is Y: run the new checks and update the Made with line" or "no Made with line", and never a problem.
+- **Reports, audits and plans the kit writes now start with one `Made with Growth Ops Kit` line.** This covers the brand scan, the page inventory, the link graph report, the page snapshot, the tech SEO report, the gate report, the task brief, the research plan, the review file, the checkpoints file, the owner journal (its notes, index, action list and page) and the page tracker's AI summary. A JSON file keeps its shape and gets a `kit_version` key instead.
+
 ## 3.6.0 - 2026-12-10
 
 Page shapes and deeper research checks. The page rules are unchanged: a page READY under 3.5.0 is READY under 3.6.0. What changed is the research before a page, and what the research check can see.

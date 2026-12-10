@@ -302,11 +302,19 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
   answer no question (cut or shrink them, with their word count) and the questions no section answers (add them). A brief
   may only keep the old outline (a "tune-up") when the challenge shows every question is answered, in order.
 
+**Every stage file starts with a kit line.** `research/reader-map.md` and each `research/stage-*.md` carry, right under their heading,
+`Kit: 3.6.1 (deep-research 0.5.0)`: the kit and playbook that made them. `growth research stamp-version <page folder>` adds or updates it
+(and the two `Made with` rows below) in one step, and changes nothing else.
+
 ### Stage 8. The brief, section by section (reviewed with the draft)
 **Open the brief with a "Page to make" table**, before anything else: the page type to make (blog guide, landing page,
 use-case page, comparison, list...), why that type (what stage 3 found: the types of the pages that win the core search),
 the address, the core search, **the shape (with a link to its file in `book/page-shapes/`)**, and links to `page-draft.md` and `research/`. The owner sees at a glance what is being
 built and why (a real project's owner, 10 Dec 2026, asked for the suggested page type on top).
+**The table's last row says which kit made the brief:** `| Made with | Growth Ops Kit 3.6.1, deep-research playbook 0.5.0, 10 Dec 2026 |`
+(the installed kit's version from `kit/VERSION`, this playbook's own version, today's date). `growth research stamp-version <page folder>`
+writes it, and updates it when a later kit re-runs the page. It lets anyone tell which drafts were made before a new check existed;
+`growth research reader` only notes an older or missing line, it never fails a page for its age.
 Then a short **"Reader and stage"** block from the reader map (reader, buying stage, worry, job, objection). Sections
 follow the reader's order, and the last section gives the next step that fits the stage. **Follow the shape's skeleton**
 (its "Sections that answer them, in order") unless the reader map shows a better order; if you leave it, write one line
@@ -327,6 +335,7 @@ redone from the changed brief.
 - **Open the draft with a "Page details" table, not a YAML block** (`---` lines with `title:` ...): a YAML block reads
   as one run-on paragraph in many Markdown viewers (the owner's screenshot, 10 Dec 2026). Rows: page type to make, why
   this type, address (URL), slug, title (H1), SEO title, meta description (whole sentences, as the page check reads them), category, author, the shape, and a link to `BRIEF.md`.
+  Its last row is the same `Made with` row as the brief's (kit version, playbook version, date; `growth research stamp-version <page folder>` writes it).
   Say the table is not part of the page, and end it with a `---` line before the page's H1. A page check that reads
   the old YAML block must read these rows too.
 - Write the draft section by section from the brief, in its order, with its headings. A section the brief does not have

@@ -21,6 +21,8 @@ page against it, and the measure step (growth measure) uses its baseline numbers
   growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
+  growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
+                                                            (reader-map.md, stage files) from the installed kit; nothing else changes
   growth research outline <url|file> [--save research/raw]  read a rival page without flooding the context: one fetch, saved with its
                                                             header, prints only title, H1, H2/H3 with words per section, total words, dates,
                                                             soft-404 warning (a saved file gets the same outline)
@@ -434,6 +436,7 @@ LABELS = ("proven", "likely", "guess")
 MIN_QUESTIONS, MIN_PROVEN, FILLER_SHARE = 8, 3, 0.15
 FIELDS = ("Reader", "Buying stage", "Worry", "Job", "Objection", "Next step")
 READER_TEMPLATE = """# Reader map
+@@KIT@@
 
 Written after stages 1, 3 and 5 of the deep-research playbook. One reader, one buying stage, their questions in the order they ask them.
 
@@ -724,6 +727,8 @@ def reader_check(folder) -> tuple[int, str]:
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
     problems += p3
     notes += n3
+    import kit_version
+    notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
     lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
@@ -735,7 +740,7 @@ def reader_check(folder) -> tuple[int, str]:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version"])
     ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
@@ -750,7 +755,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "reader":                   # growth research reader <page folder> | --template
         if a.template:
-            print(READER_TEMPLATE, end="")
+            import kit_version
+            print(READER_TEMPLATE.replace("@@KIT@@", kit_version.stage_line()), end="")
             return 0
         if not a.path or not Path(a.path).is_dir():
             sys.exit(f"{a.path or '(no folder)'} is not a folder: give the page's work folder, or --template")
@@ -759,6 +765,12 @@ def main(argv=None):
         return code
     if not a.path:
         ap.error("path is required")
+    if a.cmd == "stamp-version":            # growth research stamp-version <page folder>
+        if not Path(a.path).is_dir():
+            sys.exit(f"{a.path} is not a folder: give the page's work folder")
+        import kit_version
+        print("\n".join(kit_version.stamp_folder(a.path)))
+        return 0
     if a.cmd == "outline":                  # growth research outline <url|file> [--save research/raw]
         return _outline(a)
     if a.cmd == "sources":                  # growth research sources <folder>: error pages saved as sources
@@ -911,7 +923,8 @@ def _command(a):
     elif a.cmd == "plan":
         out = PROJECT / "research" / "plans" / f"{a.key}-from-research.md"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(plan_markdown(rec))
+        import kit_version
+        out.write_text(kit_version.made_with("research plan") + "\n\n" + plan_markdown(rec))
         pj = PROJECT / "research" / "plans" / f"{a.key}.json"
         def fill(plan):
             plan["target_searches"] = target_searches(rec)

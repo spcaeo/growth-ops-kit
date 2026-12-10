@@ -95,7 +95,7 @@ def main():
         except subprocess.TimeoutExpired:
             out["error"] = "claude took longer than 5 minutes; no AI summary today."
     config.save_json(os.path.join(HERE, "insights.json"), out, indent=1)
-    md = f"# AI summary, {out['date']}\n\nAI summary, check the numbers on the dashboard.\n\n" + (out.get("text") or out.get("error", ""))
+    md = f"# AI summary, {out['date']}\n\nMade with Growth Ops Kit {config._kit_version()} (growth page_tracker ai_summary), {out['date']}\n\nAI summary, check the numbers on the dashboard.\n\n" + (out.get("text") or out.get("error", ""))
     if out.get("unverified_numbers"):
         md += "\n\nNumbers not found in the data: " + ", ".join(out["unverified_numbers"])
     open(os.path.join(HERE, "insights.md"), "w", encoding="utf-8").write(md + "\n")

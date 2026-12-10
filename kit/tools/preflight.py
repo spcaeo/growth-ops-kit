@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import kit_version  # noqa: E402  (every generated file names the kit that made it)
 import parallel  # noqa: E402
 import records  # noqa: E402  (verdicts live in the project's database; journal/preflight.json is their mirror)
 from config import CFG, KIT_DIR, PROJECT, TZ  # noqa: E402
@@ -107,7 +108,7 @@ def write_plan(path, ptype, key, checks, stack=None, extra_rules=None):
             "fold": "2. After EVERY fold commit (gate on the preview; fix before the next fold, never at the end)",
             "finish": "3. Before READY (growth ready), after the last commit",
             "release": "4. After publishing, on the production site"}
-    header = (f"# Checkpoints: {path} ({ptype} page)\n\n"
+    header = (f"# Checkpoints: {path} ({ptype} page)\n\n{kit_version.made_with('preflight')}\n\n"
               f"Updated {dt.datetime.now(TZ):%Y-%m-%d %H:%M %Z} by growth preflight (it merges: ticks, proofs and your own items stay). "
               "Generated items are proven by the gate run. Manual items (section 5) have no gate check: the builder ticks each "
               "with one line of proof after ' -- ', and `growth ready` fails while one is open.")
