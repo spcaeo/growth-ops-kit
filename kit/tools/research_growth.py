@@ -17,9 +17,10 @@ FAIL (problems):
     The page's topic words (the title's, and those in more than a third of the headings) are left out of heading matching: on a heat
     pump guide "What a heat pump costs" is not "Sizing a heat pump". A Moved row with an address (/its-page/) sends it to another page;
   - a live section that earns searches is kept in name only: its draft section(s) hold less than half of its words. A draft section
-    reached by a Moved row or by its words only counts for the part that really is the live section's text (filler with one line of
-    its keywords counts for almost nothing); one shared by several live sections is shared out by how much of each one's text it
-    holds. A Cuts row with a real data reason allows a shorter version, but never under a quarter of the live words, and never with a
+    counts only for the part that really is the live section's text, however it was found (its heading, a Moved row or its words):
+    filler under the kept heading, or one line of its keywords, or text copied from another section counts for almost nothing, and
+    under 15% of the section's own words is name only. A draft section gives each live section at most what it still needs and
+    passes the rest on, so an honest merge of two sections under one heading keeps both. A Cuts row with a real data reason allows a shorter version, but never under a quarter of the live words, and never with a
     count the research record contradicts ('0 impressions' for a section whose searches show 1,400);
   - the draft has more than 20% fewer words than the live page AND is under the low end of the winning range;
   - a live section left out with no data reason: the brief's "Cuts" table (section | words | reason | data) names it with a real
@@ -55,7 +56,7 @@ MOVED_SHARE = 0.25                # a Moved row is believed when the draft secti
 MIN_OWN_WORDS = 8                 # a live section with fewer words of its own is matched by its heading, searches or Moved row only
 FLOOR_SHARE = 0.25                # an earning section cut under this share of its live words fails whatever the Cuts row says
 FULL_DENSITY = 0.5                # a draft section counts in full for a live section when its own words are this dense or more (vs the live)
-MIN_PRESENCE = 0.1                # a shared draft section holding less of its claimants' text than this together is shared by need instead
+FLOOR_OWN = 0.15                  # a draft section with under this share of a live section's own words holds none of its text
 QUESTION_SHARE = 0.5
 QUESTION_EXEMPT = {"help-article"}        # readers of these really ask that way
 SHINGLE, SHINGLE_KEPT = 4, 0.25           # a left-out section is "still there" when this share of its 4-word runs is in the draft
@@ -318,6 +319,23 @@ def presence(own: set, live: Section, d: Section) -> float | None:
     return min(1.0, density(own, " ".join([d.head, d.body] + d.subs)) / (FULL_DENSITY * base))
 
 
+def holds(own: set, live: Section, d: Section) -> float | None:
+    """How much of a draft section counts for a live section, 0 to 1, whatever claims it (its heading, a Moved row, its words): the
+    smaller of its share of the live section's own words (in full at CONTENT_SHARE; out of as many as a section its size could hold)
+    and presence() (their density against the live section's). Under FLOOR_OWN of them is 0: filler under the kept heading, or text
+    copied from another live section (whose own words are that section's, not this one's), holds none of it. A rewrite in new
+    sentences keeps the topic's own words (defrost, backup, capacity), so it counts. None when the live section has too few words of
+    its own to tell."""
+    if len(own) < MIN_OWN_WORDS:
+        return None
+    have = section_words(d)
+    share = len(own & have) / max(1, min(len(own), len(have)))
+    if share < FLOOR_OWN:
+        return 0.0
+    p = presence(own, live, d)
+    return min(1.0, share / CONTENT_SHARE, 1.0 if p is None else p)
+
+
 def content_home(own: set, dsets: list[set]) -> list[int]:
     """The draft sections that hold a live section's own words: one with CONTENT_SHARE of them, else the pieces it was split into."""
     if len(own) < MIN_OWN_WORDS:
@@ -523,42 +541,34 @@ def earning_notes(heads: list[str], idx) -> list[str]:
     return [f"section {i + 1} '{heads[i]}' earns searches but no reader question names it: add its question to the reader map" for i in sorted(idx)]
 
 
-def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple], pres=None) -> dict[int, float]:
-    """The draft words each live section that earns searches holds. Only the strongest claims on a draft section count: a heading match
-    or Moved row beats a match by an FAQ question or words. A draft section claimed by one live section by its heading gives it all its
-    words; claimed by a Moved row or by its words only (homes[i][3]), it gives the part that really is the live section's text
-    (`pres(i, j)`, 0 to 1), so 1,100 words of filler with one line of keywords keep almost nothing. One claimed by several (a merge, an
-    FAQ that names every search) is shared out by how much of each live section's text it holds: a section whose words are not there
-    gets nothing from it. When that cannot be told (too few own words, or none of theirs is there), by what each still needs."""
+def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple], hold=None) -> dict[int, float]:
+    """The draft words each live section that earns searches holds. A draft section serves its claimants strongest first (a heading
+    match or Moved row before a match by an FAQ question or by words). Each gets the part of the section that really is its text
+    (`hold(i, j)`, 0 to 1; filler, keyword lines and another section's text count for almost nothing), and never more than it still
+    needs (KEEP_SHARE of its live words): the rest passes on to the next claimants, in proportion to how much of their text the
+    section holds. So "Cost, sizing and what you will pay" keeps both sections it merged, and a section copied from elsewhere keeps
+    neither. A claimant whose share cannot be told (too few own words, hold() is None) gets what it still needs from what is left."""
     need = {i: KEEP_SHARE * lsecs[i].words for i, h in enumerate(homes) if h[0]}
     claims: dict[int, list[tuple[int, int]]] = {}
     for i in need:
-        strong, weak = homes[i][1], homes[i][2]
-        for j in strong:
+        for j in homes[i][1]:
             claims.setdefault(j, []).append((i, 2))
-        for j in weak:
+        for j in homes[i][2]:
             claims.setdefault(j, []).append((i, 1))
     credit = {i: 0.0 for i in need}
-    shared = []
     for j, cl in sorted(claims.items()):
-        top = max(t for _, t in cl)
-        who = [i for i, t in cl if t == top]
-        ps = {i: pres(i, j) if pres else None for i in who}
-        if len(who) == 1:
-            i = who[0]
-            scaled = len(homes[i]) > 3 and j in homes[i][3]
-            credit[i] += dsecs[j].words * (ps[i] if scaled and ps[i] is not None else 1.0)
-        elif all(p is not None for p in ps.values()) and sum(ps.values()) >= MIN_PRESENCE:
-            total = sum(ps.values())
-            for i in who:
-                credit[i] += dsecs[j].words * ps[i] / total
-        else:
-            shared.append((j, who))
-    for j, who in shared:
-        rest = {i: max(0.0, need[i] - credit[i]) for i in who}
-        total = sum(rest.values())
-        for i in who:
-            credit[i] += dsecs[j].words * (rest[i] / total if total else 1 / len(who))
+        size = float(dsecs[j].words)
+        left = size
+        for tier in (2, 1):
+            who = [i for i, t in cl if t == tier]
+            fs = {i: hold(i, j) if hold else None for i in who}
+            for group in ([i for i in who if fs[i] is not None], [i for i in who if fs[i] is None]):
+                want = {i: min(max(0.0, need[i] - credit[i]), size * (fs[i] if fs[i] is not None else 1.0)) for i in group}
+                total = sum(want.values())
+                give = min(left, total)
+                for i in group:
+                    credit[i] += give * want[i] / total if total else 0.0
+                left -= give
     return credit
 
 
@@ -621,7 +631,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
             if why:
                 bad_moves[i] = f"the brief's Moved table sends it to '{row['draft']}', but {why}"
         homes.append((mine, strong, weak - strong, by_row, via_row))
-    credit = share_out(lsecs, dsecs, homes, lambda i, j: presence(own[i], lsecs[i], dsecs[j]))
+    credit = share_out(lsecs, dsecs, homes, lambda i, j: holds(own[i], lsecs[i], dsecs[j]))
     earning = kept = name_only = good_cuts = gone_away = 0
     unaccounted, told = [], []                    # told: Cuts rows a problem already names
     for i, s in enumerate(lsecs):
@@ -659,6 +669,9 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
             if via_row:
                 short += (f"; the brief's Moved table sends it to {', '.join(repr(dsecs[j].head) for j in sorted(via_row))}, but only about "
                           f"{n(round(got))} words there are its text, as its own words are rare there")
+            elif sum(dsecs[j].words for j in strong | weak) >= KEEP_SHARE * s.words:
+                short += (f"; the draft has {n(sum(dsecs[j].words for j in strong | weak))} words there, but only about {n(round(got))} of them "
+                          "are its own text (generic lines, and text that belongs to another section, do not count)")
             if short_by_nature:
                 kept += 1
                 notes.append(f"the live page's section '{s.head}' earns searches ({top}) and is {short}: a '{shape}' page is short by nature, "
@@ -681,8 +694,9 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                 why = f" ({clash_txt})" if clash else f" (its Cuts row has no data reason: {REASON_HELP})" if row else ""
                 problems.append(f"the live page's section '{s.head}' earns searches ({top}) but is {short}{why}: a section that earns searches keeps "
                                 f"its depth; give the draft at least half of what the live section held (its steps, examples and facts) or more. "
-                                "A heading or an FAQ question alone does not keep it. If a shorter version is really right, say why in the brief's "
-                                "Cuts table with a data reason")
+                                "A heading or an FAQ question alone does not keep it. If you merged or moved it, name where in the brief's Moved "
+                                "table (live section | draft section) and make sure its content is there; if a shorter version is really right, "
+                                "say why in the brief's Cuts table with a data reason")
             continue
         gone = not (strong or weak) and (not _grams(s.body) or len(_grams(s.body) & dgrams) / len(_grams(s.body)) < SHINGLE_KEPT)
         if gone and s.words >= 1:

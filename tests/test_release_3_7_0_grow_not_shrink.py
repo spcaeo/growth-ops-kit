@@ -32,11 +32,13 @@ def live_page(words_each=640, with_low=True):
     return "\n\n".join(parts)
 
 
-def draft_page(keep=TOPICS, words_each=100, extra=""):
+def draft_page(keep=TOPICS, words_each=100, extra="", tag="L"):
+    """A draft whose sections hold the live sections' own words (an honest draft keeps the section's content; a body with none of
+    them is filler under a kept heading)."""
     parts = ["# Page details", "", "| Detail | Value |", "|---|---|", "| Title (H1) | The complete dental guide |", "", "---", "",
              "# The complete dental guide", "Short answer. " + para("answer", 50, "a")]
     for i, t in enumerate(keep):
-        parts += [f"## {t.title()}", f"What to know about {t}. " + para(t, words_each, f"D{i}")]
+        parts += [f"## {t.title()}", f"What to know about {t}. " + para(t, words_each, f"{tag}{TOPICS.index(t)}" if t in TOPICS else f"D{i}")]
     return "\n\n".join(parts) + extra
 
 
@@ -112,7 +114,7 @@ def test_a_draft_that_keeps_the_earning_sections_and_stays_in_the_winning_range_
 
 def test_a_section_moved_under_another_heading_still_counts_as_kept(tmp_path):
     draft = draft_page(keep=[t for t in TOPICS if t != "crown cost"], words_each=640)
-    draft = draft.replace("## Veneer Lifespan", "## Veneer Lifespan and Crown Cost in One Place\n\n" + para("crown", 640, "M"))   # both sections' words
+    draft = draft.replace("## Veneer Lifespan", "## Veneer Lifespan and Crown Cost in One Place\n\n" + para("crown cost", 640, "L0"))   # both sections' words
     f = make(tmp_path, draft, live=live_page(with_low=False))
     assert [p for p in report(f)[0] if "earns searches" in p] == []
 
@@ -201,7 +203,7 @@ def test_a_search_with_no_impressions_protects_nothing(tmp_path):
 def test_the_live_page_can_be_saved_html(tmp_path):
     html = "<html><body><nav>Menu words here</nav><main><h1>Guide</h1>" + "".join(
         f"<h2>{t.title()}</h2><p>{para(t, 640, f'H{i}')}</p>" for i, t in enumerate(TOPICS)) + "</main><footer>Footer</footer></body></html>"
-    f = make(tmp_path, draft_page(keep=TOPICS[:-1], words_each=640), live=None)
+    f = make(tmp_path, draft_page(keep=TOPICS[:-1], words_each=640, tag="H"), live=None)
     (f / "research" / "old-version").mkdir()
     (f / "research" / "old-version" / "page.html").write_text(html)
     lost = [p for p in report(f)[0] if "earns searches" in p]
