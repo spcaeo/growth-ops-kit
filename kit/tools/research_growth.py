@@ -171,22 +171,29 @@ def looks_like_a_kit_draft(name: str, text: str) -> bool:
                 or re.search(r"(?im)^\|\s*\**made with\**\s*\|[^\n]*growth ops kit", head) or re.search(r"(?im)^\|\s*\**brief\**\s*\|[^\n]*BRIEF\.md", head))
 
 
-def _source_of(text: str) -> str:
-    """The address a saved page says it was read from: a `Source:` / `URL:` header line, or `url:` in the front matter, in its first 25 lines."""
-    for l in text.splitlines()[:25]:
+def _source_of(text: str) -> tuple[str, bool]:
+    """(the address a saved page says it was read from, whether it came from the front matter). A `Source:` / `URL:` header line counts as the page's own
+    record; a `url:` inside a `---` front-matter block is only what a draft says about itself (the team writes that too)."""
+    lines = text.splitlines()[:30]
+    in_front = bool(lines) and lines[0].strip() == "---"
+    for i, l in enumerate(lines):
+        if i and in_front and l.strip() == "---":
+            in_front = False
+            continue
         m = re.match(r"(?i)^\W*(?:source|url|source url|canonical)\s*:\s*(\S+)", l)
         if m:
-            return m.group(1)
-    return ""
+            return m.group(1), in_front
+    return "", False
 
 
 def live_copy(folder) -> tuple[str, str] | None:
     """(where it came from, the live page as markdown-like text), or None when no copy of the live page is in the folder.
-    A file counts as the live page only when it is not one of the team's own drafts or notes AND (its `Source:` header or front-matter url is the page's own address,
-    or its name says live), else the page archive's before copy, else the one unlabelled page file when exactly one is left (older folders)."""
+    A file counts as the live page only when it is not one of the team's own drafts or notes AND (its `Source:` header line is the page's own address, or its name
+    says live), else the page archive's before copy, else a file matched only by a front-matter `url:` (our own drafts carry one too, so it is reported as a guess), else
+    the one unlabelled page file when exactly one is left (older folders)."""
     folder = Path(folder)
     own = _norm_addr(page_address(folder))
-    marked, plain = [], []
+    marked, guessed, plain = [], [], []
     for d in (folder / "research" / "old-version", folder / "old-version"):
         for f in sorted(d.rglob("*")) if d.is_dir() else []:
             if not f.is_file() or f.suffix.lower() not in LIVE_EXT:
@@ -194,9 +201,11 @@ def live_copy(folder) -> tuple[str, str] | None:
             raw = f.read_text(errors="replace")
             if looks_like_a_kit_draft(f.name, raw) or NOT_A_PAGE.search(f.stem):
                 continue
-            src = _norm_addr(_source_of(raw))
+            addr, front = _source_of(raw)
+            src = _norm_addr(addr)
             rel = f"research/old-version/{f.relative_to(d)}" if d.name == "old-version" and d.parent.name == "research" else f"old-version/{f.relative_to(d)}"
-            (marked if (own and src and src == own) or LIVE_NAME.search(f.stem) else plain).append((f, rel, raw))
+            same = bool(own and src and src == own)
+            (guessed if same and front and not LIVE_NAME.search(f.stem) else marked if same or LIVE_NAME.search(f.stem) else plain).append((f, rel, raw))
     pick = lambda xs: max(xs, key=lambda x: x[0].stat().st_size)
     for group in (marked,):
         if group:
@@ -205,10 +214,19 @@ def live_copy(folder) -> tuple[str, str] | None:
     arch = _archived(folder, page_address(folder))
     if arch:
         return arch
+    if guessed:                                                 # only a front-matter url says it is the page: our own draft carries one too, so say it is a guess
+        f, rel, raw = pick(guessed)
+        return rel + " (guessed from front matter url)", html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
     if len(plain) == 1:
         f, rel, raw = plain[0]
         return rel + " (not marked as the live page: add a `Source: <the page address>` first line)", html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
     return None
+
+
+def _live_label(where: str) -> str:
+    """The live copy as the growth line names it; a file matched only by its front-matter url says so."""
+    path = where.split(" (")[0]
+    return (f"(guessed from front matter url: {path}; save the real live page with a Source: line to be sure)" if "(guessed from front matter url)" in where else path)
 
 
 NO_LIVE_COPY = ("no copy of the live page in research/old-version/ or in the page archive (growth research depth-kept compares the draft with it). For a rebuild, get one: "
@@ -861,7 +879,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     if not qs:
         notes.append("no searches for the live page in the research record or in stage 2: which live sections earn searches cannot be told, so none is protected "
                      "(growth research search <path> --key K fills the record from the page tracker)")
-    line = (f"growth: live copy {where.split(' (')[0]} {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
+    line = (f"growth: live copy {_live_label(where)} {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
             + (f", {gone_away} moved to another page" if gone_away else "")
             + (f" ({', '.join(x for x in (f'{to_read} to check by reading' if to_read else '', f'{name_only} in name only' if name_only else '') if x)})"
                if to_read or name_only else "") + "; "

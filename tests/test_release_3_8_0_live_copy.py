@@ -45,11 +45,38 @@ def test_review_notes_and_ledgers_are_not_the_live_page(tmp_path):
     assert growth.live_copy(f) is None
 
 
-def test_a_file_whose_source_is_the_page_address_is_the_live_page_even_if_a_bigger_unmarked_file_exists(tmp_path):
-    f = make(tmp_path, {"export.md": f"---\ntitle: Message Rules\nurl: {ADDR}\n---\n\n" + LIVE, "bigger.md": "# Something else\n\n" + "other words " * 900,
+def test_a_source_header_wins_over_a_bigger_unmarked_file(tmp_path):
+    f = make(tmp_path, {"export.md": f"Source: {ADDR}\nRead date: 2026-12-03\n\n" + LIVE, "bigger.md": "# Something else\n\n" + "other words " * 90,
                         "page-draft-before-fresh-eye.md": DRAFT_WITH_DETAILS})
     where, text = growth.live_copy(f)
     assert where == "research/old-version/export.md" and "Live section 1" in text
+
+
+def test_a_source_header_or_a_live_name_wins_over_a_front_matter_url_only_match(tmp_path):
+    old_draft = f"---\ntitle: Message Rules\nslug: message-rules\nurl: {ADDR}\nauthor: A Writer\n---\n\n" + LIVE + "\nMore words in our old draft. " * 80
+    f = make(tmp_path / "a", {"F001_old.md": old_draft, "read.md": f"Source: {ADDR}\n\n" + LIVE})
+    assert growth.live_copy(f)[0] == "research/old-version/read.md"
+    f = make(tmp_path / "b", {"F001_old.md": old_draft, "live-2026-12-03.md": LIVE})
+    assert growth.live_copy(f)[0] == "research/old-version/live-2026-12-03.md"
+
+
+def test_a_front_matter_url_alone_is_a_guess_and_the_growth_line_says_so(tmp_path):
+    f = make(tmp_path, {"F001_old.md": f"---\ntitle: Message Rules\nurl: {ADDR}\n---\n\n" + LIVE})
+    where, text = growth.live_copy(f)
+    assert where == "research/old-version/F001_old.md (guessed from front matter url)" and "Live section 1" in text
+    line = growth.depth_kept_report(f)[3]
+    assert line.startswith("growth: live copy (guessed from front matter url: research/old-version/F001_old.md; save the real live page with a Source: line to be sure) ")
+
+
+def test_the_archive_copy_comes_before_a_front_matter_guess(tmp_path, monkeypatch):
+    f = make(tmp_path, {"F001_old.md": f"---\nurl: {ADDR}\n---\n\n" + LIVE})
+    monkeypatch.setattr(growth, "_archived", lambda folder, address="": ("archive/pages/x/2026-12-01-before/page.html", "## Archived\n\ntext"))
+    assert growth.live_copy(f)[0] == "archive/pages/x/2026-12-01-before/page.html"
+
+
+def test_a_source_line_after_the_front_matter_is_a_header_not_a_guess(tmp_path):
+    f = make(tmp_path, {"read.md": f"---\ntitle: x\n---\nSource: {ADDR}\n\n" + LIVE})
+    assert growth.live_copy(f)[0] == "research/old-version/read.md"
 
 
 def test_a_source_header_matches_with_or_without_www_scheme_and_trailing_slash(tmp_path):
