@@ -11,11 +11,18 @@ the page's own data, never from a fixed length:
     the winning range, never by the live page's length.
 
 FAIL (problems):
-  - a live section that earns searches is not in the draft (moved or merged is fine: found by the search words and the heading words);
+  - a live section that earns searches is not in the draft. Moved, merged, split or rewritten is fine: a draft section holds it when
+    its heading has most of the live heading's words or the search's words, when it holds 40% of the live section's own words (the
+    words no other part of the live page uses much), or when the brief's "Moved" table (live section | draft section) sends it there;
+  - a live section that earns searches is kept in name only: its draft section(s) hold less than half of its words (a draft section
+    shared by several live sections is shared out between them). A Cuts row with a real data reason allows the shorter version;
   - the draft has more than 20% fewer words than the live page AND is under the low end of the winning range;
   - a live section left out with no data reason: the brief's "Cuts" table (section | words | reason | data) names it with a real
-    reason (0 impressions in 90 days, said again in section 4, price out of date). A section that earns searches is never excused.
-Notes only: a draft below the live page but inside the winning range; no live copy to compare with; no winning range known.
+    data reason. A real one is a number with its unit (0 impressions in 90 days), "said again in section N" naming a real section of
+    the draft, the address of the page that owns it, or a named cause (out of date, wrong, not allowed by the brand rules, the
+    product no longer has it); a bare number or "see 2 above" is not. A section that earns searches is never cut.
+Notes only: a draft below the live page but inside the winning range; no live copy to compare with; no winning range known; an
+earning section shortened on a shape that is short by nature.
 Warnings: more than half of the draft's H2s are questions (an FAQ section's own questions do not count; a help article is exempt);
 a new page (no live copy) under the low end of the winning range.
 
@@ -35,12 +42,24 @@ import research_saved as saved  # noqa: E402
 SHRINK = 0.20                     # a draft more than this share under the live page's words is "shorter"
 MIN_IMPRESSIONS = 10              # a search counts as earned from this many impressions in the record (or any click)
 MIN_CUT_WORDS = 100               # a live section under this many words that is left out is a note, not a problem
-OVERLAP = 0.6                     # heading words shared for "the same section"
+OVERLAP = 0.6                     # share of the live heading's words a draft heading has for "the same section"
+KEEP_SHARE = 0.5                  # a kept earning section holds at least this share of the live section's words in the draft
+CONTENT_SHARE = 0.4               # a draft section holds a live section when it has this share of the live section's own words
+PIECE_SHARE = 0.25                # ... or the section was split: pieces with this share each that hold CONTENT_SHARE together
+MOVED_SHARE = 0.25                # a Moved row is believed when the draft section it names holds this share of the section's own words
+MIN_OWN_WORDS = 8                 # a live section with fewer words of its own is matched by its heading, searches or Moved row only
 QUESTION_SHARE = 0.5
 QUESTION_EXEMPT = {"help-article"}        # readers of these really ask that way
 SHINGLE, SHINGLE_KEPT = 4, 0.25           # a left-out section is "still there" when this share of its 4-word runs is in the draft
-DATA_REASON = re.compile(r"(?i)\d|\bno\s+(?:search|searches|impression|impressions|click|clicks|traffic|demand|volume)\b|\bzero\b|"
-                         r"\bsaid\s+(?:again|twice)\b|\brepeat|\bduplicate|\bout\s+of\s+date\b|\boutdated\b|\bexpired\b|\bwrong\b|\bincorrect\b|\bbanned\b")
+UNIT = r"(?:impressions?|clicks?|visits?|visitors?|sessions?|page\s*views?|views?|search(?:es)?|quer(?:y|ies)|days?|weeks?|months?|years?)"
+COUNT = re.compile(rf"(?i)(?:\b\d[\d,.]*\s*k?\s*|\b(?:zero|no|nil)\s+){UNIT}\b")         # a number with its unit: 0 impressions in 90 days
+ADDRESS = re.compile(r"(?i)https?://\S+|(?<![\w/.])/[a-z0-9][\w\-./]*")                      # the page that owns it: https://... or /about/
+CAUSE = re.compile(r"(?i)\bout\s+of\s+date\b|\boutdated\b|\bexpired\b|\bno\s+longer\b|\bdiscontinued\b|\bwrong\b|\bincorrect\b|"
+                   r"\binaccurate\b|\buntrue\b|\bbanned\b|\bnot\s+allowed\b|\bforbidden\b|\bbrand\s+rules?\b")
+SAME = re.compile(r"(?i)\bsaid\s+(?:again|twice|already)\b|\brepeat(?:s|ed)?\b|\bduplicate[sd]?\b|\bsame\s+as\b|\balready\s+(?:said|covered|in)\b|\bcovered\b")
+REASON_HELP = ("a real data reason is a number with its unit ('0 impressions in 90 days', '2 clicks in 16 months'), 'said again in section N' "
+               "naming a real section of the draft, the address of the page that now owns it (/about/), or a named cause (out of date, wrong, "
+               "not allowed by the brand rules, the product no longer has it); a bare number or 'see 2 above' is not one")
 PLACEHOLDER = re.compile(r"^\W*(?:\[.*\]|n/?a|none|tbd|-+|\.+|\?+)?\W*$", re.I)
 QUESTION_START = re.compile(r"(?i)^(?:how|what|why|when|where|who|whom|which|can|could|do|does|did|is|are|was|were|should|will|would|may)\b")
 FAQ_HEAD = re.compile(r"(?i)\bfaqs?\b|frequently asked|common questions|questions? (?:and|&) answers?|people also ask")
@@ -216,9 +235,41 @@ def answers(query: str, heads: str, body: str) -> bool:
     return sum(1 for w in want if w in have) / len(want) >= 0.75 or depth.has_phrase(body, query)
 
 
-def heading_overlap(a: str, b: str) -> float:
-    x, y = set(depth._toks(a)), set(depth._toks(b))
-    return len(x & y) / max(1, min(len(x), len(y))) if x and y else 0.0
+def heading_overlap(live: str, other: str) -> float:
+    """The share of the first heading's words (small words left out) that the other heading has. Divided by the first heading's words,
+    never by the smaller set: a short draft heading that shares one word with a long live heading does not count as the same section."""
+    x, y = set(depth._toks(live)), set(depth._toks(other))
+    return len(x & y) / len(x) if x and y else 0.0
+
+
+def own_words(secs: list[Section]) -> list[set]:
+    """Each live section's own words: its content words that at most a third of the page's sections use (words the whole page uses,
+    such as the product's name, tell nothing about where a section went)."""
+    sets = [depth._content(s.body + " " + " ".join(s.subs)) for s in secs]
+    df: dict[str, int] = {}
+    for x in sets:
+        for w in x:
+            df[w] = df.get(w, 0) + 1
+    cap = max(2, len(sets) // 3)
+    return [{w for w in x if df[w] <= cap} for x in sets]
+
+
+def section_words(d: Section) -> set:
+    return depth._content(" ".join([d.head, d.body] + d.subs))
+
+
+def content_home(own: set, dsets: list[set]) -> list[int]:
+    """The draft sections that hold a live section's own words: one with CONTENT_SHARE of them, else the pieces it was split into."""
+    if len(own) < MIN_OWN_WORDS:
+        return []
+    shares = [len(own & d) / len(own) for d in dsets]
+    best = [j for j, x in enumerate(shares) if x >= CONTENT_SHARE]
+    if best:
+        return best
+    pieces = [j for j, x in enumerate(shares) if x >= PIECE_SHARE]
+    if len(pieces) > 1 and len(own & set().union(*(dsets[j] for j in pieces))) / len(own) >= CONTENT_SHARE:
+        return pieces
+    return []
 
 
 def _grams(text: str, n: int = SHINGLE) -> set:
@@ -226,38 +277,88 @@ def _grams(text: str, n: int = SHINGLE) -> set:
     return {tuple(t[i:i + n]) for i in range(len(t) - n + 1)}
 
 
-# ---- the Cuts table ----------------------------------------------------------------------------------------------------
-def cuts_table(folder) -> list[dict]:
-    """Rows of the table under a 'Cuts' heading in BRIEF.md: section | words | reason | data."""
+# ---- the Cuts and Moved tables -----------------------------------------------------------------------------------------
+def brief_table(folder, title: str, min_cols: int) -> list[list[str]]:
+    """The rows (cells) of the table under a heading named `title` in BRIEF.md, without its header and divider rows."""
     f = Path(folder) / "BRIEF.md"
     if not f.is_file():
         return []
     rows, on = [], False
     for line in f.read_text(errors="replace").splitlines():
-        if re.match(r"^#{1,6}\s*(?:the\s+)?cuts\b", line, re.I):
+        if re.match(rf"^#{{1,6}}\s*(?:the\s+)?{title}\b", line, re.I):
             on = True
             continue
         if on and re.match(r"^#{1,6}\s", line):
             break
         if on and line.lstrip().startswith("|"):
             c = [x.strip() for x in line.strip().strip("|").split("|")]
-            if len(c) >= 3 and not re.fullmatch(r"[\s:-]+", "".join(c)) and not re.match(r"(?i)^\W*section\b", c[0]):
-                rows.append({"section": c[0], "words": c[1] if len(c) > 1 else "", "reason": c[2] if len(c) > 2 else "", "data": c[3] if len(c) > 3 else ""})
+            if len(c) >= min_cols and not re.fullmatch(r"[\s:-]+", "".join(c)) and not re.fullmatch(r"(?i)\W*(?:live\s+)?section\W*|\W*live\W*", c[0]):
+                rows.append(c)
     return rows
 
 
-def real_reason(row: dict) -> bool:
-    """A cut needs a data reason: the data cell (or, with no data cell, the reason cell) says something with a number or a known cause."""
-    cell = row["data"] if row["data"] else row["reason"]
-    return bool(cell.strip()) and not PLACEHOLDER.match(cell) and bool(DATA_REASON.search(cell))
+def cuts_table(folder) -> list[dict]:
+    """Rows of the table under a 'Cuts' heading in BRIEF.md: section | words | reason | data."""
+    return [{"section": c[0], "words": c[1], "reason": c[2], "data": c[3] if len(c) > 3 else ""} for c in brief_table(folder, "cuts", 3)]
+
+
+def moved_table(folder) -> list[dict]:
+    """Rows of the table under a 'Moved' heading in BRIEF.md: live section | draft section (a section moved, merged or rewritten
+    under a new heading; several draft sections are joined with '+')."""
+    return [{"section": c[0], "draft": c[1]} for c in brief_table(folder, "moved", 2)]
+
+
+def _refs_real(cell: str, dheads: list[str]) -> bool:
+    """'said again in section 4' or 'same as section Battery storage': the section named is a real section of the draft."""
+    if any(1 <= int(x) <= len(dheads) for x in re.findall(r"(?i)\bsection\s+(\d+)\b", cell)):
+        return True
+    names = re.findall(r"['\"\u2018\u201c]([^'\"\u2019\u201d]{3,})['\"\u2019\u201d]", cell) + re.findall(r"(?i)\bsection\s+([^\W\d][^,.;()|]*)", cell)
+    return any(heading_overlap(nm, h) >= OVERLAP for nm in names for h in dheads)
+
+
+def data_form(cell: str, dheads: list[str]) -> bool:
+    return bool(COUNT.search(cell) or ADDRESS.search(cell) or CAUSE.search(cell) or (SAME.search(cell) and _refs_real(cell, dheads)))
+
+
+def real_reason(row: dict, dheads: list[str] | None = None) -> bool:
+    """A cut needs a data reason in its data cell or its reason cell: a number with its unit, 'said again in section N' naming a real
+    section of the draft (`dheads`, its H2 headings in order), the address of the page that owns the content, or a named cause."""
+    for cell in (row.get("data", ""), row.get("reason", "")):
+        cell = cell.strip()
+        if cell and not PLACEHOLDER.match(cell) and data_form(cell, dheads or []):
+            return True
+    return False
+
+
+def _row_score(row: dict, head: str) -> float:
+    """How well a table row's section name names a heading: 1.0 when the name is in the heading word for word, else the share of words
+    the two have in common out of all their words (one shared word, 'Meet the installers' for 'Choosing an installer', is not enough)."""
+    name = re.sub(r"(?i)^section\s*", "", row["section"]).strip(" `*_'\"")
+    if not name:
+        return 0.0
+    if name.lower() in head.lower():
+        return 1.0
+    x, y = set(depth._toks(head)), set(depth._toks(name))
+    return len(x & y) / len(x | y) if x and y else 0.0
 
 
 def cut_for(sec: Section, rows: list[dict]) -> dict | None:
-    for r in rows:
-        name = re.sub(r"(?i)^section\s*", "", r["section"]).strip(" `*_")
-        if name and (heading_overlap(sec.head, name) >= 0.5 or name.lower() in sec.head.lower()):
-            return r
-    return None
+    """The row of a Cuts or Moved table that names this live section best (half its words or more), or None."""
+    best = max(rows, key=lambda r: _row_score(r, sec.head), default=None)
+    return best if best is not None and _row_score(best, sec.head) >= 0.5 else None
+
+
+def moved_target(row: dict, own: set, dsecs: list[Section], dsets: list[set]) -> tuple[list[int], str]:
+    """(the draft sections a Moved row sends a live section to, why the row is not believed when that list is empty)."""
+    targets = [t.strip(" `*_'\"") for t in re.split(r"\s*[+;]\s*", row["draft"]) if t.strip(" `*_'\"")]
+    js = sorted({j for t in targets for j, d in enumerate(dsecs) if t.lower() == d.head.lower() or heading_overlap(t, d.head) >= OVERLAP})
+    if not js:
+        return [], f"the draft has no section called '{row['draft']}'"
+    if len(own) >= MIN_OWN_WORDS:
+        got = len(own & set().union(*(dsets[j] for j in js))) / len(own)
+        if got < MOVED_SHARE:
+            return [], f"'{row['draft']}' holds only {got:.0%} of the live section's own words: a moved section keeps its content"
+    return js, ""
 
 
 # ---- the winning range -------------------------------------------------------------------------------------------------
@@ -336,6 +437,35 @@ def earning_notes(heads: list[str], idx) -> list[str]:
     return [f"section {i + 1} '{heads[i]}' earns searches but no reader question names it: add its question to the reader map" for i in sorted(idx)]
 
 
+def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple]) -> dict[int, float]:
+    """The draft words each live section that earns searches holds. A draft section claimed by one such section gives it all its words.
+    One claimed by several (a merge, an FAQ that names every search) is shared out by what each still needs, so one section cannot keep
+    many. Only the strongest claims on a draft section count: a heading match or Moved row beats a match by an FAQ question or words."""
+    need = {i: KEEP_SHARE * lsecs[i].words for i, h in enumerate(homes) if h[0]}
+    claims: dict[int, list[tuple[int, int]]] = {}
+    for i in need:
+        _, strong, weak = homes[i]
+        for j in strong:
+            claims.setdefault(j, []).append((i, 2))
+        for j in weak:
+            claims.setdefault(j, []).append((i, 1))
+    credit = {i: 0.0 for i in need}
+    shared = []
+    for j, cl in sorted(claims.items()):
+        top = max(t for _, t in cl)
+        who = [i for i, t in cl if t == top]
+        if len(who) == 1:
+            credit[who[0]] += dsecs[j].words
+        else:
+            shared.append((j, who))
+    for j, who in shared:
+        rest = {i: max(0.0, need[i] - credit[i]) for i in who}
+        total = sum(rest.values())
+        for i in who:
+            credit[i] += dsecs[j].words * (rest[i] / total if total else 1 / len(who))
+    return credit
+
+
 def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[str], list[str], str]:
     """(problems, notes, warnings, the one plain line) of page-draft.md against the live page and the winning range."""
     folder = Path(folder)
@@ -373,41 +503,81 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     qs = earned_queries(folder, cfg)
     draft_text = "\n".join(dtext.splitlines()[dstart:])
     dgrams = _grams(draft_text)
-    earning = kept = 0
-    cuts = cuts_table(folder)
-    unaccounted = []
-    for s in lsecs:
+    dheads = [d.head for d in dsecs]
+    own, dsets = own_words(lsecs), [section_words(d) for d in dsecs]
+    cuts, moved = cuts_table(folder), moved_table(folder)
+    homes, bad_moves = [], {}
+    for i, s in enumerate(lsecs):
         mine = [q for q in qs if answers(q["query"], s.heads, s.body)]
-        found = bool(mine) and (any(heading_overlap(s.head, d.head) >= OVERLAP for d in dsecs)
-                                or any(answers(q["query"], d.heads, d.body) for q in mine for d in dsecs))
+        strong = {j for j, d in enumerate(dsecs) if heading_overlap(s.head, d.head) >= OVERLAP or any(answers(q["query"], d.head, "") for q in mine)}
+        weak = {j for j, d in enumerate(dsecs) if any(answers(q["query"], d.heads, "") for q in mine)} | set(content_home(own[i], dsets))
+        row = cut_for(s, moved)
+        if row:
+            js, why = moved_target(row, own[i], dsecs, dsets)
+            strong |= set(js)
+            if why:
+                bad_moves[i] = f"the brief's Moved table sends it to '{row['draft']}', but {why}"
+        homes.append((mine, strong, weak - strong))
+    credit = share_out(lsecs, dsecs, homes)
+    earning = kept = name_only = good_cuts = 0
+    unaccounted, told = [], []                    # told: Cuts rows a problem already names
+    for i, s in enumerate(lsecs):
+        mine, strong, weak = homes[i]
         if mine:
             earning += 1
-            if found:
+            top = ", ".join(f"'{q['query']}' ({n(q['impressions'])} impressions)" for q in mine[:3])
+            row = cut_for(s, cuts)
+            if not (strong or weak):
+                problems.append(f"the live page's section '{s.head}' ({n(s.words)} words) earns searches ({top}) and is not in the draft"
+                                + (f" ({bad_moves[i]})" if i in bad_moves else "") + ": no draft section has its heading, its searches or "
+                                f"{CONTENT_SHARE:.0%} of its own words. If you moved, merged or rewrote it, name where it went in the brief's Moved table "
+                                "(live section | draft section); if it is gone, put it back, deeper; it cannot be cut (a Cuts row does not excuse it)")
+                continue
+            got = credit.get(i, 0.0)
+            if got >= KEEP_SHARE * s.words:
                 kept += 1
+                continue
+            where_to = ", ".join(f"'{dsecs[j].head}'" for j in sorted(strong | weak)[:3])
+            short = f"kept in name only: live {n(s.words)} words -> draft {n(round(got))} (in {where_to})"
+            if short_by_nature:
+                kept += 1
+                notes.append(f"the live page's section '{s.head}' earns searches ({top}) and is {short}: a '{shape}' page is short by nature, "
+                             "so this is a note; check it still answers those searches fully")
+            elif row and real_reason(row, dheads):
+                kept += 1
+                good_cuts += 1
             else:
-                top = ", ".join(f"'{q['query']}' ({n(q['impressions'])} impressions)" for q in mine[:3])
-                problems.append(f"the live page's section '{s.head}' ({n(s.words)} words) earns searches ({top}) and is not in the draft: "
-                                "move it, merge it into a section of the same topic, or make it deeper; it cannot be cut (a Cuts row does not excuse it)")
+                name_only += 1
+                told.append(row)
+                why = f" (its Cuts row has no data reason: {REASON_HELP})" if row else ""
+                problems.append(f"the live page's section '{s.head}' earns searches ({top}) but is {short}{why}: a section that earns searches keeps "
+                                f"its depth; give the draft at least half of what the live section held (its steps, examples and facts) or more. "
+                                "A heading or an FAQ question alone does not keep it. If a shorter version is really right, say why in the brief's "
+                                "Cuts table with a data reason")
             continue
-        gone = not any(heading_overlap(s.head, d.head) >= 0.5 for d in dsecs) and (
-            not _grams(s.body) or len(_grams(s.body) & dgrams) / len(_grams(s.body)) < SHINGLE_KEPT)
+        gone = not (strong or weak) and (not _grams(s.body) or len(_grams(s.body) & dgrams) / len(_grams(s.body)) < SHINGLE_KEPT)
         if gone and s.words >= 1:
             unaccounted.append(s)
-    good_cuts = 0
+        elif i in bad_moves and s.words >= MIN_CUT_WORDS:
+            notes.append(f"the live page's section '{s.head}': {bad_moves[i]}")
     for s in unaccounted:
+        i = lsecs.index(s)
         row = cut_for(s, cuts)
-        if row and real_reason(row):
+        if row and real_reason(row, dheads):
             good_cuts += 1
-        elif s.words >= MIN_CUT_WORDS:
-            why = "its Cuts row has no data reason" if row else "the brief has no Cuts row for it"
-            problems.append(f"the live page's section '{s.head}' ({n(s.words)} words) is not in the draft and {why}: move, merge or deepen it, "
-                            "or list it in the brief's Cuts table (section | words | reason | data) with a data reason such as '0 impressions in 90 days', "
+        elif s.words >= MIN_CUT_WORDS or i in bad_moves:
+            told.append(row)
+            why = (f"{bad_moves[i]}" if i in bad_moves else
+                   f"its Cuts row has no data reason ({REASON_HELP})" if row else "the brief has no Cuts row for it")
+            problems.append(f"the live page's section '{s.head}' ({n(s.words)} words) is not in the draft and {why}. If you moved, merged or rewrote it "
+                            "under a new heading, name where it went in the brief's Moved table (live section | draft section); use the Cuts table "
+                            "(section | words | reason | data) only for a real cut, with a data reason such as '0 impressions in 90 days', "
                             "'said again in section 4' or 'price out of date'")
         else:
             notes.append(f"the live page's short section '{s.head}' ({n(s.words)} words) is not in the draft and not in the Cuts table")
     for r in cuts:
-        if not real_reason(r) and not any(cut_for(s, [r]) for s in lsecs if s not in unaccounted):
-            notes.append(f"Cuts table row '{r['section']}' has no data reason (a number or a cause: '0 impressions in 90 days', 'said again', 'out of date')")
+        if not real_reason(r, dheads) and not any(r is t for t in told):
+            notes.append(f"Cuts table row '{r['section']}' has no data reason: {REASON_HELP}")
     shorter = lwords > 0 and (lwords - dwords) / lwords > SHRINK
     if short_by_nature:
         if rng and dwords < rng[0]:
@@ -426,9 +596,21 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     if not qs:
         notes.append("no searches for the live page in the research record or in stage 2: which live sections earn searches cannot be told, so none is protected "
                      "(growth research search <path> --key K fills the record from the page tracker)")
-    line = (f"growth: live {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept; "
+    line = (f"growth: live {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
+            + (f" ({name_only} in name only)" if name_only else "") + "; "
             f"{good_cuts} cut{'s' if good_cuts != 1 else ''} with reasons; {qline}")
     return problems, notes, warns, line
+
+
+def project_cfg(folder) -> dict | None:
+    """The growth.json of the project the page folder is in (research.earning_min_impressions lives there), or None. `depth-kept` and
+    `reader` both read it, so they agree on which searches a page earns."""
+    try:
+        import config
+        proj = config.find_project(Path(folder))
+        return config.load_cfg(proj) if proj else None
+    except SystemExit:
+        return None
 
 
 def main(argv=None) -> int:
@@ -437,14 +619,7 @@ def main(argv=None) -> int:
         print("usage: growth research depth-kept <page folder>", file=sys.stderr)
         return 2
     folder = argv[-1]
-    cfg = None
-    try:
-        import config
-        proj = config.find_project(Path(folder))
-        cfg = config.load_cfg(proj) if proj else None
-    except SystemExit:
-        cfg = None
-    p, nn, w, line = depth_kept_report(folder, cfg)
+    p, nn, w, line = depth_kept_report(folder, project_cfg(folder))
     if not line:
         print(f"no page-draft.md in {folder}")
         return 2

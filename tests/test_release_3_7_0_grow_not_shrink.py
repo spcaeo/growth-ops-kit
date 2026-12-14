@@ -82,10 +82,12 @@ def test_a_9000_word_live_page_rebuilt_as_1800_words_fails_and_names_what_was_lo
     problems, notes, warns, line = report(f)
     text = "\n".join(problems)
     assert any("fewer than the live page" in p and "winning range" in p for p in problems), text
-    lost = [p for p in problems if "earns searches" in p]
+    lost = [p for p in problems if "earns searches" in p and "is not in the draft" in p]
     assert len(lost) == 6, text                                                               # the six sections that were dropped
     assert any("'Gum Disease Signs'" in p and "'gum disease signs' (900 impressions)" in p for p in lost), text
-    assert "growth: live " in line and "-> draft 1," in line and "6 of 12 earning sections kept" in line, line
+    thin = [p for p in problems if "kept in name only: live 70" in p and "-> draft 25" in p]
+    assert len(thin) == 6, text                                                               # the six that kept their heading, not their depth
+    assert "growth: live " in line and "-> draft 1," in line and "0 of 12 earning sections kept (6 in name only)" in line, line
 
 
 def test_a_cuts_table_for_low_value_sections_does_not_excuse_a_missing_earning_section(tmp_path):
@@ -110,7 +112,7 @@ def test_a_draft_that_keeps_the_earning_sections_and_stays_in_the_winning_range_
 
 def test_a_section_moved_under_another_heading_still_counts_as_kept(tmp_path):
     draft = draft_page(keep=[t for t in TOPICS if t != "crown cost"], words_each=640)
-    draft = draft.replace("## Veneer Lifespan", "## Veneer Lifespan and Crown Cost in One Place")
+    draft = draft.replace("## Veneer Lifespan", "## Veneer Lifespan and Crown Cost in One Place\n\n" + para("crown", 640, "M"))   # both sections' words
     f = make(tmp_path, draft, live=live_page(with_low=False))
     assert [p for p in report(f)[0] if "earns searches" in p] == []
 

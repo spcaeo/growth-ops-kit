@@ -725,7 +725,7 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
         notes.append(f"and {len(order) - MAX_ORDER_NOTES} more questions answered out of order")
     total = sum(w for _, w in secs) or 1
     import research_growth as growth
-    earns = growth.earning_draft_sections(folder, heads)           # a section that earns searches is never filler (#132)
+    earns = growth.earning_draft_sections(folder, heads, cfg=growth.project_cfg(folder))     # a section that earns searches is never filler (#132)
     idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit and n not in earns]
     notes += [f"section {n + 1} '{h}' serves no reader question: {w} words (move, merge or deepen it; cut only with a data reason in the Cuts table)" for n, h, w in idle]
     notes += growth.earning_notes(heads, earns - hit)
@@ -751,7 +751,8 @@ def reader_check(folder) -> tuple[int, str]:
         problems += p2
         notes += n2
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
-    p4, n4, w4, grow_line = __import__("research_growth").depth_kept_report(folder)     # the draft against the live page and the winning range (#132)
+    growth = __import__("research_growth")                  # the draft against the live page and the winning range, same growth.json as depth-kept (#132)
+    p4, n4, w4, grow_line = growth.depth_kept_report(folder, growth.project_cfg(folder))
     problems, notes = problems + p3 + p4, notes + n3 + n4
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
