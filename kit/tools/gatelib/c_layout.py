@@ -111,7 +111,7 @@ MEASURE_JS = r"""
                          || (t.backgroundColor !== 'rgba(0, 0, 0, 0)' && t.backgroundColor !== 'transparent') || t.backgroundImage !== 'none'; };
     // only a row of drawn pills: nav, breadcrumb and plain-text meta rows (author . date, with or without a border between the items)
     // have no box to orphan
-    if (fk >= 0 && fk <= 1 && kids.length >= 4 && kids.some(drawn) && !e.closest('nav, [aria-label*=readcrumb i], [class*=breadcrumb]') && cs(e).display.includes('flex') && cs(e).flexWrap !== 'nowrap') {
+    if (fk >= 0 && fk <= 1 && kids.length >= 3 && kids.some(drawn) && !e.closest('nav, [aria-label*=readcrumb i], [class*=breadcrumb]') && cs(e).display.includes('flex') && cs(e).flexWrap !== 'nowrap') {
       const pr = R(e), small = kids.every(k => { const q = R(k); return q.height <= 64 && q.width <= 0.6 * pr.width + 1; });
       if (small) {
         const rs = kids.map(k => R(k)).sort((p, q) => p.top - q.top || p.left - q.left), lines = [];
@@ -378,7 +378,7 @@ def card_orphan(ctx):
     for w, d in measure(ctx).items():
         for g in d.get("pills", []) if w < 800 else []:
             pills += 1
-            if g["lastCount"] == 1 and g["prevCount"] >= 3 and not g.get("centred"):
+            if g["lastCount"] == 1 and g["prevCount"] >= 2 and not g.get("centred"):
                 probs.append(f"fold '{g['fold'] or '?'}': {g['n']} pills, one alone on the last row after a row of {g['prevCount']} at {w}")
     ctx.verdict(probs, f"{grids} card grid(s) and {pills} pill row(s) measured, no orphan last row",
                 "pick a column count that divides the cards, centre the last row, or make the last card wide; shorten, drop or re-order the pills so the last row holds two or more (rule 158a)")

@@ -5,8 +5,12 @@ runs shipped nothing).
 
 The lock is a folder (growth.json automation.interactive_lock, default state/interactive.lock). Inside it, holder.json says who
 holds it: the pid, the host, when it started and a heartbeat that the session refreshes while it works. A lock is STALE when
-its holder's pid is gone (same host), or its heartbeat is older than the limit (growth.json automation.lock_stale_minutes,
-default 30). A folder with no holder.json (written by an older script) is stale when the folder itself is older than the limit.
+its holder's pid is gone (same host), or, when the pid is unknown or the holder is on another host, its heartbeat is older than
+the limit (growth.json automation.lock_stale_minutes, default 30). A holder whose pid is alive on this host is live however old
+its heartbeat is (one long build in a session sends no heartbeat for an hour); only an open but abandoned session is cleared,
+after automation.lock_max_hours (default 8). A folder with no holder.json (written by an older script) is stale when the folder
+itself is older than the limit. A stale lock is renamed away first and removed only when it is still the same stale record, so a
+session that renewed it at that moment keeps it.
 
   growth session_lock take [--pid N]    a session starts: take the lock (clears a stale one first; a live holder keeps it)
   growth session_lock beat              a session works: refresh the heartbeat (takes the lock again when it was cleared)
@@ -36,6 +40,7 @@ import atomic  # noqa: E402
 
 DEFAULT_LOCK = "state/interactive.lock"
 DEFAULT_STALE_MIN = 30
+DEFAULT_MAX_HOURS = 8      # a live pid holds the lock this long without a heartbeat (an open but abandoned session ends here)
 BEAT_EVERY_S = 60          # a heartbeat is rewritten at most this often, so a busy session does not write a file on every tool call
 HOLDER = "holder.json"
 LOG = "state/session-lock.log"
@@ -45,7 +50,8 @@ def settings(cfg: dict | None) -> dict:
     a = (cfg or {}).get("automation") or {}
     raw = a.get("interactive_lock")
     return {"configured": bool(raw), "path": raw if isinstance(raw, str) and raw.strip() else DEFAULT_LOCK,
-            "stale_s": 60 * float(a.get("lock_stale_minutes") or DEFAULT_STALE_MIN)}
+            "stale_s": 60 * float(a.get("lock_stale_minutes") or DEFAULT_STALE_MIN),
+            "max_s": 3600 * float(a.get("lock_max_hours") or DEFAULT_MAX_HOURS)}
 
 
 def lock_dir(project: Path, cfg: dict | None) -> Path:
@@ -106,17 +112,29 @@ def age_s(holder: dict, d: Path, t: float | None = None) -> float:
         return 0.0
 
 
-def stale_reason(holder: dict | None, d: Path, limit_s: float, host: str | None = None, t: float | None = None) -> str:
-    """Why this lock is stale, or '' when a live session holds it (or there is no lock)."""
+def stale_reason(holder: dict | None, d: Path, limit_s: float, host: str | None = None, t: float | None = None,
+                 max_s: float = 3600 * DEFAULT_MAX_HOURS) -> str:
+    """Why this lock is stale, or '' when a live session holds it (or there is no lock).
+    Same host and a pid: gone = stale, alive = live until max_s (heartbeats only come with a tool call, so a long build or a
+    reading owner sends none). No pid, or another host: the heartbeat limit decides."""
     if holder is None:
         return ""
     host = host or socket.gethostname()
-    if holder.get("pid") and holder.get("host") in (None, "", host) and not pid_alive(holder["pid"]):
-        return f"its holder (pid {holder['pid']}) is gone"
     a = age_s(holder, d, t)
+    if holder.get("pid") and holder.get("host") in (None, "", host):
+        if not pid_alive(holder["pid"]):
+            return f"its holder (pid {holder['pid']}) is gone"
+        if a > max_s:
+            return f"its holder (pid {holder['pid']}) is alive but gave no sign of life for {int(a // 3600)} hours (limit {int(max_s // 3600)})"
+        return ""
     if a > limit_s:
         return f"no sign of life for {int(a // 60)} minutes (limit {int(limit_s // 60)})"
     return ""
+
+
+def why_stale(h: dict | None, d: Path, cfg: dict | None) -> str:
+    s = settings(cfg)
+    return stale_reason(h, d, s["stale_s"], max_s=s["max_s"])
 
 
 def log(project: Path, line: str) -> None:
@@ -131,6 +149,34 @@ def log(project: Path, line: str) -> None:
 
 def clear(d: Path) -> None:
     shutil.rmtree(d, ignore_errors=True)
+
+
+def retire(d: Path, seen: dict, cfg: dict | None = None) -> bool:
+    """Remove a lock that was judged stale from the record `seen`, without deleting a lock that was renewed or taken since.
+    The folder is renamed to a tombstone (one atomic step), its holder is read again, and it is deleted only when that is
+    still the same stale record; otherwise it is put back. True = removed."""
+    d = Path(d)
+    tomb = d.with_name(f"{d.name}.gone-{os.getpid()}-{time.time_ns()}")
+    try:
+        os.rename(d, tomb)
+    except OSError:                       # it is gone already, or cannot be moved
+        return False
+    cur = read(tomb)
+    if cur == seen and why_stale(cur, tomb, cfg):
+        shutil.rmtree(tomb, ignore_errors=True)
+        return True
+    try:
+        os.rename(tomb, d)                # renewed in between: it is live again
+    except OSError:                       # someone made a new lock meanwhile; the new one wins
+        shutil.rmtree(tomb, ignore_errors=True)
+    return False
+
+
+def clear_stale(project: Path, cfg: dict | None, d: Path, h: dict, why: str) -> bool:
+    if not retire(d, h, cfg):
+        return False
+    log(project, f"cleared a stale interactive lock ({describe(h, d)}; {why})")
+    return True
 
 
 def describe(h: dict, d: Path) -> str:
@@ -155,21 +201,24 @@ def mine(h: dict, pid, session: str) -> bool:
 
 def take(project: Path, cfg: dict, pid, session: str = "") -> tuple[str, dict | None]:
     """('taken' | 'renewed' | 'cleared-and-taken' | 'held', holder). A lock held by a live session is left alone."""
-    d, limit, cleared = lock_dir(project, cfg), settings(cfg)["stale_s"], False
-    for _ in range(3):
+    d, cleared = lock_dir(project, cfg), False
+    for _ in range(4):
         h = read(d)
         if h is not None:
             if mine(h, pid, session):
                 h["heartbeat"] = stamp(now())
                 h["pid"] = pid or h.get("pid")
-                write_holder(d, h)
+                try:
+                    write_holder(d, h)
+                except OSError:           # the folder was moved away at this moment: look again
+                    continue
                 return "renewed", h
-            why = stale_reason(h, d, limit)
+            why = why_stale(h, d, cfg)
             if not why:
                 return "held", h
-            log(project, f"cleared a stale interactive lock ({describe(h, d)}; {why})")
-            clear(d)
-            cleared = True
+            cleared = clear_stale(project, cfg, d, h, why) or cleared
+            if read(d) is not None:       # it was renewed or taken in between: look again
+                continue
         d.parent.mkdir(parents=True, exist_ok=True)
         try:
             d.mkdir()
@@ -208,11 +257,12 @@ def check(project: Path, cfg: dict) -> tuple[int, str]:
     h = read(d)
     if h is None:
         return 0, "no interactive lock"
-    why = stale_reason(h, d, settings(cfg)["stale_s"])
-    if why:
-        log(project, f"cleared a stale interactive lock ({describe(h, d)}; {why})")
-        clear(d)
+    why = why_stale(h, d, cfg)
+    if why and clear_stale(project, cfg, d, h, why):
         return 0, f"cleared a stale interactive lock ({why}); logged in {LOG}"
+    if why and read(d) is None:           # gone while we looked
+        return 0, "no interactive lock"
+    h = read(d) or h
     return 3, f"a live session holds the interactive lock ({describe(h, d)}): stay read-only"
 
 
@@ -220,7 +270,7 @@ def problems(project: Path, cfg: dict) -> list[str]:
     """For growth doctor: one line when a lock is stale, none otherwise."""
     d = lock_dir(project, cfg)
     h = read(d)
-    why = stale_reason(h, d, settings(cfg)["stale_s"])
+    why = why_stale(h, d, cfg)
     try:
         shown = d.relative_to(project)
     except ValueError:
@@ -313,7 +363,7 @@ def main(argv=None) -> int:
         if h is None:
             print(f"no interactive lock ({d})")
         else:
-            why = stale_reason(h, d, settings(cfg)["stale_s"])
+            why = why_stale(h, d, cfg)
             print(f"{d}: {describe(h, d)}" + (f"; STALE: {why}" if why else "; live"))
         return 0
     if sub == "clear":

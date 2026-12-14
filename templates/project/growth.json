@@ -305,10 +305,11 @@
     ]
   },
   "automation": {
-    "_help": "jobs: scheduled jobs the owner chose, each with a why (growth doctor A8). interactive_lock: the folder a person's session holds so a scheduled run stays read-only (true for state/interactive.lock, or a path); `growth wizard --repair` then installs the hooks that take it, refresh it and remove it. lock_stale_minutes: a lock with no sign of life for this long, or whose session is gone, is stale: a scheduled run clears it (growth session_lock check) and growth doctor A16 warns.",
+    "_help": "jobs: scheduled jobs the owner chose, each with a why (growth doctor A8). interactive_lock: the folder a person's session holds so a scheduled run stays read-only (true for state/interactive.lock, or a path); `growth wizard --repair` then installs the hooks that take it, refresh it and remove it. lock_stale_minutes: a lock whose session is gone, or whose holder is unknown or on another machine and has had no sign of life for this long, is stale; lock_max_hours: the same for a session whose process is still running but silent (a long build sends no heartbeat). A stale lock: a scheduled run clears it (growth session_lock check) and growth doctor A16 warns.",
     "jobs": [],
     "interactive_lock": "",
-    "lock_stale_minutes": 30
+    "lock_stale_minutes": 30,
+    "lock_max_hours": 8
   },
   "links": {
     "not_text": [],

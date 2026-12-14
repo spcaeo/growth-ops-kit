@@ -68,17 +68,67 @@ def test_a_dead_pid_is_stale_even_with_a_fresh_heartbeat(proj):
     assert check(proj)[0] == 0 and not lock(proj).exists()
 
 
-def test_a_live_pid_with_a_heartbeat_older_than_the_limit_is_stale(proj):
-    put(proj, os.getpid(), minutes_ago=31)
+def test_a_live_pid_with_a_heartbeat_older_than_the_limit_is_still_live(proj):
+    put(proj, os.getpid(), minutes_ago=31)                # one long build sends no heartbeat: the session is still there
     code, msg = check(proj)
-    assert code == 0 and "31 minutes" in msg and not lock(proj).exists()
-    put(proj, os.getpid(), minutes_ago=29)
+    assert code == 3 and "live session" in msg and lock(proj).exists()
+    put(proj, os.getpid(), minutes_ago=7 * 60)
+    assert check(proj)[0] == 3
+
+
+def test_a_live_pid_with_no_sign_of_life_past_the_long_cap_is_cleared(proj):
+    put(proj, os.getpid(), minutes_ago=8 * 60 + 5)        # open but abandoned
+    code, msg = check(proj)
+    assert code == 0 and "alive" in msg and "8 hours" in msg and not lock(proj).exists()
+    put(proj, os.getpid(), minutes_ago=3 * 60)
+    cfg = {"automation": {"interactive_lock": True, "lock_max_hours": 2}}
+    assert sl.check(proj, cfg)[0] == 0
+
+
+def test_a_dead_pid_with_an_old_heartbeat_is_cleared_and_an_unknown_pid_uses_the_heartbeat_limit(proj):
+    put(proj, dead_pid(), minutes_ago=31)
+    assert check(proj)[0] == 0 and not lock(proj).exists()
+    put(proj, None, minutes_ago=31)
+    assert check(proj)[0] == 0
+    put(proj, None, minutes_ago=29)
     assert check(proj)[0] == 3
 
 
 def test_the_limit_comes_from_growth_json(proj):
-    put(proj, os.getpid(), minutes_ago=10)
+    put(proj, None, minutes_ago=10)
     assert sl.check(proj, {"automation": {"interactive_lock": True, "lock_stale_minutes": 5}})[0] == 0
+
+
+def test_retire_removes_the_same_stale_record_and_keeps_a_renewed_lock(proj):
+    put(proj, dead_pid(), minutes_ago=60)
+    seen = sl.read(lock(proj))
+    assert sl.retire(lock(proj), seen, CFG) and not lock(proj).exists()
+    assert not [x for x in lock(proj).parent.iterdir() if ".gone-" in x.name]          # no tombstone is left behind
+    put(proj, dead_pid(), minutes_ago=60)
+    seen = sl.read(lock(proj))
+    put(proj, os.getpid(), minutes_ago=0)                                           # the session renewed it after we looked
+    assert not sl.retire(lock(proj), seen, CFG) and sl.read(lock(proj))["pid"] == os.getpid()
+    assert not [x for x in lock(proj).parent.iterdir() if ".gone-" in x.name]
+
+
+def test_a_session_that_renews_at_the_moment_of_clearing_keeps_its_lock(proj, monkeypatch):
+    put(proj, dead_pid(), minutes_ago=60)
+    real, fired = os.rename, []
+
+    def racing_rename(a, b):
+        if not fired:
+            fired.append(1)
+            put(proj, os.getpid(), minutes_ago=0)                                   # the session beats just before the rename
+        return real(a, b)
+
+    monkeypatch.setattr(sl.os, "rename", racing_rename)
+    code, msg = check(proj)
+    assert code == 3 and lock(proj).exists() and sl.read(lock(proj))["pid"] == os.getpid()
+    assert not (proj / "state" / "session-lock.log").exists()
+    put(proj, dead_pid(), minutes_ago=60)
+    fired.clear()
+    r, h = sl.take(proj, CFG, 4242, "other")
+    assert r == "held" and h["pid"] == os.getpid() and lock(proj).exists()
 
 
 def test_a_lock_from_another_host_is_judged_by_its_heartbeat_only(proj):
@@ -125,7 +175,7 @@ def test_the_heartbeat_moves_forward_and_is_not_rewritten_every_second(proj, mon
 
 
 def test_a_beat_takes_the_lock_again_after_a_scheduled_run_cleared_it(proj):
-    put(proj, os.getpid(), minutes_ago=40, session="s")
+    put(proj, dead_pid(), minutes_ago=40, session="s")
     assert check(proj)[0] == 0 and not lock(proj).exists()
     assert sl.beat(proj, CFG, os.getpid(), "s") == "taken" and lock(proj).exists()
 

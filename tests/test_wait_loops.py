@@ -54,12 +54,18 @@ def line(e):
     return json.dumps(e)
 
 
-def bash(cmd, sidechain=False):
-    return {"type": "assistant", "isSidechain": sidechain, "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]}}
+def bash(cmd, ts=None, tool="Bash", sidechain=False):
+    e = {"type": "assistant", "isSidechain": sidechain, "message": {"content": [{"type": "tool_use", "name": tool, "input": {"command": cmd}}]}}
+    if ts:
+        e["timestamp"] = ts
+    return e
 
 
-def user(text):
-    return {"type": "user", "message": {"content": text}}
+def user(text, ts=None):
+    e = {"type": "user", "message": {"content": text}}
+    if ts:
+        e["timestamp"] = ts
+    return e
 
 
 BAD = 'while pgrep -f "ci-checks.sh all" >/dev/null; do sleep 8; done'
@@ -73,12 +79,90 @@ def test_a_transcript_with_such_a_loop_is_flagged_and_a_pid_loop_is_not(tmp_path
     assert wl.main(["--transcript", str(t)]) == 0 and capsys.readouterr().out == ""
 
 
-def test_only_loops_since_the_last_message_count_and_helpers_count_too(tmp_path):
+def test_only_loops_since_the_last_message_from_the_owner_count(tmp_path):
     t = tmp_path / "t.jsonl"
     t.write_text("\n".join(line(e) for e in [user("go"), bash(BAD), user("next job"), bash("ls")]))
     assert wl.problems(wl.bash_commands(str(t))) == []
-    t.write_text("\n".join(line(e) for e in [user("go"), bash(BAD, sidechain=True)]))
+    # a message from a teammate or a tool result is not a new turn
+    mate = {"type": "user", "message": {"content": "<teammate-message teammate_id=\"x\">done</teammate-message>"}}
+    t.write_text("\n".join(line(e) for e in [user("go"), bash(BAD), mate, bash("ls")]))
     assert wl.problems(wl.bash_commands(str(t)))
+
+
+def real_layout(tmp_path, main_entries, helpers):
+    """Claude Code's real layout: <dir>/<session>.jsonl for the lead, <dir>/<session>/subagents/agent-*.jsonl for each helper."""
+    (tmp_path / "sess").mkdir()
+    t = tmp_path / "sess.jsonl"
+    t.write_text("\n".join(line(e) for e in main_entries))
+    sub = tmp_path / "sess" / "subagents"
+    sub.mkdir()
+    for name, entries in helpers.items():
+        (sub / f"agent-{name}.jsonl").write_text("\n".join(line(dict(e, isSidechain=True)) for e in entries))
+    return t
+
+
+T0, T1, T2 = "2026-12-14T05:00:00.000Z", "2026-12-14T05:10:00.000Z", "2026-12-14T05:20:00.000Z"
+
+
+def test_a_helpers_loop_in_its_own_transcript_file_is_flagged(tmp_path, capsys):
+    t = real_layout(tmp_path, [user("go", T0), bash("ls", T1)], {"build-1": [bash(BAD, T1)], "other-2": [bash("ls", T1)]})
+    assert wl.problems(wl.bash_commands(str(t)))                                    # the main file holds no loop at all
+    assert wl.main(["--transcript", str(t)]) == 1 and "ci-checks.sh all" in capsys.readouterr().out
+
+
+def test_a_helper_loop_from_before_the_last_owner_message_is_not_flagged(tmp_path):
+    t = real_layout(tmp_path, [user("go", T0), user("next job", T2)], {"old-1": [bash(BAD, T1)]})
+    assert wl.problems(wl.bash_commands(str(t))) == []
+    t = real_layout(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path, [user("go", T0), user("next job", T1)], {"new-1": [bash(BAD, T2)]})
+    assert wl.problems(wl.bash_commands(str(t)))
+
+
+def test_a_loop_in_a_monitor_command_is_flagged(tmp_path):
+    t = real_layout(tmp_path, [user("go", T0)], {"w-1": [bash("until ! pgrep -f 'vite build'; do sleep 2; done", T1, tool="Monitor")]})
+    assert any("vite build" in p for p in wl.problems(wl.bash_commands(str(t))))
+
+
+@pytest.mark.parametrize("cmd", [
+    "while pgrep --full ci-checks.sh; do sleep 5; done",
+    "while ps aux | grep -q ci-checks.sh; do sleep 5; done",
+    "while ps -ef | grep ci-checks | wc -l | grep -qv 0; do sleep 5; done",
+    'until ! ps aux | grep "run-tests"; do sleep 5; done',
+])
+def test_pgrep_full_and_ps_grep_loops_are_flagged_too(cmd):
+    assert wl.problems([cmd]), cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "while ps aux | grep -q '[c]i-checks.sh'; do sleep 5; done",             # the bracket trick
+    "while ps aux | grep ci-checks | grep -v grep >/dev/null; do sleep 5; done",
+    "while kill -0 $pid; do sleep 5; done; ps aux | grep ci-checks",         # the grep is not the loop's test
+])
+def test_safe_ps_grep_forms_are_not_flagged(cmd):
+    assert wl.problems([cmd]) == [], cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    'git commit -m "fix: while pgrep -f loops never end"',
+    "git commit -m 'Guard: until pgrep -f x; do sleep 1; done is flagged'",
+    'git commit -m "$(cat <<\'EOF\'\nStop the while pgrep -f ci-checks loop\n\nit\'s a bug: don\'t wait on pgrep -f\nEOF\n)"',
+    'echo "while pgrep -f x; do sleep 1; done is bad"',
+    "growth wait_loops --command 'while pgrep -f x; do sleep 1; done'",
+    "python3 kit/tools/wait_loops.py --command \"while pgrep -f x; do sleep 1; done\"",
+    'gh pr create --title "t" --body "no more while pgrep -f x; do sleep 1; done"',
+    "grep -rn 'while pgrep -f' kit/",
+])
+def test_a_command_that_only_mentions_a_loop_is_not_flagged(cmd):
+    assert wl.problems([cmd]) == [], cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    'git commit -m "x" && while pgrep -f ci-checks.sh; do sleep 1; done',
+    "echo waiting; while pgrep -f \"vite build\" >/dev/null; do sleep 1; done",
+    "bash -c 'while pgrep -f ci-checks.sh; do sleep 1; done'",
+    "for i in 1; do echo go; done; until ! pgrep -f build.sh; do sleep 1; done",
+])
+def test_a_real_loop_next_to_or_inside_such_commands_is_still_flagged(cmd):
+    assert wl.problems([cmd]), cmd
 
 
 def test_hook_input_on_stdin_and_a_missing_transcript(tmp_path):

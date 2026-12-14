@@ -138,11 +138,11 @@ def test_title_case_headings_and_months_are_not_names():
 CSS = "body{margin:0;font:16px/20px sans-serif}.pills{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px}.pills span{width:90px;height:30px;border:1px solid #333;border-radius:15px}"
 
 
-def pillpage(n):
+def pillpage(n, wide=""):
     pills = "".join(f"<span>Pill {i}</span>" for i in range(n))
     hero = f"<section data-fold='hero' style='padding:20px'><h1>Title</h1><div class='pills'>{pills}</div></section>"
     more = "<section data-fold='b' style='padding:20px'><p>Body words.</p></section>"
-    return f"<!doctype html><html><head><style>{CSS}</style></head><body><main>{hero}{more}</main></body></html>"
+    return f"<!doctype html><html><head><style>{CSS}{wide}</style></head><body><main>{hero}{more}</main></body></html>"
 
 
 @pytest.fixture(scope="module")
@@ -150,6 +150,9 @@ def serve():
     with tempfile.TemporaryDirectory() as d:
         for n in (4, 7, 6):                     # 390 px fits 3 pills of 92 px a row: 4 leaves one alone, 7 leaves one alone, 6 is full
             (Path(d) / f"p{n}.html").write_text(pillpage(n))
+        # wide pills (140 px): two fit a row at 390, a third wraps. Three chips wrap 2 + 1; two chips wrap 1 + 1 (a pair, not a lone pill)
+        for n in (3, 2):
+            (Path(d) / f"w{n}.html").write_text(pillpage(n, ".pills span{width:140px}"))
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -166,15 +169,15 @@ def serve():
             t.join(5)
 
 
-def pill(serve, n):
+def pill(serve, n, prefix="p"):
     try:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             p.chromium.launch(headless=True).close()
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"chromium cannot launch: {str(e).splitlines()[0][:100]}")
-    url = f"{serve}/p{n}.html"
-    c = Ctx(project=Path("/nonexistent"), path=f"/p{n}.html", key="x", ptype="money", cfg={}, html=urlopen(url).read().decode(), url=url, status=200)
+    url = f"{serve}/{prefix}{n}.html"
+    c = Ctx(project=Path("/nonexistent"), path=f"/{prefix}{n}.html", key="x", ptype="money", cfg={}, html=urlopen(url).read().decode(), url=url, status=200)
     run_check(c, CHECKS["layout.card-orphan"])
     return c.lines[-1]
 
@@ -188,6 +191,12 @@ def test_a_lone_pill_on_the_last_row_fails_at_390(serve):
 def test_a_full_last_row_of_pills_passes(serve):
     ln = pill(serve, 6)
     assert ln.level == "OK" and "1 pill row(s)" in ln.what, ln.text()
+
+
+def test_three_chips_wrapping_two_and_one_fail_but_a_pair_does_not(serve):
+    ln = pill(serve, 3, "w")
+    assert ln.level == "FAIL" and "3 pills, one alone on the last row after a row of 2" in ln.what, ln.text()
+    assert pill(serve, 2, "w").level == "OK"
 
 
 # ---- 2.8.5 review fixes ----------------------------------------------------------------------------------------

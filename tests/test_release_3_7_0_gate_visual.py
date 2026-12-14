@@ -116,6 +116,14 @@ PAGES.update({
                            "<text x='20' y='45' font-size='14'>Short line</text></svg></section>"),
     "of-html-fill": page(f"<section><div style='width:140px;background:#dde;padding:8px'><p style='white-space:nowrap'>{LONGLINE}</p></div></section>"),
     "of-html-fill-ok": page(f"<section><div style='width:140px;background:#dde;padding:8px'><p>{LONGLINE}</p></div><span style='background:#ffd'>A short marked phrase</span></section>"),
+    # a bordered card that holds a tinted panel: the text runs past the card's border, so the panel must not decide the box (a hard fail)
+    "of-card-panel": page(f"<section><div style='width:200px;border:2px solid #000;padding:8px'><div style='background:#eef;padding:4px'>"
+                          f"<p style='white-space:nowrap'>{LONGLINE}</p></div></div></section>"),
+    "of-card-panel-ok": page("<section><div style='width:300px;border:2px solid #000;padding:8px'><div style='background:#eef;padding:4px'>"
+                             f"<p>{LONGLINE}</p></div></div></section>"),
+    # the text fits the bordered card but runs past the tinted panel inside it: still a warning
+    "of-card-panel-warn": page(f"<section><div style='width:400px;border:2px solid #000;padding:8px'><div style='width:100px;background:#eef;padding:4px'>"
+                               f"<p style='white-space:nowrap'>{LONGLINE}</p></div></div></section>"),
     # a floating bar 12 px from the top, over the first heading
     "hdr-float": page("<section><h1 style='margin:0'>Title under the bar</h1><p>Words.</p></section>",
                       "<header style='position:fixed;top:12px;left:5%;right:5%;height:60px;background:#fff'><a href='/'>Home</a></header>"),
@@ -137,6 +145,14 @@ def test_text_past_a_filled_html_box_is_a_warning_and_a_wrapped_one_passes(run):
     ln = run("of-html-fill", "layout.text-overflow")
     assert ln.level == "WARN" and "html box" in ln.what, ln.text()
     assert run("of-html-fill-ok", "layout.text-overflow").level == "OK"
+
+
+def test_text_past_a_bordered_card_with_a_tinted_panel_inside_is_a_fail(run):
+    ln = run("of-card-panel", "layout.text-overflow")
+    assert ln.level == "FAIL" and "html box" in ln.what, ln.text()
+    assert run("of-card-panel-ok", "layout.text-overflow").level == "OK"
+    warn = run("of-card-panel-warn", "layout.text-overflow")
+    assert warn.level == "WARN" and "html box" in warn.what, warn.text()
 
 
 def test_content_under_a_floating_bar_a_little_below_the_top_fails(run):

@@ -30,21 +30,36 @@ PROBE_JS = r"""
     let a = n.parentElement, clip = null;
     // walk from the text up to the box; an element that clips or scrolls on the way (overflow other than visible) is what the text is
     // measured against: a scrolling table wrapper, an ellipsis label or a carousel slide shows part of its text on purpose
-    let soft = false;
     while (a && a !== main && !bordered(a) && !filled(a)) { if (!clip && clips(a)) clip = a; a = a.parentElement; }
     if (!a || a === main || !vis(a)) continue;
-    soft = !bordered(a);
-    if (!clip && clips(a)) clip = a;
-    const s = cs(a);
-    const r = R(a), bl = parseFloat(s.borderLeftWidth) || 0, br = parseFloat(s.borderRightWidth) || 0;
-    if (clip && clip !== a) continue;      // the clipping element sits between the text and the box: the box is not what the text runs past
-    if (cs(n.parentElement).textOverflow === 'ellipsis' || (clip === a && ['auto', 'scroll'].includes(cs(a).overflowX))) continue;   // ellipsis or a scroller: cut on purpose
-    // above the box: a clipping ancestor (a carousel) that hides part of this text means it is only partly shown: leave it
-    let hidePart = false;
-    for (let u = a.parentElement; u && u !== main && !hidePart; u = u.parentElement) if (clips(u)) { const c = R(u); hidePart = q.right > c.right + 1 || q.left < c.left - 1; }
-    if (hidePart) continue;
-    const over = Math.max(r.left + bl - q.left, q.right - (r.right - br));
-    if (over > 1.5 && q.right > 0 && q.left < innerWidth) out.overflow.push({text: t, by: Math.round(over), kind: 'html', soft, box: (a.className && a.className.baseVal === undefined ? String(a.className) : a.tagName.toLowerCase()).slice(0, 30)});
+    // A bordered box is the card the text must stay in, even when a tinted panel sits inside it (a hard fail). A fill alone counts
+    // only when no bordered box holds the text, or when the text is still inside the bordered box but past the panel (a warning).
+    const cands = [];
+    if (bordered(a)) cands.push({a, clip, soft: false});
+    else {
+      let b = a, bclip = clip || (clips(a) ? a : null);
+      for (b = a.parentElement; b && b !== main && !bordered(b); b = b.parentElement) if (!bclip && clips(b)) bclip = b;
+      if (b && b !== main && vis(b)) cands.push({a: b, clip: bclip, soft: false});
+      cands.push({a, clip, soft: true});
+    }
+    for (const c of cands) {
+      let a = c.a, clip = c.clip;
+      const soft = c.soft;
+      if (!clip && clips(a)) clip = a;
+      const s = cs(a);
+      const r = R(a), bl = parseFloat(s.borderLeftWidth) || 0, br = parseFloat(s.borderRightWidth) || 0;
+      if (clip && clip !== a) continue;      // the clipping element sits between the text and the box: the box is not what the text runs past
+      if (cs(n.parentElement).textOverflow === 'ellipsis' || (clip === a && ['auto', 'scroll'].includes(cs(a).overflowX))) continue;   // ellipsis or a scroller: cut on purpose
+      // above the box: a clipping ancestor (a carousel) that hides part of this text means it is only partly shown: leave it
+      let hidePart = false;
+      for (let u = a.parentElement; u && u !== main && !hidePart; u = u.parentElement) if (clips(u)) { const c = R(u); hidePart = q.right > c.right + 1 || q.left < c.left - 1; }
+      if (hidePart) continue;
+      const over = Math.max(r.left + bl - q.left, q.right - (r.right - br));
+      if (over > 1.5 && q.right > 0 && q.left < innerWidth) {
+        out.overflow.push({text: t, by: Math.round(over), kind: 'html', soft, box: (a.className && a.className.baseVal === undefined ? String(a.className) : a.tagName.toLowerCase()).slice(0, 30)});
+        break;
+      }
+    }
   }
   // SVG drawings: a <text> against the smallest stroked <rect> that holds its centre
   for (const svg of main.querySelectorAll('svg')) {
