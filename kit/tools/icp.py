@@ -95,7 +95,8 @@ def load(project) -> dict | None:
         state, info = approvals.status(Path(project) / "docs", "icp", str(p["n"]), approvals.icp_content(p)) if p["name"] else ("missing", None)
         p["approval"], p["approval_info"] = state, info
         if state == "ok":
-            p["confirmed"] = f"{'owner' if info.get('mode') != 'delegated' else 'owner, in chat'}, {str(info.get('at'))[:10]} ({info.get('id')})"
+            p["confirmed"] = (f"{'owner' if info.get('mode') != 'delegated' else 'owner, in chat'}, {str(info.get('at'))[:10]} ({info.get('id')})"
+                              + approvals.said_note(info))
     return doc
 
 
@@ -180,7 +181,14 @@ def status(project) -> tuple[str, str]:
     why = _not_approved(unconfirmed)
     if why:
         notes.append(why)
+    base += "".join(f"; profile {p['n']} was approved in chat{approvals_said(p['approval_info'])}" for p in conf
+                    if (p.get("approval_info") or {}).get("mode") == "delegated")
     return ("warn", base + "; " + "; ".join(notes)) if notes else ("ok", base)
+
+
+def approvals_said(info) -> str:
+    import approvals
+    return approvals.said_note(info).replace(" (said in chat: ", ", the owner's words: ").rstrip(")")
 
 
 def _not_approved(profs: list[dict]) -> str:

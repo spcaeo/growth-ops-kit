@@ -95,7 +95,8 @@ def design_json(ctx) -> dict:
     """The project's design.json (written by `growth design learn` and `growth design confirm`), or {}. What the gate reads
     from it (its map and the site's own names) is only the part the OWNER approved (growth approve design): a design.json
     nobody approved, or edited after approval, reads as empty and ctx.cache["design_unapproved"] says why (printed by the
-    gate). A site map written by hand in growth.json "design" needs no approval."""
+    gate). A site map written by hand in growth.json "design" needs no approval (growth.json is the owner's own settings), and
+    neither does a design.json from an older kit (only a "map", no "learned" note): it predates approvals and is read as before."""
     if "design_json" not in ctx.cache:
         d = {}
         try:
@@ -107,7 +108,9 @@ def design_json(ctx) -> dict:
             import approvals
             docs = getattr(ctx, "docs", None) or ctx.project / "docs"
             state, info = approvals.status(docs, "design", "design", approvals.design_content(d))
-            if state != "ok":
+            if state != "ok" and approvals.design_is_legacy(d) and state in ("missing", "tampered"):
+                ctx.cache["design_legacy"] = True      # kit 3.2-3.6 map: read as before; doctor A7c says the owner can sign it
+            elif state != "ok":
                 ctx.cache["design_unapproved"] = (
                     "design.json holds a learned design the owner has not approved, so the gate ignores it and reads only meaning and growth.json: "
                     + approvals.explain(state, info, "design.json", "growth approve design"))

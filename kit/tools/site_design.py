@@ -370,20 +370,26 @@ def status(project) -> tuple[str, str]:
     note = house_components_note(project)
     if state != "ok":
         import approvals
+        if approvals.design_is_legacy(d) and state in ("missing", "tampered"):
+            return "warn", ("design.json from an older kit: the gate reads its map as before; the owner can sign it with "
+                            "growth approve design" + (f"; {note}" if note else ""))
         if not d.get("learned"):
             st, what = "todo", "the site's design is not learned and approved by the owner yet (design.json)"
         else:
             st, what = "todo", approvals.explain(state, info, "design.json (the learned design)", "growth approve design")
     elif not isinstance(cal, dict):
-        st, what = "todo", f"design approved by the owner ({info.get('id')}), not calibrated on known-good pages yet"
+        import approvals
+        st, what = "todo", f"design approved by the owner ({info.get('id')}{approvals.said_note(info)}), not calibrated on known-good pages yet"
     elif cal.get("suspects"):
         st, what = "todo", (f"calibration on {cal.get('on')}: {len(cal['suspects'])} detector(s) SUSPECT on known-good pages "
                             f"({', '.join(cal['suspects'][:5])}): map the concept, or file a kit issue, then calibrate again")
     elif not note:
-        return "ok", (f"design approved by the owner ({info.get('id')}) and calibrated on {len(cal.get('pages') or [])} known-good page(s) "
+        import approvals
+        return "ok", (f"design approved by the owner ({info.get('id')}{approvals.said_note(info)}) and calibrated on {len(cal.get('pages') or [])} known-good page(s) "
                       f"on {cal.get('on')}: no suspect detector")
     else:
-        st, what = "todo", f"design approved and calibrated; {note}"
+        import approvals
+        st, what = "todo", f"design approved{approvals.said_note(info)} and calibrated; {note}"
         note = ""
     if note:
         what += f"; {note}"
