@@ -176,7 +176,7 @@ def find_rules(lines, cfg=None) -> Rules:
     for n, s, _ in units:
         for g in regs:
             if re.search(rf"(?<![\w-]){re.escape(g)}(?![\w-])", s) and (g in extra or RULE_WORD.search(s)):
-                (r.courts if g in COURTS else r.regulators).setdefault(g, n)
+                (r.courts if g in COURTS or g in extra else r.regulators).setdefault(g, n)
         if re.search(r"\b(?:Circuit|appeals? court)\b", s) is None and re.search(r"\bCourt of Appeals\b", s):
             r.courts.setdefault("Court of Appeals", n)
     for n, s, _ in units:

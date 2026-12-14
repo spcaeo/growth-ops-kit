@@ -2,6 +2,24 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.8.0 - 2026-12-14
+
+Fresh rules and an editor's eye (issue #135). A rules guide passed every earlier check, an independent AI review and the gate, and a human editor then found six faults in ten minutes: an intro that states a law's year and a per-message penalty with no source link, two different "checked" dates, no conclusion and no FAQ, a 14-line checklist printed twice, one piece of advice given in two sections, and two real legal changes (an appeals court ruling and a state attorney general opinion) that the page missed while it said "checked Dec 9". The kit now runs an editor's checks, and it searches for what changed in the rules a page states.
+
+What can change for a page that was READY under 3.7.0: `growth research reader` can now fail a draft that states laws or rules and has no changes sweep (the message says how: `growth research sweep <folder> --save`), a draft whose intro states a year, money figure or percentage with no source link on a rules page, a draft that says two different check dates, a draft that prints one list twice or gives one sentence of advice in two sections, and a draft that lacks the wrap-up or the FAQ its shape asks for. A page that states no rules is never failed by the sweep, and an intro figure on such a page is only a note.
+
+### Stage 6b: what changed recently (#135)
+- **`growth research sweep <page folder> [--save [--force]]`.** Finds the rule sources the draft relies on with a generic detector (statute and regulation citations such as `47 U.S.C. 227`, `47 CFR`, `S.C. 2010, c. 23`, `Fla. Stat.`, `SB 140`, `Bill C-27`, `Regulation (EU)`; named laws that end in Act, Law, Rule, Regulation, Code, Directive, with the acronym in brackets learnt from the page; courts and regulators from a built-in list plus `growth.json` `research.rule_markers`; US states, provinces, countries and the EU named beside a rule) and prints the search plan for the last 24 months: for each law a court ruling this year and last year, an appeals court ruling, the regulator's order, a new rule and a news search; for each place its attorney general's opinion and its amendments. `--save` writes `research/stage-6b-changes-sweep.md` and never overwrites a file with rows filled in unless `--force`. No web calls. A page with no rule sources prints "no rule sources found: no sweep needed".
+- **`growth research reader` checks the sweep** when the draft relies on rules: no sweep file, `Swept:` empty or not a date, `Status` not done, fewer dated searches than one per law and one per place named with a rule (at least 3), a change whose primary text is not a saved raw file, or a change with no place in the draft and no reason, are problems. A page that says it was checked on a date later than `Swept:` is a problem ("sweep again or change the date"). `Swept:` older than 30 days is a note. The depth line gains `changes sweep: done <date>, N searches, M changes` (or `not needed`). Folders made before 3.8.0 are swept the same way.
+
+### Editor checks (#135)
+- **`growth research editor <page folder>`**, also run by `growth research reader`: (1) a year, money figure or percentage in the intro with no source link in its sentence or paragraph (a problem on a page that states rules, a note otherwise or when no brand file is found; a number that is in `BRAND.md` is the business's own and passes); (2) more than one distinct "as of / checked / updated / reviewed" date in the prose; (3) a list that repeats another list (a linked list, then the same lines in a copy box; table first columns count); (4) a sentence of advice given in two sections; (5) a missing wrap-up or FAQ for the page's shape and a FAQ question that repeats a heading. Every message names the lines and says to move, merge or link, never to delete depth.
+- **Every page shape says whether it needs a wrap-up and a FAQ**: a `<!-- shape-ending: wrap-up=yes|no faq=yes|optional|no -->` block and a new "The ending" part in all 15 shape files (shapes 1.1.0). A brief may say `FAQ: none - <why>`.
+
+### Reviewers and the book
+- **`kit/checklists/draft-review.md`**: what an independent reviewer reads for, in order, ending with "would a human editor flag this in ten minutes?". Stage 9 and the Checks of the deep-research playbook point to it.
+- **Deep-research playbook 0.6.0** adds stage 6b, the editor checks, the ending and FAQ plan in the stage 8 brief, and the new Done-when lines; the skill lists stage 6b. Lessons 13.9 "Checked is not current: sweep for changes" and 13.10 "An editor's ten-minute read".
+
 ## 3.7.0 - 2026-12-14
 
 Grow, never shrink, and every open issue closed. A rebuilt page can no longer lose the depth that earns its rankings, and all 29 open issues are fixed (#58, #69, #76, #81, #82, #83, #99 to #116, #119, #120, #123, #131, #132).
