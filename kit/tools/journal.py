@@ -13,7 +13,7 @@ is a plain file (no server):
   journal/INDEX.md              every page with open questions and due re-checks
 
   growth journal add  --page /pricing --kind finding --tag pricing --title "..." --text "..." \\
-                                [--page /other] [--source "..."] [--recheck 2026-12-15]
+                                [--page /other] [--source "..."] [--recheck 2026-12-15] [--by operator]
   growth journal ask  --page /pricing --tag pricing "Question for the owner" [--recheck ...]
   growth journal answer J0007 "The owner's answer"   # the owner only: goes through growth approve answer (their own terminal)
   growth journal done J0007 "what was done"
@@ -26,12 +26,15 @@ is a plain file (no server):
   growth journal due [--days 0]       # re-checks due today (or within N days)
   growth journal open                 # open questions, all pages
   growth journal render               # rebuild pages/*.md and INDEX.md
+Who signs an entry: --by (on add, ask, action and run), else the GROWTH_ACTOR environment variable, else "lead", so a journal
+that several agents write to shows who filed each row.
 A new finding starts OPEN and stays open (ev.open-findings fails on one older than 7 days) until `journal close`.
 Kinds: finding, question, decision, run, note, owner-action (things only the owner can do, kept as a separate list). Status: open, answered, done.
 """
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -170,12 +173,19 @@ def attach_fingerprint(e, url=""):
     fingerprint.attach(e, CFG, PROJECT, SITE_REPO if CFG.get("site_repo") else None, url)
 
 
+def actor(a=None) -> str:
+    """Who signs a new entry (#119): --by, else the GROWTH_ACTOR environment variable, else "lead" (the old behaviour).
+    One short word or name, so a reviewer reading the journal can tell which agent filed a row."""
+    who = " ".join(str(getattr(a, "by", "") or os.environ.get("GROWTH_ACTOR", "")).split())[:40]
+    return who or "lead"
+
+
 def cmd_add(a, kind=None, text=None):
     a.recheck = check_date(a.recheck)
     e = {"id": None, "at": now(), "kind": kind or a.kind, "pages": norm_pages(a.page), "tags": a.tag or [],
          "title": a.title or (text or a.text or "")[:90], "text": text or a.text or "", "source": a.source or "",
          "status": "open" if (kind or a.kind) in ("question", "owner-action", "finding") else ("open" if a.recheck else "done"),
-         "recheck_on": a.recheck or "", "by": "lead"}
+         "recheck_on": a.recheck or "", "by": actor(a)}
     attach_fingerprint(e, getattr(a, "url", "") or "")
     e = records.journal_add(PROJECT, lambda jid: {**e, "id": jid})     # the id is taken inside the write transaction
     render(e["pages"])
@@ -289,7 +299,7 @@ def cmd_run(a):
         e = {"id": rid, "at": run["at"], "kind": "run", "pages": run["pages"], "tags": tags,
              "title": a.title or f"{a.engine} ({market}): {a.query[:70]}", "text": a.summary or "",
              "source": str(rf.relative_to(PROJECT)), "status": "open" if a.recheck else "done", "recheck_on": a.recheck or "",
-             "by": "lead", "named": a.named or "", "market": market, "response_sha256": sha, "capture_method": method,
+             "by": actor(a), "named": a.named or "", "market": market, "response_sha256": sha, "capture_method": method,
              **({"locale": loc["locale"]} if loc else {})}
         if "fp" in fp:
             e["fp"] = fp["fp"]
@@ -427,6 +437,7 @@ def main():
         s.add_argument("--source")
         s.add_argument("--recheck")
         s.add_argument("--url", default="", help="the page's preview address, read for its fingerprint when there is no build_dir")
+        s.add_argument("--by", default="", help="who files this entry (default: the GROWTH_ACTOR environment variable, else lead)")
         if name == "add":
             s.add_argument("--kind", default="finding", choices=["finding", "decision", "note", "question"])
             s.add_argument("--text", default="")
@@ -441,10 +452,12 @@ def main():
     s.add_argument("--market"); s.add_argument("--settings"); s.add_argument("--query", required=True)
     s.add_argument("--locale", help="the locale the question was asked in (growth.json market.locales; default the primary); --market defaults to its country")
     s.add_argument("--response-file"); s.add_argument("--response"); s.add_argument("--title")
+    s.add_argument("--by", default="", help="who files this entry (default: GROWTH_ACTOR, else lead)")
     s.add_argument("--url", default=""); s.add_argument("--summary"); s.add_argument("--named"); s.add_argument("--recheck")
     s.add_argument("--capture-method", help="how the answer was captured: browser, api, copied, ... (default: response-file or typed-inline)")
     s = sub.add_parser("action"); s.add_argument("task"); s.add_argument("--page", action="append")
     s.add_argument("--tag", action="append"); s.add_argument("--due"); s.add_argument("--why"); s.add_argument("--source")
+    s.add_argument("--by", default="", help="who files this action (default: GROWTH_ACTOR, else lead)")
     sub.add_parser("actions")
     s = sub.add_parser("show"); s.add_argument("page")
     s = sub.add_parser("due"); s.add_argument("--days", type=int, default=0)
