@@ -58,6 +58,7 @@ TOOLS = {
     "owner_journal": ("tools/owner_journal.py", "the owner's journal as one page to look at"),
     "url_guard": ("tools/url_guard.py", "Stop-hook guard: no preview URL is shown to the owner before it is READY"),
     "agent_models": ("tools/agent_models.py", "Stop-hook guard: every helper agent runs on the model its role calls for"),
+    "wait_loops": ("tools/wait_loops.py", "Stop-hook guard: no wait loop on `pgrep -f` that matches its own command line (wait on a pid or a done-file)"),
     "brief": ("tools/brief.py", "write the brief a helper agent gets for one page (rules, playbook steps, owner instructions)"),
     "store": ("tools/store.py", "the project's one database (state/growth.db): info, events, sync"),
     "kits": ("tools/kits.py", "the micro kits: tools, job kinds and each page type's pipeline"),
