@@ -23,7 +23,7 @@ DOCTOR = Path(__file__).resolve().parent / "doctor.py"
 def doctor_steps() -> list[tuple[str, str]]:
     """[("A1", "Understand the business and site"), ...] in doctor's order."""
     seen: dict[str, str] = {}
-    for sid, title in re.findall(r'^\s*row\("(A\d+b?) ([^"]+)"', DOCTOR.read_text(), re.M):     # a step may report from several branches
+    for sid, title in re.findall(r'^\s*row\("(A\d+[a-z]?) ([^"]+)"', DOCTOR.read_text(), re.M):     # a step may report from several branches
         seen.setdefault(sid, title)
     return list(seen.items())
 
@@ -80,7 +80,7 @@ def waiting_for(sid: str, cfg: dict) -> str:
 
 
 def sync(project, results, cfg: dict | None = None) -> bool:
-    """results: [(step name as doctor prints it, state "OK  "|"BUSY"|"TODO"|"FAIL", result line)]. Ticks done steps with the
+    """results: [(step name as doctor prints it, state "OK  "|"BUSY"|"WARN"|"TODO"|"FAIL", result line)]. Ticks done steps with the
     line as proof, un-ticks the others. Returns True when the list changed. Does nothing when there is no setup task."""
     project = Path(project)
     cfg = cfg if cfg is not None else json.loads((project / "growth.json").read_text())
@@ -97,7 +97,7 @@ def sync(project, results, cfg: dict | None = None) -> bool:
             step = next((s for s in task["steps"] if s["what"].split(" ", 1)[0] == sid), None)
             if step is None:
                 continue
-            done = st.strip() in ("OK", "BUSY")
+            done = st.strip() in ("OK", "BUSY", "WARN")
             wait = "" if done else waiting_for(sid, cfg)
             new = "done" if done else ("waiting" if wait else "todo")
             proof = f"doctor {st.strip()}: {what}"[:240]

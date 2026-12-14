@@ -8,13 +8,13 @@ DOCTOR = (ROOT / "kit" / "tools" / "doctor.py").read_text()
 
 
 def doctor_steps():
-    return re.findall(r'^\s*row\("(A\d+b?) ', DOCTOR, re.M)
+    return re.findall(r'^\s*row\("(A\d+[a-z]?) ', DOCTOR, re.M)
 
 
 def test_the_skill_table_has_a_row_for_every_doctor_step():
     steps = doctor_steps()
     assert len(steps) >= 12
-    table = set(re.findall(r"^\| (A\d+b?) ", SKILL, re.M))
+    table = set(re.findall(r"^\| (A\d+[a-z]?) ", SKILL, re.M))
     assert not set(steps) - table, f"doctor steps missing from the onboard skill: {sorted(set(steps) - table)}"
 
 
