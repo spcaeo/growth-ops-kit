@@ -1,6 +1,6 @@
 ---
 title: Lessons
-version: 2.4.0
+version: 2.5.0
 updated: 2026-12-14
 license: CC BY 4.0
 ---
@@ -810,6 +810,10 @@ research (rule 27).
 **What went wrong.** The same guide had five more faults an editor saw at once and no check looked for: the intro stated a law's year and a penalty with no source link nearby, two different "as of" dates in the intro, no conclusion and no FAQ, a 14-line checklist printed twice (a linked list, then the same lines in a copy box), and one piece of advice given in two sections. Each earlier check looked at a rule of the rulebook; none read the page the way an editor does. The page was also what 3.7.0 asked for (deep, nothing cut), so the faults were not cut-down depth: they were the page not being edited.
 **The guard.** `growth research editor <page folder>` (also run by `growth research reader`) checks the intro's facts for a source link, the page for one check date, lists and advice for repeats, and the ending and FAQ against the page's shape (every shape now says whether it needs a wrap-up and a FAQ). Each message says to move, merge or link, never to delete depth. Reviewers read with `kit/checklists/draft-review.md`, which ends with the question that found all of it: would a human editor flag this in ten minutes?
 
+### 13.11 Restored is not new: same idea, other words
+**What went wrong.** After 3.8.0, four reworked drafts passed `growth research editor` and an independent reviewer still sent each back for the same fault: restored or added text that said the body again in other words (14 Dec 2026). One idea ("the control system keeps the alarm logic, the tool only delivers the text") was said five times: in the opening, a short-answer list, a process section, a limits section and a FAQ answer. A FAQ answer pasted from the old page re-said two body paragraphs. A whole restored section re-said every other section and even said "as the section above says". A legal ruling was summarised in four places, each with the same safe default. The 3.8.0 check only matched sentences that were nearly identical, so every rewording passed.
+**The guard.** `growth research editor` (also run by `growth research reader`) now reads sentences by their content words, with the page's own topic words left out, and reports: two sentences in different sections that say the same idea; an idea said in three or more sections; a section where most sentences repeat other sections; "as the section above says"; and any FAQ answer that repeats a section. A checklist line that links to the section with the detail is a pointer, not a repeat. Each message says: give the idea one home and link to it from the other places; merge the one new detail, never drop depth. The tool cannot see a repeat that shares no words, so the reviewer still reads for it (`kit/checklists/draft-review.md`).
+
 ---
 
 ---
@@ -898,6 +902,7 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-14 | 2.5.0 | Added 13.11 (restored is not new: the same idea in other words). |
 | 2026-12-14 | 2.4.0 | Added 13.9 (checked is not current: sweep for what changed in the rules a page states) and 13.10 (an editor's ten-minute read). |
 | 2026-12-14 | 2.3.0 | Added 13.8: rebuilt ranking pages shrank to a fraction of their words and read like an FAQ; a rebuild now keeps what the live page earns. |
 | 2026-12-10 | 2.2.0 | Added 13.7: page shapes, so a writer does not guess what each kind of page must hold, and the snags of two fast trials. |

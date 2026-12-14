@@ -434,7 +434,7 @@ def test_the_plan_names_the_regulator_the_page_names_beside_a_law():
 
 # ---- the release itself -----------------------------------------------------------------------------------------------------------------
 def test_the_release_files_and_sizes():
-    assert (ROOT / "kit" / "VERSION").read_text().split()[0] == "3.8.0"
+    assert tuple(map(int, (ROOT / "kit" / "VERSION").read_text().split()[0].split("."))) >= (3, 8, 0)
     for f in ("research.py", "research_text.py", "research_rules.py", "research_editor.py", "research_fresh.py"):
         assert len((ROOT / "kit" / "tools" / f).read_text().splitlines()) < 1000, f
     pb = (ROOT / "book" / "playbooks" / "deep-research.md").read_text()

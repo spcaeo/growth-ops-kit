@@ -1,13 +1,13 @@
 ---
 title: The page rulebook
-version: 3.8.0
+version: 3.8.1
 updated: 2026-12-14
 license: CC BY 4.0
 ---
 
 # The page rulebook
 
-**Version 3.8.0 (generic edition) · 14 Dec 2026.**
+**Version 3.8.1 (generic edition) · 14 Dec 2026.**
 
 The standing rules for creating, changing and publishing any page of a website. Most of them started as a correction
 an owner made after a real mistake. Each rule says why it exists.
@@ -426,6 +426,7 @@ apply" or "the stack has no adapter yet, so rule 98 is checked by hand". "Not in
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-14 | 3.8.1 | The editor catches the same idea said again in other words: a paraphrased repeat across sections, an idea said in three or more sections, a section that only repeats, and a FAQ answer that repeats a section. No new rule number; it runs inside `growth research editor` and `growth research reader`. |
 | 2026-12-14 | 3.8.0 | Fresh rules and an editor's eye: `growth research sweep` (stage 6b) looks for what changed in the rules a page states, and `growth research editor` runs an editor's checks on the draft (sourced intro facts, one date, no list or advice said twice, a wrap-up and a FAQ as the shape asks). No new rule number; both run inside `growth research reader`. |
 | 2026-12-14 | 3.7.0 | Grow, never shrink: rule 28 now decides depth from the page's own data (what it earns, what wins, its shape) and allows a cut only with a data reason (`growth research depth-kept`). Rule 162 adds `intl.own-text` (locale copies need their own text). Rule 54 adds `links.read-next-topic` (WARN). Rule 27 starts the buyer part from the project's customer profiles (`ev.icp-profile`, WARN). Rule 50: no BreadcrumbList on the site root. Rule 156: the kit's house components are required unless `house_components` is false. Rule 158a measures text past its box at 1366. |
 | 2026-12-04 | 3.2.0 | New rule 163: short paragraphs (60 words at most), each internal page linked once, a FAQ only for questions the sections do not answer, and a re-read heading outline (`words.paragraph-length`, `links.once`, `faq.no-repeat`). |
