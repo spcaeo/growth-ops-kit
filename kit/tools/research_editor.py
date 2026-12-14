@@ -71,7 +71,7 @@ def _has_link(text: str, anchors: set[str]) -> bool:
 
 def intro_problems(lines, rules: bool, brand: str | None, today: dt.date) -> tuple[list[str], list[str]]:
     """(problems, notes): a figure in the intro (H1 to the first H2) with no link in its sentence or paragraph. A problem when the page states
-    rules (a legal page must source its opening facts); a note otherwise, and when the brand file is missing (an own number cannot be told apart)."""
+    rules (a legal page must source its opening facts, with or without a brand file); a note otherwise."""
     anchors = {T.slug(x.text.lstrip("# ")) for x in lines if x.kind in ("h2", "h3")}
     paras: dict[int, list] = {}
     for x in lines:
@@ -92,10 +92,9 @@ def intro_problems(lines, rules: bool, brand: str | None, today: dt.date) -> tup
     shown = msgs[:MAX_SHOWN] + ([f"and {len(msgs) - MAX_SHOWN} more intro facts with no source link"] if len(msgs) > MAX_SHOWN else [])
     if not shown:
         return [], []
-    if rules and brand is not None:
-        return shown, []
-    why = " (no BRAND.md found, so an own number cannot be told from a rule's)" if rules else " (the page states no rules, so this is a note)"
-    return [], [m + why for m in shown]
+    if rules:
+        return shown, []                                        # a legal page sources its opening facts, with or without a brand file
+    return [], [m + " (the page states no rules, so this is a note)" for m in shown]
 
 
 # ---- 2. one date ------------------------------------------------------------------------------------------------------------
@@ -209,10 +208,19 @@ def _units(lines):
             for u in [plain] + (clauses if len(clauses) > 1 else []):
                 if re.search(r"[\[\]]|^[\"“‘']", u):
                     continue
+                if _term_list(u):
+                    continue
                 w = [T.stem(t) for t in T.words(u)]
                 if len(w) >= 5 and len(set(w)) >= 4:                       # a run of one repeated word is filler, not advice
                     out.append((x.n, x.sec, x.title, u, T.content(u), tuple(w), frozenset(re.findall(r"\d[\d,.]*\d|\d", u))))
     return out
+
+
+def _term_list(u: str) -> bool:
+    """A short list of fixed terms ('stop, quit, end, revoke, opt out, cancel'): a reference, not advice. Four or more comma parts of at most
+    two words each."""
+    parts = [p for p in re.split(r",|\bor\b|\band\b", u) if p.strip()]
+    return u.count(",") >= 3 and len(parts) >= 4 and all(len(p.split()) <= 2 for p in parts)
 
 
 def repeated_advice(lines) -> list[str]:

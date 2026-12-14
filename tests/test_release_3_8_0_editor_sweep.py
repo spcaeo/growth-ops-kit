@@ -219,11 +219,17 @@ def test_the_page_own_number_in_the_brand_file_is_not_flagged(tmp_path):
     assert not any("1991" in p for p in report(folder)[0] + report(folder)[1])
 
 
-def test_with_no_brand_file_an_intro_figure_is_only_a_note(tmp_path):
+def test_on_a_rules_page_an_intro_figure_is_a_problem_with_or_without_a_brand_file(tmp_path):
     folder = make(tmp_path, bad_draft())
     (tmp_path / "BRAND.md").unlink()
     problems, notes, _ = report(folder)
-    assert not any("'1991'" in p for p in problems) and any("'1991'" in n and "BRAND.md" in n for n in notes)
+    assert any("'1991'" in p for p in problems) and any("'$500'" in p for p in problems)
+
+
+def test_a_short_list_of_fixed_terms_repeated_as_a_reference_is_not_advice_said_twice(tmp_path):
+    draft = good_draft().replace("## Section 3", "## Section 3\n\nHonor every stop word: stop, quit, end, revoke, opt out, cancel, unsubscribe.\n\n## Section 3b").replace(
+        "A record that shows", "Words that count as an opt-out: stop, quit, end, revoke, opt out, cancel, unsubscribe.\n\nA record that shows")
+    assert not [p for p in report(make(tmp_path, draft))[0] if "same advice" in p]
 
 
 def test_an_anchor_link_in_the_same_paragraph_sources_the_intro_fact(tmp_path):
