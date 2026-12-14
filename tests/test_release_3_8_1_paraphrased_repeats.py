@@ -361,7 +361,7 @@ def test_the_book_and_checklist_mention_the_new_check():
     assert "13.11" in (ROOT / "book" / "lessons.md").read_text()
     assert "in other words" in (ROOT / "book" / "playbooks" / "deep-research.md").read_text()
     assert "in any words" in (ROOT / "kit" / "checklists" / "draft-review.md").read_text()
-    assert (ROOT / "kit" / "VERSION").read_text().strip() >= "3.8.1"
+    assert tuple(map(int, (ROOT / "kit" / "VERSION").read_text().split()[0].split("."))) >= (3, 8, 1)
 
 
 def test_a_summary_heading_that_goes_on_after_its_first_words_is_still_a_summary():

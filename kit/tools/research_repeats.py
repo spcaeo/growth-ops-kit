@@ -34,7 +34,7 @@ CLUSTER_SECTIONS = 3          # an idea in this many sections is said too often
 ONLY_REPEATS = 0.7            # a section where this share of its sentences match other sections adds nothing new
 ONLY_REPEATS_WORDS = 60       # ...and has at least this many words
 ONLY_REPEATS_SENTENCES = 3
-TOPIC_SHARE = 0.5 # a word in more than this share of the sections is the page's topic, not an idea
+TOPIC_SHARE = 0.75            # a word in more than this share of the sections is the page's topic, not an idea (at 0.5 a short page lost its main nouns)
 TOPIC_MIN_SECTIONS = 5        # the share rule needs this many sections (a small page has no spare words to drop)
 BACK_REFERENCE = re.compile(r"(?i)\bas\s+(?:the\s+|this\s+)?(?:[\w'-]+\s+){0,5}?(?:above|below)\s+(?:says|states|explains|notes|shows|describes|covers)\b|\bas\s+(?:mentioned|noted|said|described|explained|covered|discussed)\s+(?:above|earlier|before|already|in\s+the\s+(?:section|part)\s+(?:above|before))\b|\bas\s+noted\s+above\b")
 CHANGES_SECTIONS = re.compile(r"(?i)\b(?:what\s+changed|recent\s+changes?|latest\s+changes?|change\s?log|release\s+notes|what'?s\s+new|timeline|updates?)\b")      # a dated list of changes says the page's changes again on purpose
@@ -67,7 +67,8 @@ def _stem(w: str) -> str:
 
 
 def _cw(s: str) -> frozenset:
-    return frozenset(_stem(w) for w in T.words(s) if w not in T.SMALL and not w.isdigit() and len(w) > 1)
+    ws = (re.sub(r"['’]s?$", "", w) for w in T.words(s))       # "panel's" and "panels'" are "panel"
+    return frozenset(_stem(w) for w in ws if w not in T.SMALL and not w.isdigit() and len(w) > 1)
 
 
 def _similar(a: U, b: U) -> int:
@@ -96,9 +97,6 @@ def _sections(lines):
     summary = {s for s, t in titles.items() if E.SUMMARY_SECTIONS.match(t) or CHANGES_SECTIONS.search(t)}
     body = [s for s in titles if s not in source and s not in faq]
     wrap = {body[-1]} if body and E.WRAP.search(titles[body[-1]]) else set()
-    first_words = sum(len(x.text.split()) for x in lines if x.sec == 1 and x.kind in ("prose", "list", "table"))
-    if first_words <= E.SHORT_FIRST:
-        summary.add(1)                                           # a short first section is a summary placed on top
     return source, faq, wrap, summary
 
 
