@@ -67,6 +67,7 @@ TOOLS = {
     "pace": ("tools/pace.py", "the shared pacer: growth pace google blocks until your turn (20 to 30 s for all agents); --robot pauses 10 minutes"),
     "lock": ("tools/lock.py", "take a lock (shared-code, owner-preview); growth lock status shows who holds what"),
     "unlock": ("tools/unlock.py", "give a lock back"),
+    "session_lock": ("tools/session_lock.py", "the interactive-session lock of a scheduled run: take, beat, release, check (clears a stale one), status, clear"),
     "lane": ("tools/lane.py", "builder lanes: growth lane open <path> --agent NAME | list | url | rebuild | check | close (own worktree, own port, own preview server)"),
     "runner": ("tools/runner.py", "(also: growth run) the machine runner: takes the board's machine jobs and runs them side by side under the browser pool and a load guard"),
     "fold_plan": ("tools/fold_plan.py", "fold-by-fold detail plan for a page (rule 36h)"),

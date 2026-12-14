@@ -304,6 +304,12 @@
       "slider"
     ]
   },
+  "automation": {
+    "_help": "jobs: scheduled jobs the owner chose, each with a why (growth doctor A8). interactive_lock: the folder a person's session holds so a scheduled run stays read-only (true for state/interactive.lock, or a path); `growth wizard --repair` then installs the hooks that take it, refresh it and remove it. lock_stale_minutes: a lock with no sign of life for this long, or whose session is gone, is stale: a scheduled run clears it (growth session_lock check) and growth doctor A16 warns.",
+    "jobs": [],
+    "interactive_lock": "",
+    "lock_stale_minutes": 30
+  },
   "links": {
     "not_text": [],
     "_not_text": "Regex alternatives for a site's own menu, contents or badge link classes that are not running text (rule 36c, links.blue)."
