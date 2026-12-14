@@ -94,7 +94,7 @@ def rechecks_release(ctx):
 
 @check("ev.fact-sources", "5", what="every stat, number, regulation and study on the page is the project's own claim (BRAND.md) or a fact row read within 90 days on a real page by browser or raw text, never from a chat or a Google results page", needs="live")
 def fact_sources(ctx):
-    items = fact_sources_mod.page_stats(ctx.root(), domx)
+    items = fact_sources_mod.page_stats(ctx.root(), domx, ctx.cfg)
     if not items:
         ctx.ok("no stat, number, regulation or study on the page that needs a source")
         return

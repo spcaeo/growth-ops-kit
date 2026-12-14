@@ -47,6 +47,11 @@ Research is data the gate reads, not a file that only has to exist. Before the f
   price). Read every view the page offers and file one row per view. Every read of a page is saved in its own file under
   `research/raw/`, so a second read the same day never changes the copy an earlier fact was filed against; a fact filed
   against the wrong copy is filed again in place with `growth research fact ... --replace <index>`.
+- `ev.fact-sources` asks for a source for every number on the page, except numbers inside `<code>`, `<pre>` or `<kbd>`, inside
+  an element with `aria-live`, and inside an element that has an attribute named in `growth.json`
+  `research.counter_attributes` (for example `["data-count"]`): a widget's live counter or a date in a code sample is no
+  claim. A vendor who writes a number as a word ("up to ten conversations") covers the page's "10": zero to twenty,
+  "a dozen" and "twenty-four" style words are read as digits.
 - A section with no rows says why: `growth research none <path> --key <key> paa "no People also ask box"`.
 
 `growth research plan <path> --key <key>` writes the plan's target searches from the record, and `growth brief` puts the

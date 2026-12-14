@@ -126,14 +126,31 @@ def without_contact(sentence: str) -> str:
     return sentence
 
 
-def page_sentences(root, domx) -> list[tuple[str, bool]]:
+CODE_TAGS = ("code", "pre", "kbd")
+
+
+def not_a_claim(n, cfg=None) -> bool:
+    """An element whose text is no claim (#109): code, a preformatted block or keys; a live region (aria-live, other than off:
+    a widget's counter such as "15 of 15 messages"); or an element carrying one of the project's counter attributes
+    (growth.json research.counter_attributes, for example ["data-count"])."""
+    if getattr(n, "tag", None) in CODE_TAGS or (n.get("aria-live") or "").strip().lower() not in ("", "off"):
+        return True
+    mine = research_cfg(cfg).get("counter_attributes") or []
+    return any(str(a).strip().lower() in n.attrs for a in mine if str(a).strip())
+
+
+def page_sentences(root, domx, cfg=None) -> list[tuple[str, bool]]:
     """[(sentence, is_prose)] of the page's main text: no nav, header or footer chrome, no breadcrumb, no byline, no copyright
-    line, no hidden text, and nothing that is only link text (a sitemap list, a menu). A heading is not prose."""
+    line, no hidden text, no code sample or widget counter (not_a_claim), and nothing that is only link text (a sitemap list,
+    a menu). A heading is not prose."""
     main = domx.main(root)
+    skip = lambda x: not_a_claim(x, cfg)
     picked = []
     for n in main.iter():
         if n.tag not in BLOCKS or domx.in_chrome(n):
             continue
+        if any(getattr(a, "tag", None) and skip(a) for a in [n, *n.ancestors()]):
+            continue                        # code, a live counter: the numbers in it are no claims
         if domx.in_example(n):
             continue                        # a drawn example screen: "You owe $42.10" is part of the picture, not a claim
         if any(a.tag == "address" for a in [n, *n.ancestors()]):
@@ -142,7 +159,7 @@ def page_sentences(root, domx) -> list[tuple[str, bool]]:
             continue
         if any(c is not n and c.tag in BLOCKS for c in n.iter()):
             continue                        # an outer block (a list item that holds paragraphs): its inner blocks are read instead
-        t = domx.text(n, skip_examples=True)              # a drawn example inside a block is no stat either
+        t = domx.text(n, skip_examples=True, skip=skip)              # a drawn example inside a block is no stat either
         # a list or table item's own counter ("01 monday.com support ...", "12 Curia ..."): a numbered item, not a stat
         first = next((c for c in n.children if not isinstance(c, str) or c.strip()), None)
         if (n.tag == "li" or (first is not None and not isinstance(first, str) and re.fullmatch(r"\s*\d{1,3}[.)]?\s*", domx.text(first) or ""))):
@@ -158,7 +175,7 @@ def page_sentences(root, domx) -> list[tuple[str, bool]]:
         if t and not (BYLINE_TEXT.match(t) and len(t) < 90):
             picked.append((t, not n.tag.startswith("h") or len(n.tag) != 2))
     if not picked:
-        picked = [(domx.text(main), True)]
+        picked = [(domx.text(main, skip=skip), True)]
     out = []
     for t, prose in picked:
         for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“(])", t):
@@ -176,10 +193,34 @@ def num_key(s) -> str | None:
     return n.rstrip("0").rstrip(".") if "." in n else n
 
 
+WORD_NUMBERS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+                "eighteen": 18, "nineteen": 19, "twenty": 20}
+# "twenty-four" is 24 (a tens word, a hyphen or space, a ones word): read as one number, never as 20 and 4 (#123)
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_ONES = {k: v for k, v in WORD_NUMBERS.items() if 1 <= v <= 9}
+WORD_NUM = re.compile(r"(?<![\w-])(?:(" + "|".join(_TENS) + r")[- ](" + "|".join(_ONES) + r")|a dozen|(" + "|".join(WORD_NUMBERS) + r"))(?!\w|-(?:" + "|".join(_ONES) + r")\w)", re.I)
+
+
+def words_to_numbers(text: str) -> set[str]:
+    """The numbers written as English words, whole words only: 'ten' -> 10, 'a dozen' -> 12, 'twenty-four' -> 24 (never 20).
+    'often' and 'tenant' hold the letters of 'ten' but are not the word. 'one' is read too, so a stat 1 is covered by 'one'."""
+    out = set()
+    for m in WORD_NUM.finditer(str(text)):
+        if m.group(1):
+            out.add(str(_TENS[m.group(1).lower()] + _ONES[m.group(2).lower()]))
+        elif m.group(3):
+            out.add(str(WORD_NUMBERS[m.group(3).lower()]))
+        else:
+            out.add("12")
+    return out
+
+
 def numbers_in(text: str) -> set[str]:
-    """Every number written in the text, 1,000 and 1000 alike, 12.50 and 12.5 alike."""
+    """Every number written in the text, 1,000 and 1000 alike, 12.50 and 12.5 alike, and zero..twenty, 'a dozen' and
+    'twenty-four' written as words (#123): 'up to ten conversations' gives {'10'}."""
     t = re.sub(r"(?<=\d),(?=\d{3})", "", str(text))
-    return {num_key(m.group(0)) for m in re.finditer(r"\d+(?:\.\d+)?", t)}
+    return {num_key(m.group(0)) for m in re.finditer(r"\d+(?:\.\d+)?", t)} | words_to_numbers(t)
 
 
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? \d{4}\b|\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]* \d{4}\b")
@@ -209,10 +250,10 @@ def stats_in(sentence: str, prose: bool = True) -> list[dict]:
     return out
 
 
-def page_stats(root, domx) -> list[dict]:
+def page_stats(root, domx, cfg=None) -> list[dict]:
     """[{sentence, stats}] for each sentence that holds at least one stat."""
     res = []
-    for s, prose in page_sentences(root, domx):
+    for s, prose in page_sentences(root, domx, cfg):
         st = stats_in(s, prose)
         if st:
             res.append({"sentence": s, "stats": st})

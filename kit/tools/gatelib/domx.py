@@ -57,9 +57,10 @@ def in_example(n) -> bool:
     return any(getattr(a, "tag", None) and is_example(a) for a in [n, *n.ancestors()])
 
 
-def text(n, skip_examples=False):
+def text(n, skip_examples=False, skip=None):
     """Visible text; block elements are separated by a space so words of two blocks never run together. With
-    skip_examples, text inside a drawn example (is_example) is left out too."""
+    skip_examples, text inside a drawn example (is_example) is left out too; with skip (a function of a node), so is the
+    text inside every node it is true for."""
     if n is None:
         return ""
     parts = []
@@ -68,6 +69,8 @@ def text(n, skip_examples=False):
         if x.tag in SKIP and x is not n or "hidden" in x.attrs or re.search(r"display\s*:\s*none", x.get("style")):
             return
         if skip_examples and x is not n and is_example(x):
+            return
+        if skip and x is not n and skip(x):
             return
         block = x.tag not in INLINE
         if block:
