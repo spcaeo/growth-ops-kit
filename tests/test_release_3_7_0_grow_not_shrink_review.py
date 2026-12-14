@@ -205,11 +205,18 @@ def test_two_earning_sections_merged_under_a_new_heading_are_kept_when_the_merge
     assert len(p) == 2, p                                             # one 500-word section cannot keep two 740-word sections
 
 
-def test_a_section_rewritten_beyond_recognition_needs_the_moved_table_and_the_message_says_so(tmp_path):
+def test_a_section_rewritten_beyond_recognition_is_checked_by_reading_or_needs_the_moved_table(tmp_path):
+    # 3.7.0 review round 4: a rewrite under a new heading, as long as the live section or longer, with some of its own words, is a
+    # "check by reading" warning (words cannot tell it from padding); it was a FAIL "not in the draft" before
     secs = [deep_rewrite(i) for i in range(12) if i != 6] + [deep_rewrite(6, words=900, share=0.3, head="What happens on the big day")]
     secs += honest_sections()[-1:]
     f = folder(tmp_path, "nomove", draft(secs), cuts=GOOD_CUTS)
-    lost = [p for p in growth.depth_kept_report(f)[0] if "'Installation day step by step'" in p]
+    problems, _, warns, line = growth.depth_kept_report(f)
+    assert problems == [] and "12 of 12 earning sections kept (1 to check by reading)" in line, (problems, line)
+    assert [w for w in warns if w.startswith("check by reading: the live page's section 'Installation day step by step'")], warns
+    # shorter than the live section (600 of 740 words) and under a new heading: still not in the draft, and the message says so
+    short = [s for s in secs if "big day" not in s[0]] + [deep_rewrite(6, words=600, share=0.3, head="What happens on the big day")]
+    lost = [p for p in growth.depth_kept_report(folder(tmp_path, "nomove-short", draft(short), cuts=GOOD_CUTS))[0] if "'Installation day step by step'" in p]
     assert len(lost) == 1 and "Moved table (live section | draft section)" in lost[0] and "cannot be cut" in lost[0], lost
     moved = "| Installation day step by step | What happens on the big day |\n"
     ok = folder(tmp_path, "moved", draft(secs), cuts=GOOD_CUTS, moved=moved)
