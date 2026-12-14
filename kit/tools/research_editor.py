@@ -1,4 +1,4 @@
-"""An editor's ten-minute read of a page draft (kit 3.8.0). Library plus `growth research editor <page folder>`; no network.
+"""An editor's ten-minute read of a page draft (kit 3.8.0; the paraphrase checks of check 4 are kit 3.8.1). Library plus `growth research editor <page folder>`; no network.
 
 A rules guide passed every earlier check, an independent review and the gate. A human editor then found six faults in ten minutes.
 Five of them are checked here (the sixth, a missing recent change, is the changes sweep in research_fresh.py):
@@ -6,7 +6,8 @@ Five of them are checked here (the sixth, a missing recent change, is the change
   1. intro facts     a year, a money figure or a percentage in the intro with no source link in its sentence or paragraph
   2. one date        two different "as of" or "checked" dates in the prose
   3. the same list   a list that repeats another list (a linked list, then the same lines again in a copy box)
-  4. the same advice one sentence of advice said again in another section
+  4. the same advice one sentence of advice said again in another section (3.8.1: also said in other words, an idea said in 3+ sections, a section
+                     that only repeats, a FAQ answer that repeats a section: see research_repeats.py)
   5. the ending      a wrap-up and a FAQ as the page's shape asks (and no FAQ question that a heading already answers)
 
 Every message names the lines and says to MOVE, MERGE or LINK. None says to delete depth (3.7.0: grow, never shrink).
@@ -262,7 +263,8 @@ def _term_list(u: str) -> bool:
     return u.count(",") >= 3 and len(parts) >= 4 and all(len(p.split()) <= 2 for p in parts)
 
 
-def repeated_advice(lines) -> list[str]:
+def advice_pairs(lines) -> list[tuple]:
+    """The pairs of sentence units (see _units) that say the same advice almost word for word in two sections."""
     us = _units(lines)
     seen, out = set(), []
     for i in range(len(us)):
@@ -278,8 +280,13 @@ def repeated_advice(lines) -> list[str]:
             if not same:
                 continue
             seen.add((a[0], b[0]))
-            out.append(f"the same advice is given in two sections: line {a[0]} ('{a[2]}') says \"{a[3][:80]}\" and line {b[0]} ('{b[2]}') says \"{b[3][:80]}\". "
-                       "Say it once where the reader needs it and link to it from the other section (merge, never drop the depth)")
+            out.append((a, b))
+    return out
+
+
+def repeated_advice(lines) -> list[str]:
+    out = [f"the same advice is given in two sections: line {a[0]} ('{a[2]}') says \"{a[3][:80]}\" and line {b[0]} ('{b[2]}') says \"{b[3][:80]}\". "
+           "Say it once where the reader needs it and link to it from the other section (merge, never drop the depth)" for a, b in advice_pairs(lines)]
     return out[:MAX_SHOWN] + ([f"and {len(out) - MAX_SHOWN} more sentences said twice"] if len(out) > MAX_SHOWN else [])
 
 
@@ -378,6 +385,11 @@ def _editor_report(folder, draft, today, cfg, rules):
     problems += p
     notes += n
     problems += repeated_advice(lines)
+    import research_repeats as R
+    m = re.search(r"(?m)^#\s+(?!page details\b)(\S.*)$", text, re.I)
+    p, n = R.paraphrase_report(lines, m.group(1) if m else "", [(a[0], b[0]) for a, b in advice_pairs(lines)])
+    problems += p
+    notes += n
     p, n = ending_problems(folder, lines)
     return problems + p, notes + n
 
@@ -397,7 +409,7 @@ def main(argv=None) -> int:
         print(f"problem: {x}")
     for x in notes:
         print(f"note: {x}")
-    print(f"editor: {len(problems)} problem{'s' if len(problems) != 1 else ''}" if problems else "editor OK: the intro facts are sourced, one date, no list or advice said twice, the ending fits the shape")
+    print(f"editor: {len(problems)} problem{'s' if len(problems) != 1 else ''}" if problems else "editor OK: the intro facts are sourced, one date, no list or advice said twice (in the same words or other words), the ending fits the shape")
     return 1 if problems else 0
 
 
