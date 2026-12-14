@@ -363,6 +363,7 @@ def _render_notes(touched=None):
         es = sorted(by_page.get(paths.key(p), []), key=lambda e: e["id"])
         openq = [e for e in es if e["kind"] == "question" and e.get("status") == "open"]
         due = [e for e in es if e.get("recheck_on") and e.get("status") == "open"]
+        due_ids = {e["id"] for e in due}                  # shown under "Re-checks due": not again under their kind (#120)
         note = PAGES / f"{slug(p)}.md"
         if touched is None or p in touched or not note.exists():
             out = ["---", f"page: \"{p}\"", f"slug: {slug(p)}", f"updated: {now()}",
@@ -375,7 +376,7 @@ def _render_notes(touched=None):
                                ("Checks we ran (queries and responses)", [e for e in es if e["kind"] == "run"]),
                                ("Owner action items", [e for e in es if e["kind"] == "owner-action"]),
                                ("Answered and done questions", [e for e in es if e["kind"] == "question" and e.get("status") != "open"]),
-                               ("Notes", [e for e in es if e["kind"] == "note"])):
+                               ("Notes", [e for e in es if e["kind"] == "note" and e["id"] not in due_ids])):
                 out += [f"## {title}", ""] + ([fmt(e) for e in sel] or ["- none"]) + [""]
             atomic.write_text(note, kit_version.stamp_md("\n".join(out), "journal"))
         idx.append(f"| [[{slug(p)}]] | {len(es)} | {len(openq)} | {len(due)} | {es[-1]['at'] if es else ''} |")
