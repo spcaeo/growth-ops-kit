@@ -107,6 +107,10 @@ def _initials(name: str) -> str:
 
 def _law_name(prefix: str) -> str:
     toks = prefix.split()
+    for i in range(len(toks) - 1, 0, -1):                       # "Moore's Law and the Data Protection" (Act): the name starts after the "and"
+        if toks[i].lower() in ("and", "or") and toks[i - 1].lower().strip("’'s") in ("law", "laws", "rule", "rules", "code", "act", "acts", "regulation", "regulations"):
+            toks = toks[i + 1:]
+            break
     while toks and toks[0].lower().strip("’'s") in LEAD_STOP:
         toks.pop(0)
     while toks and toks[-1].lower() in ("of", "for", "and", "on", "to", "the", "in"):
@@ -201,7 +205,7 @@ def find_rules(lines, cfg=None) -> Rules:
             r.citations.setdefault(c, n)
         for m in LAW.finditer(s):
             name = _law_name(m.group(1))
-            suffix = re.search(LAW_SUFFIX, m.group(0)).group(0)
+            suffix = re.findall(LAW_SUFFIX, m.group(0)[:m.end(1) - m.start() + 12])[-1]          # the word that ends the name ("Moore's Law and the Data Protection Act": Act)
             full = f"{name} {suffix}".strip() if name else ""
             ac = m.group(2) or ""
             one = len(name.split()) == 1

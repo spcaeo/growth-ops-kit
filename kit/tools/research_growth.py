@@ -140,7 +140,7 @@ def draft_start(text: str) -> int:
 
 
 LIVE_EXT = (".md", ".markdown", ".html", ".htm", ".txt")
-NOT_A_PAGE = re.compile(r"(?i)review|notes?\b|what-changed|ledger|stamp|readme|changelog|log\b")   # the team's own working files, never the page
+NOT_A_PAGE = re.compile(r"(?i)(?<![a-z])(?:review|notes?|what-changed|ledger|stamp|readme|changelog|log)(?![a-z])")   # the team's own working files, never the page
 LIVE_NAME = re.compile(r"(?i)(?:^|[^a-z])live(?:[^a-z]|$)")
 
 

@@ -272,6 +272,11 @@ def date_claims(lines: list[L], today: dt.date) -> list[dict]:
                 a = AFTER.match(sent, m.end())
                 dpos = a.end() if a else m.end()
                 got = date_at(sent, dpos, today)
+                if not got and not re.search(r"[A-Za-z]", sent[:m.start()]):         # a stamp that names who did it: "Updated by Sam, December 9, 2026."
+                    by = re.match(r"\s*by\s+[^,.:;]{1,40}?(?:,\s*|\s+(?:on|in)\s+)", sent[m.end():])
+                    if by:
+                        dpos = m.end() + by.end()
+                        got = date_at(sent, dpos, today)
                 if not got or got[0] > today:
                     continue
                 before = sent[:m.start()]
@@ -281,8 +286,9 @@ def date_claims(lines: list[L], today: dt.date) -> list[dict]:
                 if re.search(r"(?i)as\s+of", m.group(0)):
                     tail = sent[_end_of_date(sent, dpos, today):]
                     ok = bool(SELF.search(clause)) or (standalone and len(re.findall(r"\w+", tail)) <= 1)
-                elif re.search(r"(?i)\bby\s+(?!us\b|our\b|the\s+editors?\b)", between):
-                    ok = False                                          # "confirmed by the FCC on ...": somebody else did it
+                elif not standalone and (re.search(r"(?i)\bby\s+(?!us\b|our\b|the\s+editors?\b)", between)
+                                         or re.match(r"(?i)\W*by\s+(?!us\b|our\b|the\s+editors?\b)", sent[_end_of_date(sent, dpos, today):])):
+                    ok = False                                          # "confirmed by the FCC on ..." / "reviewed on March 3, 2025 by the legislature": somebody else did it; a stamp ("Reviewed by counsel on ...") is still ours
                 else:
                     ok = (standalone or bool(PASSIVE.search(before + " ")) or bool(FIRST_PERSON.search(before + " ")) or bool(SELF.search(clause))
                           or (bool(EDITOR_VERB.match(m.group(0))) and bool(GENERIC_PASSIVE.search(before + " "))))

@@ -209,3 +209,30 @@ def test_when_one_regulator_is_on_the_page_it_goes_with_a_law_that_has_none_besi
 def test_with_two_regulators_and_none_beside_the_law_the_plan_still_says_regulator():
     r = find("The Mobile Consent Act (MCA) is a federal law about consent.\n\n## Other\n\nThe FCC writes rules. The FTC enforces the law.\n")
     assert "MCA" not in r.law_regulator and "MCA regulator order 2026" in fresh.plan(r, "message rules", TODAY)
+
+
+# ---- final review: stamps with a name, agents after the date, file names, two laws in a row ---------------------------------------------------------------
+@pytest.mark.parametrize("sent", ["Reviewed by legal counsel on December 9, 2026.", "Fact-checked by Jane Doe on Dec 9, 2026.", "Updated by Sam, December 9, 2026.",
+                                  "Checked December 9, 2026 by our team."])
+def test_a_stamp_that_names_who_did_it_is_still_a_check_date(sent):
+    assert claims(sent) == ["2026-12-09"], sent
+
+
+@pytest.mark.parametrize("sent", ["The state rules were reviewed on March 3, 2025 by the legislature.", "The rule was updated on March 3, 2025 by the agency.",
+                                  "The order was confirmed by the FCC on April 7, 2025."])
+def test_somebody_else_doing_it_before_or_after_the_date_is_not_a_check_date(sent):
+    assert claims(sent) == [], sent
+
+
+@pytest.mark.parametrize("name,skipped", [("blog-tcpa-checklist.md", False), ("catalog.md", False), ("dialog.md", False), ("customer-reviews.md", False),
+                                         ("review-notes.md", True), ("F001_review-notes.md", True), ("F001_what-changed.md", True), ("F001_numbers-ledger.md", True),
+                                         ("notes.md", True), ("README.md", True), ("server-log.txt", True)])
+def test_only_whole_words_make_a_file_a_team_note(name, skipped):
+    import research_growth as growth
+    assert bool(growth.NOT_A_PAGE.search(name.rsplit(".", 1)[0])) is skipped, name
+
+
+def test_a_law_named_after_another_is_found():
+    r = find("Moore's Law and the Data Protection Act both apply here as law.")
+    assert any(k.endswith("Data Protection Act") for k in r.laws), dict(r.laws)
+    assert not find("Moore's Law says chips double.").found
