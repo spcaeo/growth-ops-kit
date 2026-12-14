@@ -1,4 +1,4 @@
-"""3.6.2 (rule 158a): a wrapped inline post-meta line is not a card grid (#81); text past its box and content under the
+"""3.7.0 (rule 158a): a wrapped inline post-meta line is not a card grid (#81); text past its box and content under the
 sticky header, measured at 1366 as well, and for boxes drawn by a fill (#100). Small pages are served from a temp folder
 on a free 127.0.0.1 port; skipped when Playwright's chromium cannot launch."""
 import functools
