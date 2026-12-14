@@ -442,3 +442,27 @@ def test_the_new_files_name_no_client_product_or_site():
         assert not bad.search(f.read_text()), f
     for f in ("book/lessons.md", "book/playbooks/deep-research.md", "CHANGELOG.md"):
         assert not re.search("(?i)text" + "bolt|rak" + "esh", (ROOT / f).read_text()), f
+
+
+def test_a_run_of_one_repeated_word_is_filler_not_advice(tmp_path):
+    filler = " ".join(["word"] * 20)
+    draft = DETAILS + f"# T\n\nIntro.\n\n## One\n\n{filler}.\n\n## Two\n\n{filler}.\n"
+    assert not [p for p in report(make(tmp_path, draft, shape="hub-page"))[0] if "same advice" in p]
+
+
+def test_the_sweep_line_sits_on_the_depth_line_before_the_verdict(tmp_path):
+    folder = make(tmp_path, good_draft(checked=day(dt.date.today())))
+    sweep_file(folder, swept=dt.date.today().isoformat())
+    (folder / "research" / "stage-6b-changes-sweep.md").write_text(
+        (folder / "research" / "stage-6b-changes-sweep.md").read_text().replace("2026-12-09", dt.date.today().isoformat()))
+    lines = research.reader_check(folder)[1].splitlines()
+    assert lines[-2].startswith("depth: ") and lines[-2].endswith(f"changes sweep: done {dt.date.today()}, 3 searches, 0 changes")
+    plain = make(tmp_path / "b", DETAILS + "# T\n\nPlug in the alarm.\n\n## How\n\nSend a test.\n", shape="use-case-page")
+    assert research.reader_check(plain)[1].splitlines()[-2].endswith("changes sweep: not needed (the draft states no rules)")
+
+
+def test_the_editor_and_sweep_modules_are_in_a_micro_kit():
+    kits = json.loads((ROOT / "kit" / "kits.json").read_text())
+    text = json.dumps(kits)
+    for name in ("research_fresh", "research_editor", "research_rules", "research_text"):
+        assert f'"{name}"' in text, name
