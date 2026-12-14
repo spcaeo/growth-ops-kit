@@ -2,7 +2,9 @@
 """Owner-only approvals: `growth approve <what>`, and the log the gate checks (docs/approvals.jsonl).
 
   growth approve exception <check-id>            a growth.json design_exceptions entry (needs a why and an until date
-                                                 at most 30 days ahead; evidence and process checks can never be excused)
+                                                 at most 30 days ahead; evidence and process checks can never be excused).
+                                                 An entry may carry "routes": ["/privacy/", "/terms/"]: it then excuses the
+                                                 check on those pages only. No "routes" means the whole project, as before.
   growth approve decision <journal-id>           an owner decision filed in the journal (growth journal add --kind decision)
   growth approve browser [--name "Browser 1"]     the research browser (named here, or as recorded by growth wizard confirm)
   growth approve region [--seen "United States"] Google's results region (as read here, or as recorded by the wizard)
@@ -47,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import paths  # noqa: E402  (one form of a page path, shared with the page inventory)
 import records  # noqa: E402  (the one access layer for tasks, journal and verdicts)
 
 LOG_NAME = "approvals.jsonl"
@@ -255,6 +258,24 @@ def excusable(cid: str) -> bool:
     return not str(cid).startswith(NEVER_EXCUSED)
 
 
+def exception_routes(e: dict) -> list[str] | None:
+    """The exact pages an exception is limited to, in the inventory's own form (paths.key), or None for the whole project.
+    The list is part of the signed content, so adding, removing or editing a route after the owner approved it makes the
+    approval read "changed"."""
+    r = e.get("routes")
+    if r is None:
+        return None
+    if not isinstance(r, list):
+        return []
+    return sorted({paths.key(x) for x in r if isinstance(x, str) and x.strip().startswith("/")})
+
+
+def scope_text(e: dict) -> str:
+    """The effective scope in plain words, for the terminal, the log summary and the gate line."""
+    r = exception_routes(e)
+    return "the whole project" if r is None else "only " + ", ".join(r)
+
+
 def exception_problem(e: dict, approved_on: dt.date) -> str | None:
     """Why a design_exceptions entry may not be approved (or no longer counts): None when it is fine."""
     cid = e.get("check", "")
@@ -262,6 +283,11 @@ def exception_problem(e: dict, approved_on: dt.date) -> str | None:
         return f"{cid} is an evidence or process check; no exception can excuse it"
     if len(str(e.get("why") or "").strip()) < 10:
         return "an exception needs a reason ('why', 10 characters or more)"
+    if "routes" in e:
+        raw = e.get("routes")
+        if (not isinstance(raw, list) or not raw
+                or not all(isinstance(x, str) and x.strip().startswith("/") and "*" not in x for x in raw)):
+            return "'routes' must be a list of exact page paths such as [\"/privacy/\", \"/terms/\"] (no wildcards); leave it out for the whole project"
     try:
         until = dt.date.fromisoformat(str(e.get("until") or "")[:10])
     except ValueError:
@@ -271,15 +297,18 @@ def exception_problem(e: dict, approved_on: dt.date) -> str | None:
     return None
 
 
-def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None):
+def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None, route: str | None = None):
     """Does growth.json design_exceptions excuse check `cid` today? One answer for the gate and for READY.
 
-    ("ok", entry, why_line)    an entry for cid, approved by the owner (same content), until not passed and within 30 days
-                               of the approval, its task (if any) not done
+    ("ok", entry, why_line)    an entry for cid, approved by the owner (same content, scope included), until not passed and
+                               within 30 days of the approval, its task (if any) not done, and, when the entry names
+                               "routes", the checked page is one of them
     ("refused", entry, why)    an entry exists but does not count: evidence/process check, no approval, changed since,
-                               log tampered, no or too far 'until', date passed, task done
+                               log tampered, no or too far 'until', date passed, task done, page outside its routes
     ("none", None, "")         no entry names cid
-    task_done: a function(task_id) -> bool (docs/tasks.json), optional."""
+    task_done: a function(task_id) -> bool (docs/tasks.json), optional.
+    route: the checked page's path (any slash form). An entry with "routes" never matches without one (READY asks for the
+    whole project, so a scoped exception cannot excuse a blocked skip)."""
     mine = [e for e in (cfg or {}).get("design_exceptions") or [] if isinstance(e, dict) and e.get("check") == cid]
     if not mine:
         return "none", None, ""
@@ -305,7 +334,12 @@ def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None):
         if e.get("task") and task_done and task_done(e["task"]):
             why = f"the exception's task {e['task']} is done"
             continue
-        return "ok", e, f"{e['why'].strip()}{'; task ' + e['task'] if e.get('task') else ''}; owner approval {info.get('id')}"
+        scope = exception_routes(e)
+        if scope is not None and (not route or paths.key(route) not in scope):
+            why = f"the exception for {cid} covers {scope_text(e)}, not {paths.key(route) if route else 'the whole project'}"
+            continue
+        where = "" if scope is None else f"; scope {', '.join(scope)}"
+        return "ok", e, f"{e['why'].strip()}{'; task ' + e['task'] if e.get('task') else ''}{where}; owner approval {info.get('id')}"
     return "refused", mine[0], why
 
 
@@ -451,6 +485,10 @@ def approve_many(docs, items, tty=None) -> list:
     return out
 
 
+def _exception_summary(e: dict) -> str:
+    return f"design exception {e['check']} ({scope_text(e)}) until {e['until']}: {e['why'][:80]}"
+
+
 def pending_items(project, docs, today):
     """What waits for the owner: design exceptions with no (or a changed) approval, and a recorded research browser or
     Google region the owner has not confirmed. Items that cannot be approved (bad exception) are returned as problems."""
@@ -466,7 +504,7 @@ def pending_items(project, docs, today):
             problems.append(f"exception {e['check']}: {why}")
             continue
         items.append({"kind": "exception", "ref": e["check"], "content": e,
-                      "summary": f"design exception {e['check']} until {e['until']}: {e['why'][:80]}"})
+                      "summary": _exception_summary(e)})
     import wizard_state as ws
     import research_gate as gate
     for what in ("browser", "region"):
@@ -578,14 +616,23 @@ def main(argv=None, tty=None) -> int:
             raise SystemExit("growth approve exception <check-id>")
         cid = rest[0]
         cfg = _json(project / "growth.json")
-        e = next((x for x in cfg.get("design_exceptions") or [] if isinstance(x, dict) and x.get("check") == cid), None)
-        if e is None:
+        found = [x for x in cfg.get("design_exceptions") or [] if isinstance(x, dict) and x.get("check") == cid]
+        if not found:
             raise SystemExit(f"growth.json design_exceptions has no entry for {cid}")
-        why = exception_problem(e, today)
-        if why:
-            raise SystemExit("cannot approve: " + why)
-        approve(docs, "exception", cid, e, f"design exception {cid} until {e['until']}: {e['why'][:80]}",
-                json.dumps(e, indent=1, ensure_ascii=False), tty)
+        for e in found:
+            why = exception_problem(e, today)
+            if why:
+                raise SystemExit("cannot approve: " + why)
+        todo = [e for e in found if status(docs, "exception", cid, e)[0] != "ok"]
+        if not todo:
+            print(f"exception {cid} is already approved; nothing added")
+            return 0
+        if len(todo) == 1 or getattr(tty, "delegated", None):         # a delegated line must say so, so one by one
+            for e in todo:
+                approve(docs, "exception", cid, e, _exception_summary(e),
+                        f"Scope: {scope_text(e)}\n" + json.dumps(e, indent=1, ensure_ascii=False), tty)
+        else:
+            approve_many(docs, [{"kind": "exception", "ref": cid, "content": e, "summary": _exception_summary(e)} for e in todo], tty)
     elif what == "decision":
         if not rest:
             raise SystemExit("growth approve decision <journal-id>")
