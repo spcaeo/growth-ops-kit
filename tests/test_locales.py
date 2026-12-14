@@ -210,3 +210,39 @@ def test_every_locale_shares_the_one_google_door(tmp_path):
     assert r.returncode in (0, 3)
     r = growth_cmd(project, "pace", "google", "--locale", "de-DE", "--max-wait", "0")
     assert r.returncode == 2 and "no locale de-DE" in r.stderr
+
+
+def test_paa_updates_the_same_question_only_in_its_locale(tmp_path):
+    project = make_project(tmp_path, market={"primary_country": "US", "locales": FOUR})
+    growth_cmd(project, "research", "init", "/pm", "--key", "pm", check=True)
+    path = project / "research" / "pm-record.json"
+
+    def record(question, *options):
+        return growth_cmd(project, "research", "paa", "/pm", question, "--key", "pm",
+                          "--source", "https://search.example.com/?q=acme", *options, check=True)
+
+    first = record("Is Acme free?")
+    record("Is Acme free?", "--locale", "fr-CA")
+    second = record("IS  Acme free", "--declined", "Outside the scope")
+    rows = json.loads(path.read_text())["paa"]
+    assert [(row["locale"], row["status"]) for row in rows] == [("en-US", "declined"), ("fr-CA", "chosen")]
+    assert rows[0]["reason"] == "Outside the scope"
+    assert "added" in first.stdout and "updated" in second.stdout
+    assert "duplicate" not in growth_cmd(project, "research", "check", "/pm", "--key", "pm").stdout
+
+
+def test_paa_check_flags_old_duplicates_and_rerun_repairs_them(tmp_path):
+    project = make_project(tmp_path)
+    growth_cmd(project, "research", "init", "/pm", "--key", "pm", check=True)
+    path = project / "research" / "pm-record.json"
+    rec = json.loads(path.read_text())
+    rec["paa"] = [dict(question=q, status="chosen", source="https://search.example.com/")
+                  for q in ("Café?", "CAFE", " café ? ")]
+    path.write_text(json.dumps(rec))
+    result = growth_cmd(project, "research", "check", "/pm", "--key", "pm")
+    assert "paa[2]" in result.stdout and "duplicate" in result.stdout
+    growth_cmd(project, "research", "paa", "/pm", "Café", "--key", "pm", "--source", "https://search.example.com/",
+               "--answered-in", "Opening hours", check=True)
+    rows = json.loads(path.read_text())["paa"]
+    assert [row["question"] for row in rows] == ["Café", "CAFE"]
+    assert rows[0]["answered_in"] == "Opening hours"

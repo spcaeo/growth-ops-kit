@@ -213,6 +213,20 @@ def raw_problem(f, project=None) -> str | None:
 
 
 # ---- reading the record ---------------------------------------------------------------------------------------------
+def _primary_locale(cfg):
+    import locales
+    try:
+        return (locales.primary(locales.from_cfg(cfg)) or {}).get("locale", "")
+    except locales.LocaleError:
+        return ""  # the config check reports malformed locale lists
+
+
+def _paa_key(row, primary):
+    question = " ".join(str(row.get("question", "")).casefold().split()).rstrip("?").rstrip()
+    locale = str(row.get("locale") or primary).strip().replace("_", "-").lower()
+    return question, locale
+
+
 def problems(rec, today: dt.date, cfg: dict | None = None, project=None) -> list[str]:
     """What is wrong with the record itself: missing sections, facts without proof, stale reads, summary-only numbers, dates
     after today, rows with no source (project: the folder saved sources are read from; default: the current project)."""
@@ -264,7 +278,14 @@ def problems(rec, today: dt.date, cfg: dict | None = None, project=None) -> list
             out.append(f"vendor_facts[{i}]: source_url is not a web address")
         elif f["how_read"] == "raw" and raw_problem(f, project):
             out.append(f"vendor_facts[{i}] ({f['vendor']} {f['value']}): {raw_problem(f, project)}")
+    seen_questions = {}
+    primary = _primary_locale(cfg)
     for i, q in enumerate(rec.get("paa") or []):
+        key = _paa_key(q, primary)
+        if key in seen_questions:
+            out.append(f"paa[{i}]: duplicate question in paa[{seen_questions[key]}]; run growth research paa again to update it")
+        else:
+            seen_questions[key] = i
         if q.get("status") not in ("chosen", "declined") or not str(q.get("question", "")).strip():
             out.append(f"paa[{i}]: needs a question and a status chosen|declined")
         elif q["status"] == "declined" and len(str(q.get("reason", "")).strip()) < 8:
@@ -882,7 +903,19 @@ def _command(a):
         loc = _locale(a, CFG)
         if loc:
             row["locale"] = loc["locale"]
-        rec["paa"].append(row)
+        primary = _primary_locale(CFG)
+        key = _paa_key(row, primary)
+        rows = rec["paa"]
+        matches = [i for i, old in enumerate(rows) if _paa_key(old, primary) == key]
+        if matches:
+            rows[matches[0]] = row
+            for i in reversed(matches[1:]):
+                del rows[i]
+        else:
+            rows.append(row)
+        saved = save(PROJECT, a.key, rec).relative_to(PROJECT)
+        print(f"{'updated' if matches else 'added'} PAA question; saved {saved}")
+        return 0
     elif a.cmd == "ai":
         why = source_problem(a.source, PROJECT) or future(a.seen_on, today)
         if why:
