@@ -39,12 +39,24 @@ def _copy_line(j: dict) -> str:
         return ""
 
 
+LOCALIZE_STEPS = [
+    "  steps:",
+    "    1. write the copy at its own folder, with its own title, meta description, H1, canonical, lang and hreflang",
+    "    2. where the reader's country changes the answer, write that country's own content: prices and currency, laws and tax,",
+    "       examples, local tools, contact; research it with this locale's Google settings (growth research ... --locale <locale>)",
+    "    3. a copy with only its tags changed is folded by Google into its same-language sibling; do not hand it in",
+    "    4. run growth gate page <path> --url <preview> --only intl.own-text: it must not WARN or FAIL for a copy in the same language as another copy",
+]
+
+
 def describe(j: dict) -> str:
     lines = [f"job {j['id']}: {j['kind']}" + (f" {j['locale']}" if j.get("locale") else "") + (f" for {j['page']} ({j['page_type']}, key {j['page_key']})" if j["page"] else " (no page)"),
              f"  kit {j['kit']}, runs {j['way']}, for {j['runner']}",
              f"  what: {kits.jobs().get(j['kind'], {}).get('what', '')}"]
     if j.get("locale"):
         lines.append(f"  locale: {j['locale']} (growth.json market.locales)" + _copy_line(j))
+    if j["kind"] == "localize":
+        lines += LOCALIZE_STEPS
     if j["needs_info"]:
         lines.append("  needs (all done): " + ", ".join(f"{n['id']} {n['kind']}" for n in j["needs_info"]))
     res = j["resource"]

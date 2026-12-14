@@ -84,6 +84,7 @@ Paragraphs stay under 60 words. A step the reader asks about in a different orde
 
 ## Traps
 
+- **A long guide cut down to an FAQ.** A guide that ranks at 9,000 words stays deep: the brief states the target depth from the live page's words and the winning range, and a long page gets reading aids (a contents list, jump links, a short summary at the top of each long section), not cuts. Content moves, merges or gets deeper (a moved or rewritten section goes in the brief's Moved table); it is cut only with a data reason in the Cuts table.
 - **An FAQ that repeats the sections above.** An FAQ holds only questions the page did not answer. Delete, do not reword.
 - **Legal or medical rules taken from forums.** State a rule only from its official text. Say what you did not check.
   A health, legal or money guide is checked by a qualified person before it goes up.

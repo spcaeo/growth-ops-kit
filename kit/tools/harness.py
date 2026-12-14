@@ -110,6 +110,33 @@ def _merge_start_hook(hooks: dict, command: str) -> None:
                 h.setdefault("statusMessage", START_MESSAGE)
 
 
+LOCK_HOOKS = (("SessionStart", "session_lock take", "", "Taking the interactive-session lock"),
+              ("SessionEnd", "session_lock release", "", "Releasing the interactive-session lock"),
+              ("PostToolUse", "session_lock beat", "", "Refreshing the interactive-session lock"),
+              ("UserPromptSubmit", "session_lock beat", "", "Refreshing the interactive-session lock"))
+
+
+def lock_wanted(cfg: dict | None) -> bool:
+    """The project uses the interactive-session lock (growth.json automation.interactive_lock is set): issue #76."""
+    return bool(((cfg or {}).get("automation") or {}).get("interactive_lock"))
+
+
+def _merge_lock_hooks(hooks: dict, kit_root: Path) -> None:
+    """Add the four hooks that take, refresh and release the interactive-session lock (only when the project uses it). A hook that
+    is there already is kept; a kit path that moved is refreshed. Other hooks of the owner are never touched."""
+    for event, what, matcher, message in LOCK_HOOKS:
+        entries = hooks.setdefault(event, [])
+        command = f"{run_growth()} {what}".replace(str(KIT_ROOT), str(kit_root))
+        found = False
+        for entry in entries:
+            for h in entry.get("hooks", []):
+                if what in h.get("command", ""):
+                    found = True
+                    h["command"] = _refresh(h["command"], command)
+        if not found:
+            entries.append({**({"matcher": matcher} if matcher else {}), "hooks": [{"type": "command", "command": command, "statusMessage": message}]})
+
+
 def venv_python() -> str:
     return str(Path(os.environ.get("GROWTH_VENV") or Path.home() / ".growth-ops-kit" / "venv") / "bin" / "python")
 
@@ -206,6 +233,8 @@ def install(folder: Path, name: str, site: str, kit_root: Path = KIT_ROOT, permi
         if not post:
             del cfg_s["hooks"]["PostToolUse"]
         _merge_start_hook(cfg_s["hooks"], f"{run_growth()} update --on-start".replace(str(KIT_ROOT), str(kit_root)))
+        if lock_wanted(cfg or _project_cfg(folder)):
+            _merge_lock_hooks(cfg_s["hooks"], kit_root)
         if "statusLine" not in cfg_s:       # the owner watches the open task tick off at the bottom of the window (never replaced)
             cfg_s["statusLine"] = {"type": "command", "padding": 0, "command": status_command, "refreshInterval": REFRESH_SECONDS}
         elif "${GROWTH_KIT:-" in str(cfg_s["statusLine"].get("command", "")) and "statusline.py" in cfg_s["statusLine"]["command"]:
@@ -358,6 +387,12 @@ def check(project: Path, cfg: dict) -> list[tuple[str, str, str, str]]:
                 "a new session checks for a new kit version once a day and says what is new (turn off: growth update --off)"
                 if start and all(h.get("statusMessage") for h in start)
                 else "no `update --on-start` SessionStart hook (or no statusMessage), so a new kit version goes unnoticed", fix))
+    if lock_wanted(cfg):
+        have = {ev: any(w in h.get("command", "") for e in settings.get("hooks", {}).get(ev, []) for h in e.get("hooks", [])) for ev, w, _, _ in LOCK_HOOKS}
+        gap = [ev for ev, ok in have.items() if not ok]
+        out.append(("Interactive-session lock hooks", "ok" if not gap else "todo",
+                    "a session takes the lock at its start, refreshes it while it works and removes it at its end (growth session_lock)" if not gap
+                    else f"growth.json sets automation.interactive_lock but no `session_lock` hook runs at: {', '.join(gap)}, so a stale lock can shut scheduled runs out", fix))
     wok = workspace_ok(project, cfg)
     if wok is not None:
         out.append(("Workspace progress bar", "ok" if wok else "todo",

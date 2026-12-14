@@ -48,7 +48,7 @@ def load_tasks(project: Path) -> list:
 
 # Files the project setup itself edits (the setup task covers these and nothing else). Page files, in the project or in a
 # site checkout, always need a page task.
-SETUP_FILES = ("growth.json", "SETUP.md", "BRAND.md", "OWNER-RULES.md", "CLAUDE.md", ".gitignore", "docs/setup-state.json",
+SETUP_FILES = ("growth.json", "SETUP.md", "BRAND.md", "ICP.md", "OWNER-RULES.md", "CLAUDE.md", ".gitignore", "docs/setup-state.json",
                "setup-state.json", "docs/design.json", "design.json")
 SETUP_TITLE = "Project setup"
 

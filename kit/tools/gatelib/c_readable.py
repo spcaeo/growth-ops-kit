@@ -38,7 +38,7 @@ def paragraph_length(ctx):
         if w > 60:
             probs.append(f"{w} words: '{short(domx.text(n), 50)}'")
     ctx.verdict(probs, "every paragraph and list item is 60 words or fewer",
-                "split the paragraph where the idea turns, or tighten it; keep every fact and source link (rule 163)")
+                "keep the content: split the paragraph where the idea turns into two or more short ones; keep every fact and source link, and cut nothing a reader needs (rule 163)")
 
 
 @check("links.once", "163", types=("post",), what="an article links each internal page at most once from its running text", needs="live")
@@ -53,7 +53,7 @@ def links_once(ctx):
         seen[p] = seen.get(p, 0) + 1
     dup = [f"{p} linked {n} times" for p, n in sorted(seen.items()) if n > 1]
     ctx.verdict(dup, f"{len(seen)} pages linked from the text, each once",
-                "keep the most useful link to each page and turn the others into plain words (rule 163)")
+                "keep the most useful link to each page and turn the others into plain words; keep the sentences themselves (rule 163)")
 
 
 @check("faq.no-repeat", "163", types=TEXT_TYPES, what="no FAQ question repeats a section heading of the same page", needs="live")

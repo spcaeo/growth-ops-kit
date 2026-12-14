@@ -100,3 +100,30 @@ def test_parse_at_accepts_iso_with_offset_and_the_older_form_in_the_project_zone
     assert journal.parse_at("2026-11-19 06:48-05:00").utcoffset() == dt.timedelta(hours=-5)
     assert journal.parse_at("2026-11-19T11:48:00Z").utcoffset() == dt.timedelta(0)
     assert journal.parse_at("2026-11-19 06:48 UTC").utcoffset() == dt.timedelta(0)
+
+
+# ---- #119: who signs an entry ----------------------------------------------------------------------------------------------------
+def entries(proj):
+    return [json.loads(l) for l in (proj / "journal" / "entries.jsonl").read_text().splitlines() if l.strip()]
+
+
+def jrun_env(proj, extra, *args):
+    env = {k: v for k, v in os.environ.items() if k != "GROWTH_ACTOR"}
+    env.update({"GROWTH_PROJECT": str(proj), "PYTHONDONTWRITEBYTECODE": "1", **extra})
+    return subprocess.run([sys.executable, str(ROOT / "kit" / "tools" / "journal.py"), *args], capture_output=True, text=True, env=env, cwd=proj, timeout=120)
+
+
+def test_an_entry_is_signed_by_by_then_growth_actor_then_lead(demo_project):
+    assert jrun_env(demo_project, {}, "add", "--page", "/a", "--title", "plain").returncode == 0
+    assert jrun_env(demo_project, {"GROWTH_ACTOR": "operator"}, "add", "--page", "/a", "--title", "env").returncode == 0
+    assert jrun_env(demo_project, {"GROWTH_ACTOR": "operator"}, "add", "--page", "/a", "--title", "flag", "--by", "reviewer").returncode == 0
+    assert jrun_env(demo_project, {"GROWTH_ACTOR": "operator"}, "ask", "--page", "/a", "--by", "reviewer", "Which plan?").returncode == 0
+    assert {e["title"]: e["by"] for e in entries(demo_project)} == {"plain": "lead", "env": "operator", "flag": "reviewer", "Which plan?": "reviewer"}
+
+
+def test_a_recorded_run_is_signed_the_same_way(demo_project):
+    base = ["run", "--page", "/a", "--engine", "chatbot", "--query", "best boards", "--response", "Acme is named."]
+    assert jrun_env(demo_project, {}, *base).returncode == 0
+    assert jrun_env(demo_project, {"GROWTH_ACTOR": "operator"}, *base).returncode == 0
+    assert jrun_env(demo_project, {"GROWTH_ACTOR": "operator"}, *base, "--by", "reviewer").returncode == 0
+    assert [e["by"] for e in entries(demo_project) if e["kind"] == "run"] == ["lead", "operator", "reviewer"]

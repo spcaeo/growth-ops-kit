@@ -56,8 +56,13 @@ is not an answer; an open question goes to "Questions for the owner".
    market in `growth.json`.
 
 ### B. The buyer: who, at what level, and why now
-7. Who are the three to five buyer types (role, size, what they need done, the tool or mess they have now)? Which is
-   the most common and which the most valuable?
+Start from the project's customer profiles in `ICP.md` (flow step A2c), never from zero. Name the one profile this page
+serves in the dossier, in one line: `Profile: <name>` (the gate's `ev.icp-profile` reads it). Add only this page's own
+evidence (its searches, quotes and objections). A customer type in "Not a fit (do not target)" is never the page's target.
+A buyer type the profiles miss goes back into `ICP.md` for the owner to confirm, so the next page finds it.
+
+7. Which profiles from `ICP.md` search for this page (role, size, what they need done, the tool or mess they have now)?
+   Which is the most common and which the most valuable? Name the one the page serves.
 8. How far along is each: not looking yet; comparing; switching from another provider; setting up something new?
 9. Who reads (owner, office manager, a family member), and who signs?
 10. What happened this week that made them search (a failed job, a busy season, a move, a renewal)?

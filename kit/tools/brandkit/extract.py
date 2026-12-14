@@ -145,8 +145,10 @@ def _button(g, bg, role_hexes) -> dict:
 
 
 # ---- the whole generated brand ---------------------------------------------------------------------------------------------
-def build_generated(snaps: list[dict], scan: dict | None = None, brand_md: str = "", cfg: dict | None = None, base: str = "", read_on: str = "") -> dict:
-    """The generated brand from snapshots of 1 or more pages. `scan`: docs/brand-scan.json; `brand_md`: the text of BRAND.md."""
+def build_generated(snaps: list[dict], scan: dict | None = None, brand_md: str = "", cfg: dict | None = None, base: str = "", read_on: str = "",
+                    logo_svg: str = "") -> dict:
+    """The generated brand from snapshots of 1 or more pages. `scan`: docs/brand-scan.json; `brand_md`: the text of BRAND.md;
+    `logo_svg`: the text of the logo file when it is an SVG (its own colours count before the most-painted colour)."""
     ok = [s for s in snaps if "error" not in s and s.get("bg") is not None]
     cfg = cfg or {}
     out: dict = {"meta": {"base": base, "read_on": read_on, "pages": [s["url"] for s in ok], "errors": [f"{s['url']}: {s['error']}" for s in snaps if "error" in s]}}
@@ -157,12 +159,31 @@ def build_generated(snaps: list[dict], scan: dict | None = None, brand_md: str =
         cta_words += [c["text"] for c in (scan.get("findings") or {}).get("ctas", [])[:6]]
     out["name"], out["tagline"] = _names(ok, scan, cfg)
     if ok:
-        _colors(out, ok, cta_words)
+        _colors(out, ok, cta_words, logo_colors(ok, logo_svg))
         _typography(out, ok)
         _spacing_radius_shadow(out, ok)
         _logo(out, ok)
     out.update(_words(scan, brand_md, cfg))
     return {k: v for k, v in out.items() if v not in (None, {}, "")}
+
+
+SVG_COLOR = re.compile(r"""(?i)(?:fill|stroke|stop-color|color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))""")
+
+
+def svg_colors(svg: str) -> list[tuple[str, int]]:
+    """[(hex, times used)] of the strong colours an SVG paints with (greys, black and white left out), most used first."""
+    seen = Counter()
+    for m in SVG_COLOR.finditer(svg or ""):
+        h = C.to_hex(m.group(1)) if C.parse(m.group(1)) else ""
+        if h and C.chroma(h) >= 25:
+            seen[h] += 1
+    return sorted(seen.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def logo_colors(ok, logo_svg="") -> list[tuple[str, int]]:
+    """The logo's own strong colours: from the inline SVG in the header, or the SVG file it loads."""
+    cand = next((s["logo"] for s in ok if s.get("logo")), None) or {}
+    return svg_colors((cand.get("svg") or "") + "\n" + (logo_svg or ""))
 
 
 def _names(ok, scan, cfg):
@@ -175,7 +196,23 @@ def _names(ok, scan, cfg):
     return (leaf(name, "site", where) if name else None), (leaf(desc, "site", "the home page's description") if desc else None)
 
 
-def _colors(out, ok, cta_words):
+def pick_primary(logo, linkc, bgc) -> tuple[str, str] | None:
+    """No button was found: the primary colour is the logo's own colour (the one closest to the link colour first), else the
+    link colour, else the most painted strong colour (#114: a table header's green must not beat the logo and every link).
+    Returns (hex, why) or None."""
+    link = next((c["hex"] for c in linkc if C.chroma(c["hex"]) >= 25), None)
+    if logo:
+        near = [h for h, _n in logo if link and C.delta_e(h, link) <= 10]
+        if near:
+            return near[0], "no button was found: the logo's own colour, which the links use too"
+        return logo[0][0], "no button was found: the logo's own colour"
+    if link:
+        return link, "no button was found: the colour of the links"
+    sat = next((c for c in bgc + linkc if C.chroma(c["hex"]) >= 25), None)
+    return (sat["hex"], "no button was found: the most used strong colour") if sat else None
+
+
+def _colors(out, ok, cta_words, logo=()):
     bg = _page_bg(ok)
     pages = len(ok)
     bg_hex = C.to_hex(bg)
@@ -220,10 +257,10 @@ def _colors(out, ok, cta_words):
         role("primary", prim_hex, what)
         role("onPrimary", prim_g["color"], "the text colour on that button")
     else:
-        sat = next((c for c in bgc + linkc if C.chroma(c["hex"]) >= 25), None)
-        if sat:
-            prim_hex = sat["hex"]
-            role("primary", prim_hex, "no button was found: the most used strong colour")
+        picked = pick_primary(list(logo), linkc, bgc)
+        if picked:
+            prim_hex = picked[0]
+            role("primary", prim_hex, picked[1])
     if linkc:
         role("link", linkc[0]["hex"], "the colour of links inside text")
     brd = next((c for c in edgec if C.chroma(c["hex"]) < 30 and (not prim_hex or C.delta_e(c["hex"], prim_hex) > 10)), None)
@@ -387,22 +424,57 @@ def _logo(out, ok):
 
 
 # ---- words ---------------------------------------------------------------------------------------------------------------
-def parse_brand_md(text: str) -> dict:
-    """{"voice": [lines of section 8], "never": [words never to use, from section 7]} from BRAND.md; placeholders are dropped."""
-    voice, never = [], []
-    sec = ""
+def bullets(text: str) -> dict[str, list[str]]:
+    """{section number: [bullet, ...]} of a Markdown sheet: a bullet that wraps onto the next lines is read whole (#114), and
+    template placeholders (<fill in ...>) are dropped."""
+    out: dict[str, list[str]] = {}
+    sec, open_bullet = "", False
     for line in (text or "").splitlines():
-        m = re.match(r"^##\s+(\d+a?)\.", line)
+        m = re.match(r"^##\s+(\d+[a-z]?)\.", line)
+        if m:
+            sec, open_bullet = m.group(1), False
+            continue
+        clean = re.sub(r"<fill in[^>]*>", "", line).strip()
+        if re.match(r"^\s*[-*]\s+", line):
+            out.setdefault(sec, []).append(re.sub(r"^[-*]\s+", "", clean).strip())
+            open_bullet = True
+        elif not line.strip():
+            open_bullet = False                            # a blank line ends the bullet
+        elif open_bullet and clean and not line.lstrip().startswith(("#", "|", "<!--")):
+            out[sec][-1] = (out[sec][-1] + " " + clean).strip()
+        elif clean:
+            open_bullet = False
+    return out
+
+
+def parse_brand_md(text: str) -> dict:
+    """{"voice": [bullets of section 8], "never": [words never to use, from section 7], "owner": {field: (wording, source)}}
+    from BRAND.md; placeholders are dropped. "owner" holds the section 1a rows whose source is the owner ("owner, <date>")."""
+    b = bullets(text)
+    voice = [v for v in b.get("8", []) if len(v) > 2 and v.strip(" .")]
+    never = []
+    for line in b.get("7", []):
+        if re.search(r"(?i)words never to use", line):
+            tail = line.split(":", 1)[-1] if ":" in line else ""
+            never += [w.strip(" .\"'") for w in re.split(r"[,;]", tail) if w.strip(" .\"'")]
+    return {"voice": voice, "never": never, "owner": owner_rows(text)}
+
+
+def owner_rows(text: str) -> dict[str, tuple[str, str]]:
+    """{field: (wording, source)} of BRAND.md section 1a rows the owner gave ("owner, 2026-12-01" in the source cell)."""
+    out, sec = {}, ""
+    for line in (text or "").splitlines():
+        m = re.match(r"^##\s+(\d+[a-z]?)\.", line)
         if m:
             sec = m.group(1)
             continue
-        clean = re.sub(r"<fill in[^>]*>", "", line).strip()
-        if sec == "8" and clean.startswith("- ") and len(clean) > 4:
-            voice.append(clean[2:].strip())
-        if sec == "7" and re.search(r"(?i)words never to use", clean):
-            tail = clean.split(":", 1)[-1] if ":" in clean else ""
-            never += [w.strip(" .\"'") for w in re.split(r"[,;]", tail) if w.strip(" .\"'")]
-    return {"voice": [v for v in voice if v.strip(" .")], "never": never}
+        if sec != "1a" or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or "<fill in" in cells[1] or not cells[1] or not re.match(r"(?i)owner\b", cells[2]):
+            continue
+        out[cells[0]] = (cells[1], cells[2])
+    return out
 
 
 def _plain_regex(rx: str) -> str:
@@ -427,7 +499,8 @@ def _words(scan, brand_md, cfg) -> dict:
     if voice:
         out["voice"] = voice
     f = (scan or {}).get("findings") or {}
-    if f:
+    owner = md.get("owner") or {}
+    if f or owner:
         cta: dict = {}
         mc = f.get("main_cta")
         if mc:
@@ -437,8 +510,6 @@ def _words(scan, brand_md, cfg) -> dict:
             cta["others"] = leaf(others, "site", "docs/brand-scan.json")
         if f.get("booking_links"):
             cta["booking"] = leaf(f["booking_links"][0]["url"], "site", "docs/brand-scan.json", provider=f["booking_links"][0].get("provider", ""))
-        if cta:
-            out["cta"] = cta
         contact: dict = {}
         co = f.get("company") or {}
         if co.get("legal_names"):
@@ -452,6 +523,36 @@ def _words(scan, brand_md, cfg) -> dict:
             contact["phones"] = leaf([p["phone"] for p in f["phones"]], "site", "docs/brand-scan.json")
         if f.get("social"):
             contact["social"] = leaf([{"network": s["network"], "url": s["url"]} for s in f["social"]], "site", "docs/brand-scan.json")
+        _owner_facts(owner, contact, cta)
+        if cta:
+            out["cta"] = cta
         if contact:
             out["contact"] = contact
     return out
+
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _owner_facts(owner: dict, contact: dict, cta: dict) -> None:
+    """BRAND.md section 1a rows the owner gave win over docs/brand-scan.json (#114: the scan can hold old or cut values)."""
+    def ev(src):
+        return f"BRAND.md section 1a ({src})"
+    for field, (wording, src) in owner.items():
+        low = field.lower()
+        if low.startswith("legal name"):
+            contact["legal_name"] = leaf(wording, "site", ev(src))
+        elif low.startswith(("registered", "postal", "address")):
+            contact["address"] = leaf(wording, "site", ev(src))
+        elif low.startswith("phone"):
+            phones = [p.strip() for p in re.split(r"[;,]| / ", wording) if re.search(r"\d{3}", p)]
+            if phones:
+                contact["phones"] = leaf(phones, "site", ev(src))
+        elif low.startswith("booking"):
+            url = re.search(r"https?://\S+", wording)
+            if url:
+                cta["booking"] = leaf(url.group(0).rstrip(".,)"), "site", ev(src))
+    mails = [e for field, (wording, _s) in owner.items() if field.lower().startswith(("email", "other emails")) for e in EMAIL.findall(wording)]
+    if mails:
+        srcs = sorted({s for field, (_w, s) in owner.items() if field.lower().startswith(("email", "other emails"))})
+        contact["emails"] = leaf(list(dict.fromkeys(mails)), "site", ev(", ".join(srcs)))

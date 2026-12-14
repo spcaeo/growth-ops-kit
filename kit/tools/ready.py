@@ -2,9 +2,16 @@
 """The golden rule: never share a page URL with the owner before it is 100% approved and checked.
 
   growth ready <path> --type money|core|hub|post --key <key>    # check one page
+  growth ready <path> ... --url http://127.0.0.1:3701 --repo ../wt/page-b   # a page built in its own worktree, on its own preview server
   growth ready --list                                           # what is READY now
   growth ready --batch pages.txt [--jobs 3] [--stale-only]      # many pages side by side ("<path> <type> <key>" a line)
   growth ready --batch ledger --stale-only                      # re-check every page in the ledger that is not READY now
+
+--url is the preview address of THIS page (default growth.json preview_url) and --repo the worktree that serves it (default
+preview_repo). Two pages built at the same time each have their own: pass both, so each is checked against its own build. Before
+the gate runs, the page is fetched once: when its canonical address is another page's, ready stops ("the preview at X serves
+/a, not /b") instead of reading the wrong build. ready also refuses a worktree with uncommitted or untracked (not ignored)
+changes, with or without build_dir: the page is READY only for committed code.
 
 A page is READY only when the full gate, run on the one preview address (growth.json preview_url) against the
 worktree that serves it (growth.json preview_repo), shows 0 FAIL. That includes the status of every internal link (growth.json link_check_cap, default 200), the independent review (rule 109),
@@ -115,6 +122,48 @@ def dirty_files(repo):
     return files
 
 
+def dirty_problem(repo):
+    """Why the worktree cannot stand for committed code: it has uncommitted or untracked (not ignored) changes (#100). None when
+    it is clean, or when there is no git checkout to ask. Files a build rewrites by itself (dirty_ok) do not count."""
+    if repo is None or not (Path(repo) / ".git").exists():
+        return None
+    dirty = dirty_files(repo)
+    if dirty:
+        return (f"the preview worktree has {len(dirty)} uncommitted or untracked change(s) (first: {dirty[0]}): "
+                "commit them (or ignore them in .gitignore, or list a file the build itself rewrites in growth.json "
+                "ready.dirty_ok), build, then run growth ready again")
+    return None
+
+
+def served_path_problem(url, path):
+    """The page is fetched once: when its canonical address names another page, the preview serves another page's build (#101).
+    None when it matches, has no canonical, or cannot be read (the gate reports an unreachable preview itself)."""
+    import fetch_rule
+    import paths
+    import urllib.request
+    from urllib.parse import urlsplit
+    try:
+        fetch_rule.assert_may_fetch(url)
+    except SystemExit:
+        return None                      # the live host of a no-crawl site: the gate refuses it with its own words
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "GrowthReady/1.0 (read-only)"}), timeout=20) as r:
+            html = r.read(2_000_000).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return None
+    for tag in re.findall(r"(?is)<link\b[^>]*>", html):
+        if re.search(r"""(?i)\brel\s*=\s*["']?canonical\b""", tag):
+            m = re.search(r"""(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", tag)
+            href = next((g for g in (m.groups() if m else ()) if g), "")
+            served = paths.key(urlsplit(href).path or "/") if href else ""
+            if served and served != paths.key(path):
+                base = url[:-len(urlsplit(url).path)] if urlsplit(url).path else url
+                return (f"the preview at {base} serves {served}, not {path} (its canonical address says so): another page's build is on "
+                        "that address. Pass this page's own preview with --url <address> --repo <worktree>, or start its preview server")
+            return None
+    return None
+
+
 def build_problem(path, repo=None):
     """Why the build cannot stand for the code now, or None. With growth.json build_dir set, the preview serves that
     build: when it is older than the moment HEAD last moved, the gate would check old pages and READY would be written
@@ -131,11 +180,8 @@ def build_problem(path, repo=None):
         f = None
     if not f:
         return f"{path} is not in the build ({CFG.get('build_dir')}): build the site, then run growth ready again"
-    dirty = dirty_files(repo)
-    if dirty:   # 2.8.5: the build may hold an edit HEAD does not; a page is READY only for committed code
-        return (f"the preview worktree has {len(dirty)} uncommitted or untracked change(s) (first: {dirty[0]}): "
-                "commit them (or ignore them in .gitignore, or list a file the build itself rewrites in growth.json "
-                "ready.dirty_ok), build, then run growth ready again")
+    if dirty_problem(repo):   # 2.8.5: the build may hold an edit HEAD does not; a page is READY only for committed code
+        return dirty_problem(repo)
     moved = head_moved_at(repo)
     if moved is not None and f.stat().st_mtime <= moved:
         return (f"the build of {path} is older than the code at {head(repo)[:7]}: build the site, then run growth ready "
@@ -180,6 +226,9 @@ def status(path, entry=None, now=None, repo=None):
     e = entry if entry is not None else ledger().get(path.rstrip("/") or "/")
     if not e:
         return ""
+    stored = e.get("repo")      # a page checked with --repo: its commit is that worktree's, so compare with that worktree
+    if stored and Path(stored).is_dir():
+        repo, now = Path(stored), None
     repo = repo or preview_repo()
     now = now or head(repo)
     if e.get("commit") == now:
@@ -312,6 +361,8 @@ def main():
     ap.add_argument("--type", choices=["money", "core", "hub", "post"])
     ap.add_argument("--key")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--url", help="the preview address of this page, like http://127.0.0.1:3701 (overrides growth.json preview_url for this run; "
+                    "with a different address, also pass --repo)")
     ap.add_argument("--repo", help="the worktree the page is built in (overrides growth.json preview_repo for this run)")
     ap.add_argument("--batch", help='file with "<path> <type> <key>" a line, or "ledger" for every page in journal/ready.json')
     ap.add_argument("--jobs", type=int, default=0, help="pages checked side by side (default growth.json ready_jobs, else 3)")
@@ -321,7 +372,7 @@ def main():
     if not a.list and a.path and not a.repo and preview_repo_problem():
         sys.exit(preview_repo_problem())
     if a.batch:
-        sys.exit(run_batch(a.batch, a.jobs, a.stale_only, Path(a.repo).expanduser().resolve() if a.repo else None))
+        sys.exit(run_batch(a.batch, a.jobs, a.stale_only, Path(a.repo).expanduser().resolve() if a.repo else None, a.url))
     if a.list or not a.path:
         cur = head(repo)
         for p, e in sorted(ledger().items()):
@@ -332,16 +383,23 @@ def main():
     if not (a.type and a.key):
         sys.exit("--type and --key are required")
     path = a.path.rstrip("/") or "/"
-    if not CFG.get("preview_url"):
-        sys.exit("growth.json has no preview_url: set the one address the owner sees previews on")
-    url = CFG["preview_url"].rstrip("/") + fetch_path(path, a.path, CFG)
+    base = (a.url or CFG.get("preview_url") or "").rstrip("/")
+    if not base:
+        sys.exit("growth.json has no preview_url: set the one address the owner sees previews on (or pass --url)")
+    if a.url and not re.match(r"https?://[^/\s]+$", base):
+        sys.exit(f"--url {a.url}: give the preview's address with its scheme and port, like http://127.0.0.1:3701 (no path)")
+    if a.url and repo is not None and not a.repo and _hostport(a.url) != _hostport(CFG.get("preview_url")):
+        sys.exit(f"--url {a.url} is not the project's preview_url, so growth.json preview_repo is not the worktree that serves it: "
+                 "pass --repo <the worktree this preview serves>")
+    url = base + fetch_path(path, a.path, CFG)
     cmd = [sys.executable, str(KIT_DIR / "tools" / "gate.py"), "page", path, "--url", url,
            "--type", a.type, "--key", a.key] + (["--repo", str(repo)] if repo else [])
     t0 = time.time()
     c0, fp0 = head(repo), page_fp(path, repo)
-    r = run_gate(cmd)
+    pre = dirty_problem(repo) or served_path_problem(url, path)     # refused before the gate spends minutes on the wrong tree or page
+    r = subprocess.CompletedProcess(cmd, 0, "", "") if pre else run_gate(cmd)
     fails = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith("FAIL")]
-    broken = build_problem(path, repo) or key_problem(path, a.key) or gate_problem(r, a.type)
+    broken = pre or build_problem(path, repo) or key_problem(path, a.key) or gate_problem(r, a.type)
     if broken:
         fails.insert(0, f"FAIL {broken}")
     fails += [f"FAIL manual checkpoint {m}" for m in manual_problems(path, a.key)]
@@ -362,6 +420,8 @@ def main():
              "type": a.type, "key": a.key, "secs": round(time.time() - t0)}
     if fp0:
         entry["fp"] = fp0
+    if repo is not None and repo != preview_repo():
+        entry["repo"] = str(repo)       # url_guard asks "is it READY?" later, without --repo: it must look in this worktree
     records.verdicts_update(PROJECT, "ready", lambda x: x.update({path: entry}))
     if path in failed():
         records.verdicts_update(PROJECT, "ready-failed", lambda x: x.pop(path, None) and None)
@@ -388,7 +448,13 @@ def batch_lines(src):
     return out
 
 
-def run_batch(src, jobs=0, stale_only=False, repo=None):
+def _hostport(url):
+    from urllib.parse import urlsplit
+    u = urlsplit(url or "")
+    return (u.hostname or "").lower().replace("127.0.0.1", "localhost"), u.port or (443 if u.scheme == "https" else 80)
+
+
+def run_batch(src, jobs=0, stale_only=False, repo=None, url=None):
     """Check many pages side by side: each page is its own `growth ready` run (its own gate and browser), so a page's verdict
     is exactly what a single run gives. Prints each verdict as it lands, then the totals and the full log's location."""
     import concurrent.futures as cf
@@ -407,7 +473,7 @@ def run_batch(src, jobs=0, stale_only=False, repo=None):
     def one(row):
         p, t, k = row
         s0 = time.time()
-        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), p, "--type", t, "--key", k] + (["--repo", str(repo)] if repo else []),
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), p, "--type", t, "--key", k] + (["--repo", str(repo)] if repo else []) + (["--url", url] if url else []),
                            capture_output=True, text=True, cwd=PROJECT)
         return row, r, time.time() - s0
 

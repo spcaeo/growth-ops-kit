@@ -17,9 +17,11 @@ answer are Part 1 of the book's `playbooks/money-page.md` (questions 1 to 36).
 1. **Our own data.** This page's impressions, position, clicks and the searches behind them from Search Console and
    analytics through your connector, or the page tracker. Otherwise write "no search data yet" and say what the first
    read should pull. Never guess traffic; never print the keys.
-2. **The buyer.** 3 to 5 buyer types (role, size, the trade, the tool or mess they use now, who pays vs who uses it),
-   each with: the core problem, the trigger ("why now"), what they fear, what they need to believe to convert, and
-   their words.
+2. **The buyer.** Start from the customer profiles in the project's `ICP.md`, not from zero. Write `Profile: <name>`
+   for the one profile this page serves (the gate reads that line). For that profile and any other that searches here,
+   add only this page's evidence: the core problem, the trigger ("why now"), what they fear, what they need to believe
+   to convert, and their words with links. Never target a type `ICP.md` lists as "Not a fit". A buyer type the profiles
+   miss is reported to the lead, for the owner to add to `ICP.md`.
 3. **The top 10 to 20 Google results** for the page's core searches (reuse `research/serp/`; fetch new ones only with
    the tool the lead names; at most 12 queries). READ EACH competitor page in full, one at a time (a page behind a bot
    check is never read by ANY route: note it and move on). For each: who they are, the promise on the first screen,

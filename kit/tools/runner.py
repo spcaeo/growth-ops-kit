@@ -40,7 +40,7 @@ import config  # noqa: E402
 import parallel  # noqa: E402
 
 KIT_ROOT = Path(__file__).resolve().parent.parent.parent
-INTL_CHECKS = ("intl.lang", "intl.copies", "intl.hreflang", "intl.canonical", "intl.no-auto-redirect", "intl.sitemap")   # rule 162 (gatelib/c_intl.py)
+INTL_CHECKS = ("intl.lang", "intl.copies", "intl.hreflang", "intl.canonical", "intl.no-auto-redirect", "intl.sitemap", "intl.own-text")   # rule 162 (gatelib/c_intl.py)
 DEFAULTS = {
     "ready": "{growth} ready {path} --type {type} --key {key}",
     "link-graph": "{growth} link_graph crawl --base {preview}",

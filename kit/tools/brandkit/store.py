@@ -21,9 +21,13 @@ from pathlib import Path
 from . import colors as C
 
 SCHEMA = 1
-ROLES = ["background", "surface", "text", "muted", "primary", "onPrimary", "accent", "border", "link", "success", "warning", "error"]
+ROLES = ["background", "surface", "text", "muted", "primary", "onPrimary", "accent", "border", "link", "success", "warning", "error", "dark", "onDark"]
 PROVENANCE = {"source", "evidence", "was", "var"}
 FIELDS = {"value", "stack", "weights", "ref", "note", "line_height", "letter_spacing", "weight"}
+# Groups that take new values by `set` (#114): a new colour (colors.<name>), a new part or state of a component
+# (components.<kind>.<variant>.<state>.<property>, components.field.<state>.<property>), and one level of layout, motion,
+# icons and usage rules (layout.<name>, usage.<colour role>). Anything else must already exist.
+NEW_DEPTH = {"colors": 2, "layout": 2, "motion": 2, "icons": 2, "usage": 2, "components": 5}
 SCALE_LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6", "body", "small"]
 STATE_DEFAULTS = {"success": "#15803D", "warning": "#B45309", "error": "#B91C1C"}
 
@@ -111,6 +115,20 @@ def _drop_stale_states(tree: dict, ovr: dict) -> None:
                     del prim[state]
 
 
+def _on_primary_follows_button(tree: dict, ovr: dict) -> None:
+    """The owner set the primary button's text colour but not colors.onPrimary: the role follows the button, so the role grid,
+    the contrast table and the buttons agree (#114)."""
+    btn = get(ovr, "components.button.primary.rest.color")
+    want = btn.get("value") if is_leaf(btn) else None
+    if not C.valid_hex(want) or is_leaf(get(ovr, "colors.onPrimary")):
+        return
+    old = get(tree, "colors.onPrimary")
+    node = leaf(C.to_hex(want), "override", "follows the primary button's text colour (components.button.primary.rest.color)")
+    if is_leaf(old) and old.get("value") != node["value"]:
+        node["was"] = old["value"]
+    put(tree, "colors.onPrimary", node)
+
+
 def merge(generated: dict | None, overrides: dict | None) -> dict:
     """The brand: generated + overrides + defaults, as one tree of leaves."""
     gen = copy.deepcopy(generated or {})
@@ -118,6 +136,7 @@ def merge(generated: dict | None, overrides: dict | None) -> dict:
     gen.pop("schema", None)
     tree = _merge(gen, {k: v for k, v in ovr.items() if not k.startswith("_")})
     _drop_stale_states(tree, ovr)
+    _on_primary_follows_button(tree, ovr)
     _follow_refs(tree)
     fill_defaults(tree)
     _follow_refs(tree)
@@ -183,6 +202,8 @@ def fill_defaults(tree: dict) -> None:
     _dflt(tree, "logo.clearSpace", "0.5 x the logo height", "half the logo's height on every side")
     _dflt(tree, "logo.minHeight", 24, "the smallest height, in pixels, that stays readable on screen")
     _fill_button(tree)
+    from . import system
+    system.fill(tree)
 
 
 def _fill_scale(tree: dict) -> None:
@@ -213,6 +234,7 @@ def _fill_button(tree: dict) -> None:
                       ("rest.radius", rad, "the control radius"), ("rest.padding", "12px 24px", "a comfortable tap size"),
                       ("rest.font_size", val(tree, "typography.scale.body"), "the body size"), ("rest.font_weight", 600, "semi-bold"),
                       ("hover.background", C.scale(pr)[600], "the primary, one shade darker"), ("hover.color", on, "text on the primary colour"),
+                      ("rest.height", 44, "the smallest tap target (44px)"),
                       ("focus.outline_color", pr, "a ring in the primary colour"), ("focus.outline_width", 2, "2px ring"), ("focus.outline_offset", 2, "2px gap")]:
         _dflt(tree, f"{base}.{k}", v, why)
     if get(tree, f"{base}.focus.background") is None:
@@ -248,18 +270,33 @@ def resolve_path(merged: dict, path: str) -> str:
         return ".".join(parts + ["value"])
     if parts[-1] in FIELDS and is_leaf(get(merged, ".".join(parts[:-1]))):
         return ".".join(parts)
-    if node is None and parts[0] == "colors" and len(parts) == 2:
-        return ".".join(parts + ["value"])             # a new colour: colors.partner
+    if node is None and _may_add(merged, parts):
+        return ".".join(parts + ["value"])             # a new colour (colors.partner), state or part (components.field.error.ring_color)
     if node is None and len(parts) >= 2 and parts[-1] in FIELDS:
         return ".".join(parts)
     if node is None:
-        raise ValueError(f"no value at {path}. Look at brand/brand.json for the names (for example colors.primary, typography.families.body, spacing.unit).")
+        raise ValueError(f"no value at {path}. Look at brand/brand.json for the names (for example colors.primary, typography.families.body, spacing.unit, "
+                         "components.field.focus.ring_color, layout.max_width, motion.easing, usage.primary).")
     raise ValueError(f"{path} is a group of values, not one value. Name one inside it (for example {path}.<name>).")
+
+
+def _may_add(merged: dict, parts: list) -> bool:
+    """A new value is allowed in the groups of NEW_DEPTH, at their depth, and never inside an existing value."""
+    depth = NEW_DEPTH.get(parts[0])
+    if not depth or len(parts) > depth or len(parts) < 2:
+        return False
+    if parts[0] == "components" and len(parts) < 4:
+        return False
+    return not any(is_leaf(get(merged, ".".join(parts[:i]))) for i in range(1, len(parts)))
 
 
 def check_value(path: str, value):
     """Validate and normalise a value being set; raises ValueError with a plain reason."""
     if path.startswith("colors.") and path.endswith(".value"):
+        if C.parse(value) is None:
+            raise ValueError(f"{value!r} is not a colour. Use a hex such as #0B6E4F.")
+        return C.to_hex(value)
+    if path.startswith(("components.", "icons.")) and path.endswith(".value") and re.search(r"(color|background)$", path.rsplit(".", 2)[-2]):
         if C.parse(value) is None:
             raise ValueError(f"{value!r} is not a colour. Use a hex such as #0B6E4F.")
         return C.to_hex(value)
@@ -342,9 +379,25 @@ def status(project) -> tuple[bool | None, str]:
     gen, ovr, on_disk = load_all(project)
     if on_disk is None:
         return None, "brand/brand.json is not readable"
-    if dump(merge(gen, ovr)) != f.read_text():
-        return None, "brand/brand.json is out of date with the generated and override files"
+    merged = merge(gen, ovr)
+    older = False
+    if dump(merged) != f.read_text():
+        if not only_new_defaults(on_disk, merged):
+            return None, "brand/brand.json is out of date with the generated and override files"
+        older = True
     stamp = d / ".build-stamp"
     if not stamp.is_file() or stamp.read_text().strip() != sha(f):
         return None, "the guidelines and token files are not built from this brand.json"
+    if older:
+        return True, "brand kit current (built by an older kit: growth brand-kit build adds the new parts, such as forms, layout, motion and icons)"
     return True, f"brand kit current: {len(ROLES)} colour roles, guidelines and tokens built"
+
+
+def only_new_defaults(on_disk: dict, merged: dict) -> bool:
+    """True when brand.json on disk differs from the merge only by default values a newer kit added (a kit upgrade must not
+    reopen a finished brand kit): every value on disk is unchanged, and every value it lacks is a default."""
+    now = dict(_walk(merged))
+    disk = dict(_walk(on_disk))
+    if any(p not in now or now[p] != lf for p, lf in disk.items()):
+        return False
+    return all(lf.get("source") == "default" for p, lf in now.items() if p not in disk)

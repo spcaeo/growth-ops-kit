@@ -1,7 +1,7 @@
 ---
 title: International sites
 version: 3.0.0
-updated: 2026-11-24
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -54,7 +54,7 @@ A site with no `market.locales` is one locale built from the old fields: nothing
 ## What every copy must say (rule 162)
 
 Each copy is its own page: its own text, title and description, not a machine-translated mirror with the English
-canonical. Google's two guides on this are Search Central, "Tell Google about localized versions of your page" and
+canonical, and not the same words with the tags changed. Google's two guides on this are Search Central, "Tell Google about localized versions of your page" and
 "Managing multi-regional and multilingual sites". The gate (`intl.*`) checks the built page:
 
 | Check | The page must | Why |
@@ -65,6 +65,7 @@ canonical. Google's two guides on this are Search Central, "Tell Google about lo
 | `intl.canonical` | be its own canonical, never the English page | a canonical to another language makes Google drop this copy |
 | `intl.no-auto-redirect` | have no script, meta refresh or server rule that moves a visitor by language | a crawler sends no language and sees only one version; visitors lose the others |
 | `intl.sitemap` | when the build has a sitemap, be listed with `xhtml:link` alternates for itself and each copy | the second way Google accepts hreflang |
+| `intl.own-text` | have its own text: under 90% the same as each copy in the **same language** (WARN from 90%, FAIL from 97%), and its own title, meta description and H1 | Google keeps one of two near-identical pages and leaves the other out of its results |
 
 The head of the English pricing page, written out:
 
@@ -86,6 +87,42 @@ canonical. In the sitemap, each `<url>` repeats the five addresses as `<xhtml:li
 exists, leave its hreflang out. The gate says "missing translation: the es-US copy of /pricing/ does not exist yet", as a
 WARN, so the English page can be READY while its copies are being written. A project that wants it to block sets
 `"missing_copy": "fail"` in `market` of `growth.json`.
+
+## A copy for another country needs its own content
+
+Two copies in the **same language** are the case to watch: en-US and en-CA, or es-US and es-MX. (fr-CA beside en-US is a
+translation, so it is never the same text.) If the en-CA page is the en-US page with new tags, Google sees two pages that
+say the same thing, keeps one and leaves the other out of its results, even when `lang`, hreflang and canonical are all
+right. A real two-locale site lost 36 of its 202 `/en-us/` pages this way: Google's URL Inspection said "Duplicate, Google
+chose different canonical than user", and the text of each pair was 99.2% to 100% the same.
+
+So a copy for another country carries its own country-specific content wherever the reader's country changes the answer:
+
+- prices and currency, and how tax is shown;
+- laws, rules and tax;
+- examples, cases and numbers from that country;
+- local tools, providers and units;
+- contact details, offices and hours.
+
+Research each one with that locale's Google settings (`growth research ... --locale en-CA`, the deep-research playbook),
+not by editing the primary copy's numbers. A copy with only its tags changed will be folded by Google.
+
+`intl.own-text` checks it on every built page that has a copy in its own language. It compares the main text (header, nav,
+footer and forms left out, as `words.own-copy` reads it) with each such copy: a WARN from 90% the same, a FAIL from 97%. It
+names the copy and the share, quotes the few lines that differ, and flags the same title, meta description or H1. The
+numbers and the pages that may stay alike live in `growth.json`:
+
+```json
+"market": {"own_text": {"warn": 0.9, "fail": 0.97, "min_words": 60,
+                         "ok": [{"path": "/legal/terms/", "reason": "the same legal text is true in both countries"}]}}
+```
+
+An `ok` entry names a page (any copy's path) and needs a reason; one without a reason is itself a FAIL. `words.own-copy`
+(rule 157a) leaves a page's own locale copy out of its comparison, so the two checks never report the same pair.
+
+**Reading Google's answer.** In Search Console's URL Inspection, a copy whose "Google-selected canonical" is its own sibling
+(the en-US copy folded into the en-CA one, say) is not "not indexed" for no reason: it is **folded into the sibling's copy:
+text too alike**. The fix is the one above (own content), then a request to index it; the tags are not the problem.
 
 ## Choosing the language: suggest, never redirect
 
@@ -119,8 +156,11 @@ When the project has two or more locales, `growth board add` (and `import`) make
 
 - one **`localize`** job for each locale that is not the primary (so three for four locales). It carries its locale, needs
   the page's primary copy READY (the original is final before it is copied) and is done by a builder agent: it writes the
-  copy at the locale's folder, with its own title, description, canonical, `lang` and hreflang set;
-- one **`intl-check`** job (machine, runs side by side with others) that needs all the `localize` jobs and runs the six
+  copy at the locale's folder, with its own title, description, canonical, `lang` and hreflang set, **and its own body
+  content where the reader's country changes the answer** (prices and currency, laws and tax, examples, local tools,
+  contact), researched with that locale's Google settings (`--locale`). Its steps end with `growth gate page ... --only
+  intl.own-text`, which must not WARN or FAIL for a copy in the same language as another copy;
+- one **`intl-check`** job (machine, runs side by side with others) that needs all the `localize` jobs and runs the seven
   `intl.*` checks on the page.
 
 A project with its own way of making copies can drop either with `pipeline_overrides.drop`. A one-locale project gets
@@ -137,9 +177,11 @@ neither. `growth work next --kinds localize` shows the job's locale and the fold
 | Relative hreflang addresses | Google ignores them | `intl.hreflang` |
 | `<html lang="en">` on a French page | wrong screen reader voice, wrong hyphenation | `intl.lang` |
 | Tags left in for a copy that was never written | a tag to a 404 | `intl.copies` (missing translation) |
+| An en-CA copy that is the en-US text with new tags | Google folds it into the en-US page and leaves it out of its results | `intl.own-text` |
 
 ## Change log
 
 | Date | Version | What changed |
 | --- | --- | --- |
 | 2026-11-24 | 3.0.0 | First version: locales in `growth.json`, the wizard's two market answers, rule 162, the `localize` and `intl-check` jobs, research per locale. |
+| 2026-12-14 | 3.0.0 | `intl.own-text`: a copy in the same language as another copy needs its own text, title, description and H1. The `localize` job asks for country-specific content. How to read Google's "folded" answer. |

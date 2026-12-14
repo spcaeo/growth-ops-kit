@@ -127,5 +127,5 @@ def named_repeats(ctx):
             if not any(k != o and k in o and set(v["folds"]) <= set(ov["folds"]) for o, ov in hit.items())}
     probs = [f"'{v['raw']}' in {len(v['folds'])} folds ({', '.join(v['folds'])})" for v in keep.values()]
     ctx.verdict(probs, f"no named phrase in {most} or more folds ({len(units)} text runs read)",
-                "name it once, in the fold that owns it; the others say what it does without repeating the name (rule 28; "
-                "growth.json words.repeat_ok lists a phrase that may repeat)")
+                "keep the content: name it once, in the fold that owns it; the others say what it does without repeating the name, or link back "
+                "to that fold; do not cut the section (rule 28; growth.json words.repeat_ok lists a phrase that may repeat)")

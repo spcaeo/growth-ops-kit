@@ -150,6 +150,8 @@ def cmd_page(a):
     title = (f"Rule gate: {a.path} ({a.type} page, stage {a.stage}, stack {ctx.stack()})  url {a.url or 'none: STATIC mode'}  repo {repo}"
              + (f"  only checks that read: {', '.join(sorted(needs))}" if needs else "") + "\n"
              f"Checks run: {len(todo) + (0 if static else 1) - len(ctx.skipped)}. Not run at this stage: {', '.join(later) or 'none'}.")
+    if ctx.cache.get("design_unapproved"):
+        title += f"\nNote: {ctx.cache['design_unapproved']}"
     if static:
         title += (f"\nStatic mode (source only, for the pre-commit hook): {len(ctx.skipped)} checks that read the page and "
                   f"the evidence checks did not run. Release still needs the full gate with --url.")

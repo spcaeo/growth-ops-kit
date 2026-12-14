@@ -6,6 +6,7 @@ import html
 import re
 
 from . import colors as C
+from . import page_system as PS
 from .store import SCALE_LEVELS, is_leaf, val
 from .tokens import contrast_table, css_stack, model
 
@@ -115,13 +116,17 @@ def render(tree: dict, assets: dict | None = None, stamp: str = "") -> str:
     root = f"--bk-body:{fam.get('body', 'system-ui, sans-serif')};--bk-head:{fam.get('heading', fam.get('body', 'system-ui, sans-serif'))};--bk-mono:{fam.get('mono', 'ui-monospace, Menlo, monospace')}"
     out = [f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            f"<title>{e(name)} brand guidelines</title><style>{CSS}:root{{{root}}}</style></head><body>",
-           '<nav class="top"><strong>' + e(name) + '</strong><a href="#colour">Colour</a><a href="#type">Type</a><a href="#buttons">Buttons</a><a href="#shape">Spacing and shape</a>'
-           '<a href="#logo">Logo</a><a href="#voice">Voice and words</a><a href="#contact">Contact</a></nav><main>',
+           '<nav class="top"><strong>' + e(name) + '</strong><a href="#colour">Colour</a><a href="#type">Type</a><a href="#buttons">Buttons</a><a href="#forms">Forms</a><a href="#shape">Spacing and shape</a>'
+           '<a href="#layout">Layout</a><a href="#motion">Motion</a><a href="#icons">Icons</a><a href="#logo">Logo</a><a href="#voice">Voice and words</a><a href="#contact">Contact</a></nav><main>',
            f'<header class="hero"><h1>{e(name)} brand guidelines</h1><p>{e(tagline) or "How the brand looks and sounds, read from the site and fine-tuned by its owner."}</p></header>']
     out.append(_colour(tree, m))
     out.append(_type(tree, m))
     out.append(_buttons(tree))
+    out.append(PS.html_forms(tree))
     out.append(_shape(m))
+    out.append(PS.html_layout(tree))
+    out.append(PS.html_motion(tree))
+    out.append(PS.html_icons(tree))
     out.append(_logo(tree, assets))
     out.append(_voice(tree))
     out.append(_contact(tree))
@@ -139,7 +144,7 @@ def _colour(tree, m) -> str:
         rgb = C.rgb_str(h)
         why = node.get("evidence") or ""
         sw.append(f'<div class="sw"><div class="chip" style="background:{h};color:{_on(h)}">{e(r)}</div><dl><dt>{e(r)}{_badge(node)}</dt>'
-                  f"<dd>{h}</dd><dd>{rgb}</dd><dd>{C.hsl_str(h)}</dd>" + (f'<dd style="font-family:inherit">{e(why)}</dd>' if why else "") + "</dl></div>")
+                  f"<dd>{h}</dd><dd>{rgb}</dd><dd>{C.hsl_str(h)}</dd>" + (f'<dd style="font-family:inherit">{e(why)}</dd>' if why else "") + PS.html_usage(tree, r) + "</dl></div>")
     scales = []
     for r, steps in m["scales"].items():
         cells = "".join(f'<div style="background:{h};color:{_on(h)}">{s}<br>{h[1:]}</div>' for s, h in steps.items())
@@ -184,10 +189,10 @@ def _type(tree, m) -> str:
 def _buttons(tree) -> str:
     blocks = []
     node = ((tree.get("components") or {}).get("button") or {})
-    for variant in ("primary", "secondary"):
+    for variant in ("primary", "secondary", "ghost"):
         if variant not in node:
             continue
-        label = val(node[variant], "text") or ("Book a call" if variant == "primary" else "Learn more")
+        label = val(node[variant], "text") or {"primary": "Book a call", "secondary": "Learn more", "ghost": "See how it works"}[variant]
         cells = "".join(f'<div><small>{s}</small><span style="display:inline-block;{_btn_style(tree, variant, s)}">{e(label)}</span></div>' for s in ("rest", "hover", "focus"))
         blocks.append(f"<h3>{variant.capitalize()} button</h3><div class=\"states\">{cells}</div>")
     link = (tree.get("components") or {}).get("link") or {}
@@ -196,6 +201,7 @@ def _buttons(tree) -> str:
         blocks.append('<h3>Links in text</h3><div class="states"><div><small>rest</small>'
                       f'<a style="color:{val(lr, "color") or val(tree, "colors.link")};text-decoration:{val(lr, "text_decoration") or "underline"}" href="#buttons">A link inside a sentence</a></div>'
                       f'<div><small>hover</small><a style="color:{val(lh, "color") or val(lr, "color") or val(tree, "colors.link")};text-decoration:{val(lh, "text_decoration") or "underline"}" href="#buttons">A link inside a sentence</a></div></div>')
+    blocks.append(PS.html_dark(tree, _btn_style))
     cta = (tree.get("cta") or {}).get("main")
     note = f'<p class="lead">The one call to action: <strong>{e(cta["value"])}</strong>. Use this wording on the primary button everywhere.</p>' if is_leaf(cta) else ""
     return f'<section id="buttons"><h2>Buttons and links</h2>{note}{"".join(blocks) or "<p class=lead>No button was found on the pages read; the primary colour drives the defaults.</p>"}</section>'

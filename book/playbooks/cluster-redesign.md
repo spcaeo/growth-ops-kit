@@ -65,8 +65,9 @@ composition each); a rebuild keeps that rule. A rebuild never renames an address
 2. **Who they are:** the reader types, largest first, with role, size and skill.
 3. **Buyer stage per type:** problem-aware, comparing, deciding, or doing a task (some readers are not buying; say so
    and serve them anyway, rule 22).
-4. **The ideal customer on this page:** which type the business can really help and sell to. Name who is not a fit,
-   and still serve them well.
+4. **The ideal customer on this page:** start from the profiles in the project's `ICP.md` and name the one this page
+   serves (`Profile: <name>`). Who is not a fit is already recorded there: never aim the page at them, and still serve
+   them well if they arrive.
 5. **The top of the page:** the answer in the reader's words, the one control that tailors the page to them, nothing
    else.
 6. **The conversion path:** the small steps (read, use a check, open the matching guide) and where the one ask

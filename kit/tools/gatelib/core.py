@@ -152,7 +152,8 @@ class Ctx:
         f = (self.cfg.get("features") or {}).get(name)
         if not f:
             raise Skip(f"feature '{name}' is off in growth.json (features.{name})")
-        return f if isinstance(f, dict) else {}
+        from .design import feature_names          # the site's own names, learned into design.json (#58), under growth.json's
+        return feature_names(self, name)
 
     def ok(self, what):
         self.lines.append(Line("OK", self._cur.rule, self._cur.cid, what))
@@ -627,7 +628,27 @@ def run_check(ctx: Ctx, c: Check):
         elif exc:
             for ln in fails:
                 ln.what += f" (design exception not used: {exc[1]})"
+    # The kit's own house components (the numbered FAQ box, the ask cards, the full house-feature set) are recommendations
+    # on a site that says it has its own design (growth.json house_components: false): their FAIL prints as a WARN with the
+    # how-to. true = built with the kit's component library: required. Not set = not decided yet: they stay required, as
+    # before, and doctor A7c asks for the answer. A line saying the check could not run stays a FAIL, and so does rule 161's
+    # own line (a feature dropped with no reason in features_dropped): that is never a matter of design (#58).
+    if c.cid in HOUSE_COMPONENTS:
+        import approvals
+        hc = ctx.cfg.get("house_components")
+        for ln in ctx.lines[n:]:
+            if ln.level != "FAIL" or ln.what.startswith(approvals.NEVER_EXCUSED_LINES) or ln.what.startswith("rule 161:"):
+                continue
+            if hc is False:
+                ln.level = "WARN"
+                ln.what = f"kit house component, a recommendation on this site: {ln.what}"
+                ln.fix = (ln.fix + "; " if ln.fix else "") + "growth.json house_components: true makes it required"
+            elif not isinstance(hc, bool):
+                ln.fix = (ln.fix + "; " if ln.fix else "") + "growth.json house_components: say true (the site uses the kit's components) or false (its own design)"
     ctx._cur = None
+
+
+HOUSE_COMPONENTS = frozenset({"faq.box", "faq.ask-card", "post.ask-card", "house.features"})
 
 
 def short(s, n=90):

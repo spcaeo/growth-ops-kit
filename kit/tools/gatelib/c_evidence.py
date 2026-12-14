@@ -239,6 +239,30 @@ def dossier(ctx):
                 f"answer all 32 dossier questions, {DOSSIER_WORDS} words or more under each (money-page playbook)")
 
 
+@check("ev.icp-profile", "27", ("money",), "the page's dossier names the customer profile it serves, from ICP.md (WARN)", needs="project")
+def icp_profile(ctx):
+    """#115: a money page starts from the shared customer profiles and says which one it serves; a profile listed as not a
+    fit is never the target. A WARN, never a FAIL: projects older than ICP.md keep passing."""
+    import icp
+    doc = icp.load(ctx.project)
+    if doc is None or not icp.real_profiles(doc):
+        ctx.warn("no customer profiles yet (ICP.md)", "growth icp draft, then confirm each profile with the owner (book/01-flow.md A2c)")
+        return
+    try:
+        files = ctx.research(r"dossier")
+    except Missing:
+        files = []
+    if not files:
+        ctx.skip("no dossier yet (ev.dossier asks for it)")
+        return
+    name, problem = icp.served(files[-1].read_text(errors="replace"), doc)
+    if problem:
+        ctx.warn(f"{files[-1].name} {problem}",
+                 f"start the buyer part of the dossier from ICP.md and name the profile the page serves: 'Profile: <name>' ({', '.join(icp.names(doc))})")
+    else:
+        ctx.ok(f"{files[-1].name} serves the customer profile '{name}'")
+
+
 def checklist_ids(ctx):
     """The ids (R1, R2 ...) of kit/checklists/review.md: the fixed list every independent review answers."""
     f = ctx.kit_dir / "checklists" / "review.md"
@@ -345,10 +369,21 @@ def snapshot(ctx):
         ctx.fail("no page snapshot", f"growth page_snapshot {ctx.path} (book/02-owner-rules.md 'Snapshot every page we touch')")
 
 
-def step_order(s):
-    """(number, letter, list position) from a step's label 'Step 16a. ...'; a step with no label keeps its place."""
-    m = re.match(r"\s*(?:Playbook |Pipeline |Part )?step\s*(\d+)([a-z]?)", s.get("what", ""), re.I)
-    return (int(m.group(1)), m.group(2), s.get("n", 0)) if m else (s.get("n", 0), "", s.get("n", 0))
+STEP_LABEL = re.compile(r"\s*(?:Playbook |Pipeline |Part )?step\s*(\d+)([a-z]?)", re.I)
+
+
+def order_steps(steps):
+    """The steps in the order they are meant to be done. ONE rule (#105): a step labelled 'Step 16a. ...' sits where its label
+    says ('Step 16a' after 'Step 16', whatever its place in the list); a step with any other label ('Plan.', 'Checks.')
+    sits straight after the labelled step that comes before it in the list, so its list position is never compared with a
+    step number. An unlabelled step before every labelled one comes first."""
+    keyed, last = [], (-1, "")
+    for s in sorted(steps, key=lambda x: x.get("n", 0)):
+        m = STEP_LABEL.match(s.get("what", ""))
+        if m:
+            last = (int(m.group(1)), m.group(2).lower())
+        keyed.append(((*last, s.get("n", 0)), s))
+    return [s for _, s in sorted(keyed, key=lambda k: k[0])]
 
 
 @check("ev.task-steps", "0", ALL, "the page's task in docs/tasks.json lists the playbook steps; none skipped", needs="project")
@@ -382,7 +417,7 @@ def task_steps(ctx):
     after = re.compile(r"(?i)release|index|re-read|measure|day 7|golden rule|check-in 2|check in 2")
     # judge order by the step's own label ("Step 16a" comes after "Step 16"), not by where it sits in the list:
     # steps can only be appended, so a step added later would otherwise make every earlier step look skipped
-    steps = sorted(steps, key=step_order)
+    steps = order_steps(steps)
     last_done = max((i for i, s in enumerate(steps) if s.get("status") == "done"), default=-1)
     stale = [s for s in steps[:max(last_done, 0)] if s.get("status") == "todo" and not after.search(s.get("what", ""))]   # none done yet: nothing is stale
     probs += [f"{task['id']} step {s.get('n')} still todo while later steps are done: {s.get('what', '')[:60]}" for s in stale]

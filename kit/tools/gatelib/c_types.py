@@ -5,8 +5,8 @@ import re
 
 from techseo.dom import find, find_all
 
-from . import design, domx
-from .core import check
+from . import design, domx, readnext
+from .core import Skip, check
 
 
 def article(root):
@@ -69,6 +69,24 @@ def read_next(ctx):
     boxes = design.find(ctx, "read_next")      # an <aside>/<nav>/<section> labelled Read next, else growth.json design.read_next
     n = boxes or [h for h in find_all(m, "h2") + find_all(m, "h3") if re.search(r"(?i)^(read next|related)", domx.text(h))]
     ctx.verdict([] if len(n) == 1 else [f"{len(n)} read-next sections"], "one Read next section", "keep exactly one 'Read next' section (rule 54)")
+
+
+@check("links.read-next-topic", "54", ("post",), "every 'Read next' target is on the post's topic (growth.json topic_map, else the page's own keywords)", needs="live")
+def read_next_topic(ctx):
+    """WARN when more targets than growth.json read_next.cross_slots (default 1: rule 54 gives a story of another group a slot) are off
+    the post's topic. A category pick that is too broad sends a narrow guide's readers to unrelated posts (#83)."""
+    boxes = design.find(ctx, "read_next")
+    found = readnext.targets(ctx, boxes)
+    if not found:
+        raise Skip("the page shows no Read next links (post.read-next reports a missing section)")
+    off, how = readnext.judge(ctx, found)
+    slots = readnext.settings(ctx.cfg)["cross_slots"]
+    if len(off) > slots:
+        ctx.warn(f"{len(off)} of {len(found)} Read next targets are off this post's topic: " + "; ".join(off[:6]),
+                 "pick Read next by hand for this post (a per-post override that lists posts of its own topic), keeping at most "
+                 f"{slots} story of another topic; list the topic groups in growth.json topic_map so the pick is checked by topic (rule 54)")
+    else:
+        ctx.ok(f"{len(found)} Read next target(s), at most {slots} off topic (read by {how})")
 
 
 @check("post.ask-card", "136", ("post",), "exactly one shared ask card in the post", needs="live")

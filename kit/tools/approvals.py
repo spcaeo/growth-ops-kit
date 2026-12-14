@@ -2,10 +2,15 @@
 """Owner-only approvals: `growth approve <what>`, and the log the gate checks (docs/approvals.jsonl).
 
   growth approve exception <check-id>            a growth.json design_exceptions entry (needs a why and an until date
-                                                 at most 30 days ahead; evidence and process checks can never be excused)
+                                                 at most 30 days ahead; evidence and process checks can never be excused).
+                                                 An entry may carry "routes": ["/privacy/", "/terms/"]: it then excuses the
+                                                 check on those pages only. No "routes" means the whole project, as before.
   growth approve decision <journal-id>           an owner decision filed in the journal (growth journal add --kind decision)
   growth approve browser [--name "Browser 1"]     the research browser (named here, or as recorded by growth wizard confirm)
   growth approve region [--seen "United States"] Google's results region (as read here, or as recorded by the wizard)
+  growth approve icp <n|name>                    a customer profile in ICP.md is right (content-hashed: an edit voids it, #115)
+  growth approve design                          the learned design in design.json (the map and the site's own names) is right
+                                                 (content-hashed: an edit voids it; until then the gate ignores it, #58)
   growth approve answer <Q-id> "the answer"      answer an owner question in docs/tasks.json
   growth approve review <research/file.md>       sign off an independent review file
   growth approve baseline <key> --reason "..."   allow one re-freeze of a page's research baseline
@@ -20,7 +25,9 @@ Chat mode (growth.json approvals.mode "chat", the default for new projects since
 fuckings such permissions ... i am alredy saying you to do here"): nothing is typed in a terminal. The owner says yes in
 the conversation; the lead records it with --delegated (any kind, browser and region included), and the kit records the
 research browser and Google region itself once it has checked them. The line keeps the owner's words, the chain and
-the signature, so the log still shows who said what and when.
+the signature, so the log still shows who said what and when. For a customer profile and the learned design the lead
+adds the owner's own words from the chat: `growth approve icp 1 --delegated --said "<what the owner wrote>"` (at least 8
+characters; refused without them). The words are kept in the log line and doctor shows them.
 
 Terminal mode (approvals.mode "terminal", the 2.x behaviour): each approval is typed by a person in a real terminal: the command shows what is approved and a 4-digit code, and runs
 only when `approve <code>` is typed back. The generated agent permissions deny this command. The log line records what
@@ -47,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import paths  # noqa: E402  (one form of a page path, shared with the page inventory)
 import records  # noqa: E402  (the one access layer for tasks, journal and verdicts)
 
 LOG_NAME = "approvals.jsonl"
@@ -55,9 +63,10 @@ EXCUSE_MAX_DAYS = 30
 # could not run at all (the page did not load, an input is missing, the check crashed).
 NEVER_EXCUSED = ("ev.", "proc.")
 NEVER_EXCUSED_LINES = ("input missing", "check crashed", "check printed no result")
-KINDS = ("exception", "decision", "browser", "region", "answer", "review", "baseline")
+KINDS = ("exception", "decision", "browser", "region", "answer", "review", "baseline", "icp", "design")
 # What the owner may hand to the lead agent (growth.json approvals.delegate_local). Never delegated: the research browser and
-# Google region (a person must see them), `pending` (it holds those) and any go-live or release act. The kit has NO release
+# Google region (a person must see them), the customer profiles and the learned design (the owner's own yes: an agent never
+# completes those steps; in chat mode the lead records the owner's words, as for the browser), `pending` (it holds those) and any go-live or release act. The kit has NO release
 # approval kind of its own: a release or go-live stays the owner's own act, typed in their terminal, outside this log.
 DELEGABLE = ("decision", "review", "exception", "answer", "baseline")
 
@@ -255,6 +264,37 @@ def excusable(cid: str) -> bool:
     return not str(cid).startswith(NEVER_EXCUSED)
 
 
+def exception_routes(e: dict) -> list[str] | None:
+    """The exact pages an exception is limited to, in the inventory's own form (paths.key), or None for the whole project.
+    The list is part of the signed content, so adding, removing or editing a route after the owner approved it makes the
+    approval read "changed"."""
+    r = e.get("routes")
+    if r is None:
+        return None
+    if not isinstance(r, list):
+        return []
+    return sorted({paths.key(x) for x in r if isinstance(x, str) and x.strip().startswith("/")})
+
+
+def scope_text(e: dict) -> str:
+    """The effective scope in plain words, for the terminal, the log summary and the gate line."""
+    r = exception_routes(e)
+    return "the whole project" if r is None else "only " + ", ".join(r)
+
+
+def project_wide(cid: str) -> bool:
+    """True when the registered check `cid` judges the whole project or the site's code, not the page being checked: it needs repo,
+    project or nextjs AND runs for every page type (repo.file-size, css.scroll-padding). A check that needs the served page, or that runs
+    only for some page types (cta.glow), judges the page it is run on. An unknown id is not asked about (the registry may not be loaded)."""
+    try:
+        from gatelib import CHECKS
+        from gatelib.core import ALL
+        c = CHECKS.get(cid)
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(c and c.needs != "live" and tuple(c.types) == tuple(ALL))
+
+
 def exception_problem(e: dict, approved_on: dt.date) -> str | None:
     """Why a design_exceptions entry may not be approved (or no longer counts): None when it is fine."""
     cid = e.get("check", "")
@@ -262,6 +302,15 @@ def exception_problem(e: dict, approved_on: dt.date) -> str | None:
         return f"{cid} is an evidence or process check; no exception can excuse it"
     if len(str(e.get("why") or "").strip()) < 10:
         return "an exception needs a reason ('why', 10 characters or more)"
+    if "routes" in e and project_wide(cid):
+        return (f"{cid} is a project-wide check (it reads the whole project or the site's code, not one page), so an exception for it "
+                "cannot be limited to \"routes\": a page-scoped exception would excuse a fault that sits on every page. Leave \"routes\" "
+                "out and give the whole-project exception its own reason and task, or fix the fault")
+    if "routes" in e:
+        raw = e.get("routes")
+        if (not isinstance(raw, list) or not raw
+                or not all(isinstance(x, str) and x.strip().startswith("/") and "*" not in x for x in raw)):
+            return "'routes' must be a list of exact page paths such as [\"/privacy/\", \"/terms/\"] (no wildcards); leave it out for the whole project"
     try:
         until = dt.date.fromisoformat(str(e.get("until") or "")[:10])
     except ValueError:
@@ -271,15 +320,18 @@ def exception_problem(e: dict, approved_on: dt.date) -> str | None:
     return None
 
 
-def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None):
+def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None, route: str | None = None):
     """Does growth.json design_exceptions excuse check `cid` today? One answer for the gate and for READY.
 
-    ("ok", entry, why_line)    an entry for cid, approved by the owner (same content), until not passed and within 30 days
-                               of the approval, its task (if any) not done
+    ("ok", entry, why_line)    an entry for cid, approved by the owner (same content, scope included), until not passed and
+                               within 30 days of the approval, its task (if any) not done, and, when the entry names
+                               "routes", the checked page is one of them
     ("refused", entry, why)    an entry exists but does not count: evidence/process check, no approval, changed since,
-                               log tampered, no or too far 'until', date passed, task done
+                               log tampered, no or too far 'until', date passed, task done, page outside its routes
     ("none", None, "")         no entry names cid
-    task_done: a function(task_id) -> bool (docs/tasks.json), optional."""
+    task_done: a function(task_id) -> bool (docs/tasks.json), optional.
+    route: the checked page's path (any slash form). An entry with "routes" never matches without one (READY asks for the
+    whole project, so a scoped exception cannot excuse a blocked skip)."""
     mine = [e for e in (cfg or {}).get("design_exceptions") or [] if isinstance(e, dict) and e.get("check") == cid]
     if not mine:
         return "none", None, ""
@@ -305,7 +357,12 @@ def exception_state(docs, cfg: dict, cid: str, today: dt.date, task_done=None):
         if e.get("task") and task_done and task_done(e["task"]):
             why = f"the exception's task {e['task']} is done"
             continue
-        return "ok", e, f"{e['why'].strip()}{'; task ' + e['task'] if e.get('task') else ''}; owner approval {info.get('id')}"
+        scope = exception_routes(e)
+        if scope is not None and (not route or paths.key(route) not in scope):
+            why = f"the exception for {cid} covers {scope_text(e)}, not {paths.key(route) if route else 'the whole project'}"
+            continue
+        where = "" if scope is None else f"; scope {', '.join(scope)}"
+        return "ok", e, f"{e['why'].strip()}{'; task ' + e['task'] if e.get('task') else ''}{where}; owner approval {info.get('id')}"
     return "refused", mine[0], why
 
 
@@ -342,6 +399,28 @@ def browser_content(name: str) -> dict:
 
 def baseline_content(key: str, reason: str) -> dict:
     return {"key": key, "reason": reason}
+
+
+def icp_content(p: dict) -> dict:
+    """What the owner approves for a customer profile: its number, name, wording and evidence (not the "Confirmed by" row)."""
+    return {"n": p.get("n"), "name": p.get("name"), "fields": p.get("fields"), "evidence": [list(e) for e in p.get("evidence") or []]}
+
+
+def design_content(d: dict) -> dict:
+    """What the owner approves for the learned design: the selector map and the site's own names for the house features."""
+    return {"map": (d or {}).get("map") or {}, "features": (d or {}).get("features") or {}}
+
+
+def design_is_legacy(d: dict) -> bool:
+    """A design.json from kit 3.2 to 3.6: a hand-written or `design learn --write` map and nothing else (no "learned" or
+    "proposed" note and no site names, which only the 3.7 learn flow writes). It predates the approval system."""
+    return isinstance(d, dict) and bool(d.get("map")) and not d.get("features") and not d.get("learned") and not d.get("proposed")
+
+
+def said_note(info) -> str:
+    """For a log line: the owner's own words when an agent recorded the yes in chat ("" otherwise)."""
+    said = str((info or {}).get("said") or "").strip()
+    return f' (said in chat: "{said[:120]}")' if said else ""
 
 
 def journal_entries(project) -> dict:
@@ -400,8 +479,10 @@ def approve(docs, kind: str, ref: str, content, summary: str, show: str = "", tt
     ensure_key()
     d = getattr(t, "delegated", None)
     if d:
-        e = record(docs, kind, ref, content, summary, by=delegated_by(d), via="delegated",
-                   extra={"mode": "delegated", "owner_words": str(d.get("owner_words") or ""), "since": str(d.get("since") or "")})
+        extra = {"mode": "delegated", "owner_words": str(d.get("owner_words") or ""), "since": str(d.get("since") or "")}
+        if d.get("said"):
+            extra["said"] = str(d["said"])        # the owner's own words for this one yes (icp and design)
+        e = record(docs, kind, ref, content, summary, by=delegated_by(d), via="delegated", extra=extra)
         t.write(f"approved (delegated): {e['id']}\n")
         return e
     e = record(docs, kind, ref, content, summary, via=f"terminal {getattr(t, 'name', 'tty')}")
@@ -451,6 +532,10 @@ def approve_many(docs, items, tty=None) -> list:
     return out
 
 
+def _exception_summary(e: dict) -> str:
+    return f"design exception {e['check']} ({scope_text(e)}) until {e['until']}: {e['why'][:80]}"
+
+
 def pending_items(project, docs, today):
     """What waits for the owner: design exceptions with no (or a changed) approval, and a recorded research browser or
     Google region the owner has not confirmed. Items that cannot be approved (bad exception) are returned as problems."""
@@ -466,7 +551,7 @@ def pending_items(project, docs, today):
             problems.append(f"exception {e['check']}: {why}")
             continue
         items.append({"kind": "exception", "ref": e["check"], "content": e,
-                      "summary": f"design exception {e['check']} until {e['until']}: {e['why'][:80]}"})
+                      "summary": _exception_summary(e)})
     import wizard_state as ws
     import research_gate as gate
     for what in ("browser", "region"):
@@ -533,7 +618,7 @@ def main(argv=None, tty=None) -> int:
         raise SystemExit(f"growth approve {what} is never delegated: the owner types it in their own terminal "
                          "(the research browser, Google region and any go-live or release act stay with the owner)")
     flags = {}
-    for flag in ("--reason", "--name", "--seen"):
+    for flag in ("--reason", "--name", "--seen", "--said"):
         if flag in rest:
             i = rest.index(flag)
             flags[flag] = " ".join(rest[i + 1:i + 2]).strip()
@@ -551,6 +636,12 @@ def main(argv=None, tty=None) -> int:
         if not d:
             raise SystemExit("--delegated is off: the owner has not delegated local approvals (growth.json approvals.delegate_local). "
                              "The owner approves it in their own terminal.")
+        if what in ("icp", "design"):
+            said = flags.get("--said", "")
+            if len(said) < 8:
+                raise SystemExit(f"growth approve {what} --delegated needs the owner's own words from the chat: "
+                                 f'--said "<what the owner wrote>" (at least 8 characters). Ask the owner in the conversation first.')
+            d = {**d, "said": said}
         tty = Delegated(d)
     if what in ("list", "verify"):
         entries, probs = verify(docs)
@@ -578,14 +669,23 @@ def main(argv=None, tty=None) -> int:
             raise SystemExit("growth approve exception <check-id>")
         cid = rest[0]
         cfg = _json(project / "growth.json")
-        e = next((x for x in cfg.get("design_exceptions") or [] if isinstance(x, dict) and x.get("check") == cid), None)
-        if e is None:
+        found = [x for x in cfg.get("design_exceptions") or [] if isinstance(x, dict) and x.get("check") == cid]
+        if not found:
             raise SystemExit(f"growth.json design_exceptions has no entry for {cid}")
-        why = exception_problem(e, today)
-        if why:
-            raise SystemExit("cannot approve: " + why)
-        approve(docs, "exception", cid, e, f"design exception {cid} until {e['until']}: {e['why'][:80]}",
-                json.dumps(e, indent=1, ensure_ascii=False), tty)
+        for e in found:
+            why = exception_problem(e, today)
+            if why:
+                raise SystemExit("cannot approve: " + why)
+        todo = [e for e in found if status(docs, "exception", cid, e)[0] != "ok"]
+        if not todo:
+            print(f"exception {cid} is already approved; nothing added")
+            return 0
+        if len(todo) == 1 or getattr(tty, "delegated", None):         # a delegated line must say so, so one by one
+            for e in todo:
+                approve(docs, "exception", cid, e, _exception_summary(e),
+                        f"Scope: {scope_text(e)}\n" + json.dumps(e, indent=1, ensure_ascii=False), tty)
+        else:
+            approve_many(docs, [{"kind": "exception", "ref": cid, "content": e, "summary": _exception_summary(e)} for e in todo], tty)
     elif what == "decision":
         if not rest:
             raise SystemExit("growth approve decision <journal-id>")
@@ -623,6 +723,30 @@ def main(argv=None, tty=None) -> int:
             c, line = region_content(seen, gate.country_name(market)), f"Google results region {seen}"
         e = approve(docs, what, what, c, line, line, tty)
         ws.record(project, what, "done", answer={**(ans or {}), "owner_confirmed": True, "approval": e["id"]}, source="owner")
+    elif what == "icp":
+        import icp
+        if not rest:
+            raise SystemExit("growth approve icp <profile number or name>")
+        try:
+            p = icp.find_profile(project, " ".join(rest))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if status(docs, "icp", str(p["n"]), icp_content(p))[0] == "ok":
+            print(f"profile {p['n']} ({p['name']}) is already approved as it stands; nothing added")
+            return 0
+        e = approve(docs, "icp", str(p["n"]), icp_content(p), f"customer profile {p['n']}: {p['name']}", icp.show_profile(p), tty)
+        icp.mark_row(project, p["n"], f"owner{', in chat' if delegated else ''}, {str(e['at'])[:10]} (approval {e['id']})")
+    elif what == "design":
+        import site_design
+        d = site_design.read_json(project / "design.json")
+        if not (d.get("learned") or design_is_legacy(d)):
+            raise SystemExit("nothing to approve yet: growth design learn --base <preview>, then growth design confirm")
+        c = design_content(d)
+        if status(docs, "design", "design", c)[0] == "ok":
+            print("design.json is already approved as it stands; nothing added")
+            return 0
+        approve(docs, "design", "design", c, f"the learned design: {len(c['map'])} selector(s), {len(c['features'])} site name(s)",
+                site_design.show_design(d), tty)
     elif what == "answer":
         if len(rest) < 2:
             raise SystemExit('growth approve answer <Q-id> "the answer"')

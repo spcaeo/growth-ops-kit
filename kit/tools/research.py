@@ -6,6 +6,8 @@ page against it, and the measure step (growth measure) uses its baseline numbers
 
   growth research init <path> --key K                       start a record (empty sections)
   growth research search <path> --key K [--days 28]         fill the search section from the page tracker (window recorded)
+  growth research search <path> --key K --new-page [--demand-from /a,/b]   a page that does not exist yet: the tracker must have no rows; writes the
+                                                            window, new_page: true and the demand pages' searches (research_new.py)
   growth research paa <path> --key K "question" --source <URL or saved file> [--declined "reason"] [--answered-in "words"] [--locale fr-CA]
   growth research ai <path> --key K --engine E --market US --query "..." --summary "..." --source <saved answer file or URL> [--seen-on D] [--locale fr-CA]
                                                             --locale (a project with market.locales): the market the search was made
@@ -14,6 +16,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
                                                             all locales share the one Google door.
   growth research fact <path> --key K --vendor V --fact "..." --value '$12' --view Monthly --how raw|browser \\
         --source-url URL --quote "the vendor's own words" [--raw-file research/raw/x.txt] [--read-on D] [--shown-as "$12"]
+                                                            --replace N files it in place of vendor_facts[N] (read again from a new copy)
                                                             --how raw needs --raw-file (growth vendor_page saves it): the
                                                             quote must be in it, its sha256 is stored
   growth research sources <folder>                          flag saved sources that are error pages: HTTP 4xx/5xx in the header, or a "soft" one (HTTP 200
@@ -21,6 +24,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
   growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
+  growth research depth-kept <page folder>                  the draft against the live page and the winning range (nothing earning dropped, no cut without a data reason)
   growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
                                                             (reader-map.md, stage files) from the installed kit; nothing else changes
   growth research outline <url|file> [--save research/raw [--page <page folder>]]  read a rival page without flooding the context: one fetch, saved with its
@@ -55,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
+import research_new  # noqa: E402
 
 SCHEMA = 1
 HOW_OK = ("raw", "browser")                 # a summary tool is never the source of a number (#43)
@@ -249,6 +254,8 @@ def problems(rec, today: dt.date, cfg: dict | None = None, project=None) -> list
                    + ("" if sr.get("queries") else ", or give 'queries_none' (growth research none <path> --key K queries \"why\")"))
     elif sr.get("scope") != "page":
         out.append("search: scope must be 'page' (site-wide numbers go in site_search)")
+    elif research_new.new_page_problem(rec, project):
+        out.append(research_new.new_page_problem(rec, project))
     elif age(w.get("to"), today) is None or age(w["to"], today) > s["search_days"]:
         out.append(f"search: window ends {w.get('to')}, older than {s['search_days']} days")
     if rec.get("site_search") and rec["site_search"].get("scope") != "site":
@@ -344,19 +351,9 @@ def vendor_number_problems(rec, text: str, today: dt.date, cfg: dict | None = No
 
 
 def paa_problems(rec, text: str) -> list[str]:
-    """Every chosen People-also-ask question is answered on the page: its words appear, or the words in answered_in do."""
-    low = norm(text)
-    out = []
-    for q in rec.get("paa") or []:
-        if not isinstance(q, dict) or q.get("status") != "chosen":
-            continue
-        question, mark = norm(q.get("question", "")), norm(q.get("answered_in", ""))
-        if question and question in low:
-            continue
-        if len(mark) >= 12 and mark in low:
-            continue
-        out.append(f"'{str(q.get('question'))[:70]}' is chosen but neither the question nor its answered_in words are on the page")
-    return out
+    """Every chosen People-also-ask question is answered on the page: its words appear, or the words in answered_in do (#113)."""
+    import research_paa
+    return research_paa.problems(rec, text, norm)
 
 
 def plan_markdown(rec) -> str:
@@ -723,12 +720,15 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
     if len(order) > MAX_ORDER_NOTES:
         notes.append(f"and {len(order) - MAX_ORDER_NOTES} more questions answered out of order")
     total = sum(w for _, w in secs) or 1
-    idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit]
-    for n, h, w in idle:
-        notes.append(f"section {n + 1} '{h}' serves no reader question: {w} words")
+    import research_growth as growth
+    earns = growth.earning_draft_sections(folder, heads, cfg=growth.project_cfg(folder))     # a section that earns searches is never filler (#132)
+    idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit and n not in earns]
+    notes += [f"section {n + 1} '{h}' serves no reader question: {w} words (move, merge or deepen it; cut only with a data reason in the Cuts table)" for n, h, w in idle]
+    notes += growth.earning_notes(heads, earns - hit)
     share = sum(w for _, _, w in idle) / total
     if share > FILLER_SHARE:
-        problems.append(f"sections that serve no reader question hold {share:.0%} of the page's words (limit {FILLER_SHARE:.0%})")
+        problems.append(f"sections that serve no reader question hold {share:.0%} of the page's words (limit {FILLER_SHARE:.0%}): move, merge or deepen them, "
+                        "or add the question a section that earns searches answers to the reader map; cut only with a data reason in the brief's Cuts table")
     return problems, notes, len(rows), answered
 
 
@@ -747,11 +747,12 @@ def reader_check(folder) -> tuple[int, str]:
         problems += p2
         notes += n2
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
-    problems += p3
-    notes += n3
+    growth = __import__("research_growth")                  # the draft against the live page and the winning range, same growth.json as depth-kept (#132)
+    p4, n4, w4, grow_line = growth.depth_kept_report(folder, growth.project_cfg(folder))
+    problems, notes = problems + p3 + p4, notes + n3 + n4
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
-    lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]
+    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
@@ -762,7 +763,7 @@ def reader_check(folder) -> tuple[int, str]:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version", "depth-kept"])
     ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
@@ -771,6 +772,9 @@ def main(argv=None):
     ap.add_argument("--answered-in", default="")
     ap.add_argument("--refreeze", action="store_true")
     ap.add_argument("--template", action="store_true")
+    ap.add_argument("--new-page", action="store_true", help="search: the page does not exist yet; confirm the tracker has no rows and write the window")
+    ap.add_argument("--demand-from", default="", help="search --new-page: existing pages (comma separated) whose searches the new page is meant to catch")
+    ap.add_argument("--replace", type=int, default=-1, help="fact: file it in place of vendor_facts[N] (a fact read again from a new copy)")
     ap.add_argument("--save", default="", help="outline: the raw folder to save the fetched page text in (with its header)")
     ap.add_argument("--page", default="", help="outline: the page's work folder; a relative --save is then taken from it (else from where you run the command)")
     for f in ("source", "raw-file", "reason", "engine", "market", "query", "summary", "seen-on", "vendor", "fact", "value", "view", "how", "source-url", "quote", "read-on", "shown-as", "locale"):
@@ -788,6 +792,8 @@ def main(argv=None):
         return code
     if not a.path:
         ap.error("path is required")
+    if a.cmd == "depth-kept":               # growth research depth-kept <page folder>
+        return __import__("research_growth").main([a.path])
     if a.cmd == "stamp-version":            # growth research stamp-version <page folder>
         if not Path(a.path).is_dir():
             sys.exit(f"{a.path} is not a folder: give the page's work folder")
@@ -866,7 +872,11 @@ def _command(a):
         return 0
     if rec is None:
         sys.exit(f"no record for {a.key}: growth research init {a.path} --key {a.key}")
-    if a.cmd == "search":
+    if a.cmd == "search" and a.new_page:
+        why = research_new.fill_new_page(rec, PROJECT / "page-tracker" / "tracker.db", pk, a.days, today, [x.strip() for x in a.demand_from.split(",") if x.strip()])
+        if why:
+            sys.exit("refused: " + why)
+    elif a.cmd == "search":
         if not fill_search(rec, PROJECT / "page-tracker" / "tracker.db", pk, a.days, today):
             sys.exit("the page tracker has no settled Search Console days for this page (growth page_tracker sync)")
     elif a.cmd == "baseline":
@@ -948,7 +958,12 @@ def _command(a):
             why = raw_problem(row, PROJECT)
             if why:
                 sys.exit("refused: " + why)
-        rec["vendor_facts"].append(row)
+        if a.replace >= 0:
+            why = research_new.replace_fact(rec, row, a.replace)
+            if why:
+                sys.exit("refused: " + why)
+        else:
+            rec["vendor_facts"].append(row)
     elif a.cmd == "none":
         sec, why = (a.rest + [""])[0], " ".join(a.rest[1:])
         if sec not in SECTIONS and sec != "queries":

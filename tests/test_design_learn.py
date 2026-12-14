@@ -53,9 +53,12 @@ def test_calibrate_lists_each_failing_detector_with_its_pages():
 
 def test_design_json_is_read_under_growth_json(tmp_path):
     (tmp_path / "design.json").write_text(json.dumps({"map": {**DESIGN, "cover_image": ".nope"}}))
+    (tmp_path / "docs").mkdir()
+    import approvals
+    approvals.record(tmp_path / "docs", "design", "design", approvals.design_content(json.loads((tmp_path / "design.json").read_text())), "the owner approved it")
     from gatelib.core import Ctx
     from gatelib import design
-    ctx = Ctx(project=tmp_path, cfg={"design": {"cover_image": ".hero-pic img"}}, html=CLASSES, status=200)
+    ctx = Ctx(project=tmp_path, cfg={"design": {"cover_image": ".hero-pic img"}}, html=CLASSES, status=200, docs=tmp_path / "docs")
     assert design.design_map(ctx)["cover_image"] == ".hero-pic img" and design.design_map(ctx)["byline"] == "a.who"
 
 

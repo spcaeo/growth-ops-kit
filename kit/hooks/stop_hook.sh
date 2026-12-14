@@ -49,6 +49,9 @@ fi
 if ! R=$(printf '%s' "$INPUT" | "$G" agent_models 2>&1); then
   OUT+=$'Helpers on the wrong model (book/02-owner-rules.md Agents):\n'"${R:-the model guard failed with no message}"$'\n'
 fi
+if ! R=$(printf '%s' "$INPUT" | "$G" wait_loops 2>&1); then
+  OUT+=$'Wait loops that never end (book/02-owner-rules.md Housekeeping):\n'"${R:-the wait-loop guard failed with no message}"$'\n'
+fi
 WF=$("$G" workflow check 2>&1 >/dev/null)
 [ -z "$OUT" ] && [ -z "$WF" ] && [ -z "$HARD" ] && exit 0
 if [ -n "$WF" ] || [ -n "$HARD" ]; then

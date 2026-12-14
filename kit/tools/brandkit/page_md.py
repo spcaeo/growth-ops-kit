@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from . import colors as C
+from . import page_system as PS
 from .store import SCALE_LEVELS, is_leaf, val
 from .tokens import contrast_table, css_stack, model
 
@@ -41,7 +42,7 @@ def render(tree: dict, stamp: str = "") -> str:
             L.append(f"| {lvl} | {t['size']:g}px | {t['line_height']} | {t['weight']} | {_src(tree['typography']['scale'][lvl])} |")
     L += ["", "## Buttons and links", ""]
     node = ((tree.get("components") or {}).get("button") or {})
-    for variant in ("primary", "secondary"):
+    for variant in ("primary", "secondary", "ghost"):
         if variant not in node:
             continue
         for state in ("rest", "hover", "focus"):
@@ -57,6 +58,7 @@ def render(tree: dict, stamp: str = "") -> str:
     L += ["", "## Spacing, radius and shadow", "", f"- Grid unit: {m['unit']}px; steps: " + ", ".join(f"{s}px" for s in m["steps"])]
     L += [f"- Radius {k}: {'fully round' if v >= 999 else str(v) + 'px'}" for k, v in m["radius"].items()]
     L += [f"- Shadow {k}: `{v}`" for k, v in m["shadows"].items()]
+    L += PS.md_lines(tree)
     L += ["", "## Logo", ""]
     lg = tree.get("logo") or {}
     if is_leaf(lg.get("primary")):
