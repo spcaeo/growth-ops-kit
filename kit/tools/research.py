@@ -24,6 +24,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
   growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
+  growth research depth-kept <page folder>                  the draft against the live page and the winning range (nothing earning dropped, no cut without a data reason)
   growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
                                                             (reader-map.md, stage files) from the installed kit; nothing else changes
   growth research outline <url|file> [--save research/raw [--page <page folder>]]  read a rival page without flooding the context: one fetch, saved with its
@@ -719,12 +720,15 @@ def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
     if len(order) > MAX_ORDER_NOTES:
         notes.append(f"and {len(order) - MAX_ORDER_NOTES} more questions answered out of order")
     total = sum(w for _, w in secs) or 1
-    idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit]
-    for n, h, w in idle:
-        notes.append(f"section {n + 1} '{h}' serves no reader question: {w} words")
+    import research_growth as growth
+    earns = growth.earning_draft_sections(folder, heads, cfg=growth.project_cfg(folder))     # a section that earns searches is never filler (#132)
+    idle = [(n, h, w) for n, (h, w) in enumerate(secs) if n not in hit and n not in earns]
+    notes += [f"section {n + 1} '{h}' serves no reader question: {w} words (move, merge or deepen it; cut only with a data reason in the Cuts table)" for n, h, w in idle]
+    notes += growth.earning_notes(heads, earns - hit)
     share = sum(w for _, _, w in idle) / total
     if share > FILLER_SHARE:
-        problems.append(f"sections that serve no reader question hold {share:.0%} of the page's words (limit {FILLER_SHARE:.0%})")
+        problems.append(f"sections that serve no reader question hold {share:.0%} of the page's words (limit {FILLER_SHARE:.0%}): move, merge or deepen them, "
+                        "or add the question a section that earns searches answers to the reader map; cut only with a data reason in the brief's Cuts table")
     return problems, notes, len(rows), answered
 
 
@@ -743,11 +747,12 @@ def reader_check(folder) -> tuple[int, str]:
         problems += p2
         notes += n2
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
-    problems += p3
-    notes += n3
+    growth = __import__("research_growth")                  # the draft against the live page and the winning range, same growth.json as depth-kept (#132)
+    p4, n4, w4, grow_line = growth.depth_kept_report(folder, growth.project_cfg(folder))
+    problems, notes = problems + p3 + p4, notes + n3 + n4
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
-    lines = [f"problem: {p}" for p in problems] + [f"note: {n}" for n in notes] + [depth_line]
+    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
@@ -758,7 +763,7 @@ def reader_check(folder) -> tuple[int, str]:
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version"])
+    ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version", "depth-kept"])
     ap.add_argument("path", nargs="?", default="")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--key", default="")
@@ -787,6 +792,8 @@ def main(argv=None):
         return code
     if not a.path:
         ap.error("path is required")
+    if a.cmd == "depth-kept":               # growth research depth-kept <page folder>
+        return __import__("research_growth").main([a.path])
     if a.cmd == "stamp-version":            # growth research stamp-version <page folder>
         if not Path(a.path).is_dir():
             sys.exit(f"{a.path} is not a folder: give the page's work folder")

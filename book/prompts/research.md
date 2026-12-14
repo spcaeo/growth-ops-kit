@@ -40,7 +40,7 @@ One file: `__PROJECT__/research/__SLUG__-research-__DATE__.md` with:
 6. Ideas for interactive elements a reader would actually use (for Brightline: a "what will my lawn cost" calculator
    on an entered lawn size): each with what it does, what data it needs, where the data comes from. Practical, not
    decoration.
-7. An honest fit check (reader need / product does, partly, does not / what the page says), then the outline challenge (sections that answer no reader question; questions no section answers), then the brief section by
+7. An honest fit check (reader need / product does, partly, does not / what the page says), then the outline challenge (sections that answer no reader question: move, merge or deepen them, list a moved or rewritten one in the Moved table, cut only with a data reason in the Cuts table, and never cut a section that earns searches; questions no section answers), then the brief section by
    section: reader question, must-haves, facts with raw files, keep/cut/add with the reader reason, a plain heading.
 8. What you could not verify.
 
