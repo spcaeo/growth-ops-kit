@@ -22,17 +22,26 @@ import research_text as T
 
 CITATIONS = re.compile(
     r"\b\d{1,3}\s+(?:U\.?\s?S\.?\s?C\.?|C\.?\s?F\.?\s?R\.?)(?=[\s§.,;)]|$)|\bS\.?\s?C\.?\s+\d{4},\s*c\.|\b[A-Z][a-z]{1,5}\.\s+Stat\.|\bStat\.\s|§|"
-    r"\b\d+\s+O\.S\.|\bO\.S\.\s|\bCode\s+§|\bRegulation\s+\((?:EU|EC)\)|\bDirective\s+\d|\bBill\s+C-\d+|\b(?:SB|HB|AB|SF|HF)\s?\d{1,4}\b|\b\d+\s+(?:FR|Fed\.?\s?Reg\.?)\s+\d+")
+    r"\b\d+\s+O\.S\.|\bO\.S\.\s|\bCode\s+§|\bRegulation\s+\((?:EU|EC)\)|\bDirective\s+\d|\bBill\s+C-\d+|\b\d+\s+(?:FR|Fed\.?\s?Reg\.?)\s+\d+")
+BILL = re.compile(r"\b(?:SB|HB|AB|SF|HF)\s?\d{1,4}\b")      # a bare SB 200 may be a speaker: a bill only beside a state or a bill word
+BILL_CTX = re.compile(r"(?i)\b(?:bill|bills|act|legislature|legislative|senate|house|assembly|statute|law|laws|session|enacted|signed)\b")
 LAW_SUFFIX = r"(?:Act|Law|Rule|Regulation|Code|Directive|Statute|Ordinance|Legislation)"
-LAW = re.compile(rf"((?:[A-Z][\w'’&.-]*\s+(?:(?:of|for|and|on|to|the|in)\s+)*){{1,7}}){LAW_SUFFIX}\b(?:\s*\(([A-Z][A-Za-z-]{{2,9}})\))?")
+NOT_A_LAW = r"(?!\s+(?:[Oo]f\s+[Cc]onduct|[Ff]irms?\b|[Oo]ffices?\b|[Ss]chool|[Ee]nforcement|[Dd]egree|[Pp]ractice))"     # Law Firm, Code of Conduct
+LAW = re.compile(rf"((?:[A-Z][\w'’&.-]*\s+(?:(?:of|for|and|on|to|the|in)\s+)*){{1,7}}){LAW_SUFFIX}\b{NOT_A_LAW}(?:\s*\(([A-Z][A-Za-z-]{{2,9}})\))?")
+WEAK_SUFFIX = ("Code", "Rule", "Law")                                   # these end ordinary names too (QR Code, Away Message Rule): a law only with an acronym or a rule word beside it
+RULE_CTX = re.compile(r"(?i)\b(?:laws?|statutes?|regulations?|regulators?|regulatory|court|courts|comply|compliance|legal|legally|acts?|sections?|attorney|fines?|penalt\w+|enforce\w*|violat\w+)\b|§")
+UI_VERBS = {"install", "click", "scan", "use", "set", "enter", "open", "add", "select", "tap", "choose", "press", "type", "copy", "paste", "download", "create", "edit", "apply",
+            "visit", "try", "find", "enable", "disable", "turn", "save", "submit", "update", "remove", "delete", "view", "write", "send", "ask", "check"}
 LEAD_STOP = {"the", "a", "an", "this", "that", "these", "those", "our", "your", "each", "every", "any", "under", "following", "which", "what", "when", "if", "for",
              "in", "on", "of", "and", "or", "but", "see", "read", "check", "with", "by", "to", "from", "is", "are", "was", "does", "do", "no", "not", "one", "any", "all",
              "same", "other", "new", "old", "safe", "default", "federal", "state", "local", "first", "second", "good", "best", "opt-out", "consent", "quiet", "hours",
-             "stop", "word", "business", "texting", "text", "sms", "email", "reply", "rule", "law", "act", "code", "plain", "simple", "short", "long", "every"}
+             "stop", "word", "business", "texting", "text", "sms", "email", "reply", "rule", "law", "act", "code", "plain", "simple", "short", "long", "every"} | UI_VERBS
 ACRONYMS = ("GDPR", "CCPA", "CPRA", "HIPAA", "TCPA", "CASL", "CAN-SPAM", "COPPA", "FERPA", "GLBA", "PIPEDA", "FDCPA", "FCRA", "DMCA")
-REGULATORS = ("FCC", "FTC", "CFPB", "SEC", "IRS", "HHS", "OCR", "DOJ", "CRTC", "ICO", "CNIL", "EDPB", "Supreme Court", "Circuit", "appeals court", "Attorney General",
+REGULATORS = ("FCC", "FTC", "CFPB", "SEC", "IRS", "HHS", "OCR", "DOJ", "CRTC", "ICO", "CNIL", "EDPB", "Supreme Court", "appeals court", "Attorney General",
               "Court of Appeals", "Federal Register", "Commissioner")
-COURTS = ("Supreme Court", "Circuit", "appeals court", "Court of Appeals", "Attorney General")
+COURTS = ("Supreme Court", "appeals court", "Court of Appeals", "Attorney General")
+# "Circuit" alone is a breaker or a track: a court only as an ordinal circuit, a Circuit Court or an appeals court for a circuit
+CIRCUIT = re.compile(r"\b(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Federal|D\.C\.|\d{1,2}(?:st|nd|rd|th))\s+(?:Circuit|Cir\.)|\bCircuit Court\b")
 RULE_WORD = re.compile(r"(?i)\b(?:laws?|rules?|regulations?|statutes?|acts?|bills?|code|ruling|rulings|ruled|opinion|orders?|ordinances?|legislation|amendments?|"
                        r"penalt(?:y|ies)|fines?|fined|enforce\w*|requires?|required|requirements?|prohibit\w*|banned?|compliance|comply|consent|attorney general|court|statutory|legal)\b")
 STATES = ("Alabama Alaska Arizona Arkansas California Colorado Connecticut Delaware Florida Georgia Hawaii Idaho Illinois Indiana Iowa Kansas Kentucky Louisiana Maine Maryland "
@@ -108,7 +117,8 @@ class Rules:
         self.regulators: OrderedDict[str, int] = OrderedDict()
         self.courts: OrderedDict[str, int] = OrderedDict()
         self.places: OrderedDict[str, int] = OrderedDict()
-        self.law_regulator: dict[str, str] = {}                 # law -> the regulator that stands with it in a sentence
+        self.law_regulator: dict[str, str] = {}                 # law -> the regulator named beside it (same sentence, paragraph or section)
+        self.place_cites: dict[str, list[str]] = {}             # place -> the rule texts cited in the same sentence or table row
 
     @property
     def found(self) -> bool:
@@ -138,6 +148,18 @@ class Rules:
         return "; ".join(bits)
 
 
+def _cites_in(s: str) -> list[str]:
+    """The rule citations in one sentence or table row; a bill number counts only beside a state or a bill word."""
+    out = [_cite(s, m) for m in CITATIONS.finditer(s)]
+    if BILL_CTX.search(s) or any(re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", s) for p in STATES + PLACES) or any(a in s for a in ABBREVIATED):
+        out += [_cite(s, m) for m in BILL.finditer(s)]
+    return out
+
+
+def _has(s: str, g: str) -> bool:
+    return bool(re.search(rf"(?<![\w-]){re.escape(g)}(?![\w-])", s))
+
+
 def find_rules(lines, cfg=None) -> Rules:
     """Read the page's body lines (research_text.body_lines) and list the rule sources it relies on."""
     r = Rules()
@@ -145,17 +167,21 @@ def find_rules(lines, cfg=None) -> Rules:
     extra = markers(cfg)
     acronyms = list(ACRONYMS)
     for n, s, _ in units:
-        for m in CITATIONS.finditer(s):
-            r.citations.setdefault(_cite(s, m), n)
+        for c in _cites_in(s):
+            r.citations.setdefault(c, n)
         for m in LAW.finditer(s):
             name = _law_name(m.group(1))
-            full = f"{name} {re.search(LAW_SUFFIX, m.group(0)).group(0)}".strip() if name else ""
+            suffix = re.search(LAW_SUFFIX, m.group(0)).group(0)
+            full = f"{name} {suffix}".strip() if name else ""
             ac = m.group(2) or ""
             one = len(name.split()) == 1
-            suffix = re.search(LAW_SUFFIX, m.group(0)).group(0)
             plain = [w for w in name.split() if not w.isupper()]
-            if not name or (one and not (ac or name.isupper() or "-" in name)) or len(full) < 8 or (suffix in ("Code", "Rule") and (len(name.split()) < 2 or not plain)):
+            if not name or (one and not (ac or name.isupper() or "-" in name)) or len(full) < 8:
                 continue                                        # "Privacy Act" alone is too likely a heading word; with an acronym or in capitals it is a law
+            if suffix in WEAK_SUFFIX and not ac:
+                outside = s[:m.start()] + " " + s[m.end():]
+                if len(name.split()) < 2 or not plain or not (RULE_CTX.search(outside) or _cites_in(outside) or any(_has(outside, g) for g in REGULATORS)):
+                    continue                                    # QR Code, Away Message Rule, Two-Pizza Rule: no rule word in the sentence
             r.laws.setdefault(full, {"acronym": ac, "line": n})
             if ac:
                 r.laws[full]["acronym"] = ac
@@ -163,7 +189,7 @@ def find_rules(lines, cfg=None) -> Rules:
     seen_acr = {v["acronym"] for v in r.laws.values() if v["acronym"]}
     for n, s, _ in units:                                       # an acronym from the built-in set, or learnt from the page, with no long name
         for a in OrderedDict.fromkeys(acronyms):
-            if re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", s) and a not in seen_acr and not any(v["acronym"] == a for v in r.laws.values()):
+            if _has(s, a) and a not in seen_acr and not any(v["acronym"] == a for v in r.laws.values()):
                 r.laws.setdefault(a, {"acronym": a, "line": n})
     for k in [k for k, v in r.laws.items() if k == v["acronym"]]:   # a bare acronym is dropped when a long name already carries it
         for kk, v in r.laws.items():
@@ -172,38 +198,62 @@ def find_rules(lines, cfg=None) -> Rules:
                 v["acronym"] = k
                 del r.laws[k]
                 break
-    regs = list(REGULATORS) + list(extra)
     for n, s, _ in units:
-        for g in regs:
-            if re.search(rf"(?<![\w-]){re.escape(g)}(?![\w-])", s) and (g in extra or RULE_WORD.search(s)):
+        for g in list(REGULATORS) + list(extra):
+            if _has(s, g) and (g in extra or RULE_WORD.search(s)):
                 (r.courts if g in COURTS or g in extra else r.regulators).setdefault(g, n)
-        if re.search(r"\b(?:Circuit|appeals? court)\b", s) is None and re.search(r"\bCourt of Appeals\b", s):
-            r.courts.setdefault("Court of Appeals", n)
-    for n, s, _ in units:
-        for name, v in r.laws.items():
-            if v["acronym"] and v["acronym"] in s or name in s:
-                for g in r.regulators:
-                    if re.search(rf"(?<![\w-]){re.escape(g)}(?![\w-])", s):
-                        r.law_regulator.setdefault(v["acronym"] or name, g)
-    r.places = _places(units, {x.n for x in lines if x.kind == "table"})
+        m = CIRCUIT.search(s)
+        if m:
+            r.courts.setdefault(m.group(0), n)
+    _pair_regulators(r, units, lines)
+    r.places = _places(units, {x.n for x in lines if x.kind == "table"}, r)
     return r
 
 
-def _places(units, table_rows=frozenset()) -> OrderedDict:
+def _pair_regulators(r: Rules, units, lines) -> None:
+    """Name the regulator that stands beside each law: in the same sentence, else the same paragraph, else the same section when only one is named there."""
+    para = {x.n: (x.para, x.sec) for x in lines}
+    for key, v in r.laws.items():
+        names = [x for x in (v["acronym"], key) if x]
+        hits = [(n, s) for n, s, _ in units if any(_has(s, x) for x in names)]
+        for level in ("sentence", "paragraph", "section"):
+            found = []
+            for g in r.regulators:
+                if level == "sentence":
+                    ok = any(_has(s, g) for _, s in hits)
+                else:
+                    idx = 0 if level == "paragraph" else 1
+                    where = {para[n][idx] for n, _ in hits if n in para}
+                    ok = any(_has(s, g) and n in para and para[n][idx] in where for n, s, _ in units)
+                if ok:
+                    found.append(g)
+            if found and (level != "section" or len(found) == 1):
+                r.law_regulator[v["acronym"] or key] = found[0]
+                break
+
+
+def _places(units, table_rows=frozenset(), r=None) -> OrderedDict:
     out: OrderedDict[str, int] = OrderedDict()
     for n, s, title in units:
         if not (RULE_WORD.search(s) or (n in table_rows and RULE_WORD.search(title))):
             continue
+        here = []
         for p in STATES + PLACES:
-            if re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", s):
-                out.setdefault(PLACE_ALIAS.get(p, p), n)
+            if _has(s, p):
+                here.append(PLACE_ALIAS.get(p, p))
         for ab, full in ABBREVIATED.items():
             if re.search(rf"(?<![\w]){re.escape(ab)}\s", s):
-                out.setdefault(full, n)
+                here.append(full)
         if re.search(r"\bEU\b", s):
-            out.setdefault("EU", n)
+            here.append("EU")
         if re.search(r"\bUK\b", s):
-            out.setdefault("United Kingdom", n)
+            here.append("United Kingdom")
+        cites = _cites_in(s)
+        for p in here:
+            out.setdefault(p, n)
+            if r is not None:
+                known = r.place_cites.setdefault(p, [])
+                known += [c for c in cites if c not in known]
     return out
 
 

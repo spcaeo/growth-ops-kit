@@ -1,4 +1,5 @@
-"""Reading a page draft as an editor does (kit 3.8.0). Library; no network, nothing assumes a country, a language or a product.
+"""Reading a page draft as an editor does (kit 3.8.0). Library; no network, nothing assumes a country or a product. Dates are read in English: month names ("Dec. 9, 2026", "9 December 2026"), ISO
+(2026-12-09) and numeric (12/09/2026, read month first unless growth.json says the market writes the day first; 25/12/2026 is always day first).
 
 Shared by the editor checks (research_editor.py), the rule-source detector (research_rules.py) and the changes sweep
 (research_fresh.py): where the page body starts (after the H1; the "Page details" table before it is not the page), the kind of
@@ -18,7 +19,25 @@ DATE_RES = (
     ("dm", re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+{MON}(?:,?\s+{YEAR}\b)?")),
     ("my", re.compile(rf"\b{MON}\s+{YEAR}\b")),
     ("iso", re.compile(r"\b((?:19|20)\d\d)-(\d\d)-(\d\d)\b")),
+    ("num", re.compile(r"(?<![\d/.])(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)\d\d)\b")),
 )
+DAY_FIRST = False                  # 12/09/2026 is 12 September when true; set from the project's market by set_day_first
+
+
+def set_day_first(cfg) -> None:
+    """Numeric dates are read day first when growth.json market.country (or the first market.locales entry, e.g. en-GB) is outside the US and Canada."""
+    global DAY_FIRST
+    m = cfg.get("market") if isinstance(cfg, dict) else None
+    m = m if isinstance(m, dict) else {}
+    loc = m.get("country") or ""
+    if not loc:
+        locs = m.get("locales")
+        first = locs[0] if isinstance(locs, list) and locs else {}
+        loc = first.get("locale", "") if isinstance(first, dict) else str(first)
+    code = str(loc).replace("_", "-").split("-")[-1].upper()
+    DAY_FIRST = len(code) == 2 and code not in ("US", "CA", "PH")
+
+
 LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 LIST_RE = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$")
@@ -107,7 +126,7 @@ def cells(line: str) -> list[str]:
 
 
 ABBR = {"vs", "etc", "e.g", "i.e", "inc", "ltd", "co", "no", "st", "dr", "mr", "ms", "mrs", "fla", "cal", "tex", "okla", "va", "md", "wash", "ill", "mass",
-        "stat", "sec", "art", "fig", "approx", "u.s", "d.c", "u.k", "u.s.c", "c.f.r", "s.c", "o.s", "stats", "para", "pp", "vol", "ch"}
+        "stat", "sec", "art", "fig", "approx", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "u.s", "d.c", "u.k", "u.s.c", "c.f.r", "s.c", "o.s", "stats", "para", "pp", "vol", "ch"}
 
 
 def sentences(text: str) -> list[str]:
@@ -173,6 +192,10 @@ def date_at(s: str, pos: int, today: dt.date) -> tuple[dt.date, int, bool] | Non
         try:
             if kind == "iso":
                 return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))), m.end(), True
+            if kind == "num":
+                a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+                day, mon = (a, b) if (a > 12 or (DAY_FIRST and b <= 12)) else (b, a)
+                return dt.date(y, mon, day), m.end(), True
             if kind == "my":
                 return dt.date(int(m.group(2)), MONTHS[m.group(1)[:3].lower()], 1), m.end(), False
             mon, day, yr = (m.group(1), m.group(2), m.group(3)) if kind == "md" else (m.group(2), m.group(1), m.group(3))
@@ -197,14 +220,17 @@ def all_dates(s: str, today: dt.date) -> list[tuple[int, int]]:
 
 
 KEY = re.compile(r"(?i)\b(?:(?:last\s+)?(?:re-?)?(?:checked|reviewed|updated|verified|confirmed)|(?:current\s+)?as\s+of)\b")
-AFTER = re.compile(r"[\s:,—–-]*(?:again\b[\s:,—–-]*)?(?:(?:on|in|at|the|date)\b[\s:,—–-]*)?")
-SELF = re.compile(r"(?i)\b(?:this\s+(?:page|guide|article|post|checklist|list)|everything|rules?\s+(?:here|on\s+this)|we\s+(?:checked|reviewed|verified)|accurate|correct|current|up[\s-]to[\s-]date|information)\b")
+AFTER = re.compile(r"[\s:,—–-]*(?:again\b[\s:,—–-]*)?(?:(?:(?:\w+\s+){0,3}?(?:on|in|at)|the|date)\b[\s:,—–-]*)?")
+SELF = re.compile(r"(?i)\b(?:this\s+(?:page|guide|article|post|checklist|list)|everything(?:\s+(?:here|on\s+this\s+page))?|(?:rules|facts|information)\s+(?:here|on\s+this\s+page)|up[\s-]to[\s-]date)\b")
+PASSIVE = re.compile(r"(?i)\b(?:was|were|is|are|been|be|being)\s+(?:\w+\s+)?$")
+FIRST_PERSON = re.compile(r"(?i)\b(?:we|i)\s+(?:(?:last|also|have|just|again)\s+)*$")
 
 
 def date_claims(lines: list[L], today: dt.date) -> list[dict]:
-    """Every place the page's prose says when it was checked: 'as of', 'checked', 'updated', 'reviewed', 'verified' followed by a date.
-    A table (a dated "what changed" list), code and the Page details block are not read. 'As of <date>' also states when a rule began, so
-    it counts only in the intro or in a sentence that talks about the page itself; a date after today is a rule's start, not a check."""
+    """Every place the page's prose says when THE PAGE was checked. It counts only when it is about the page: a stand-alone stamp ("Checked
+    December 9, 2026.", "Last updated: Dec 3"), "we checked / the rules were checked <date>", or a sentence about this page or everything here
+    ("Everything here is as of December 3"). "The FCC confirmed on January 24, 2025" and "As of January 27, 2025, the rule says" date a rule, not the page.
+    A table (a dated "what changed" list), code and the Page details block are not read; a date after today is a rule's start, not a check."""
     out = []
     for x in lines:
         if x.kind not in ("prose", "list", "h2", "h3"):
@@ -216,8 +242,18 @@ def date_claims(lines: list[L], today: dt.date) -> list[dict]:
                 got = date_at(sent, a.end() if a else m.end(), today)
                 if not got or got[0] > today:
                     continue
-                as_of = bool(re.search(r"(?i)as\s+of", m.group(0)))
-                if as_of and not (x.sec == 0 or SELF.search(sent)):
-                    continue
-                out.append({"line": x.n, "date": got[0], "text": sent[:110], "day": got[2]})
+                before = sent[:m.start()]
+                standalone = not re.search(r"[A-Za-z]", before)             # the keyword opens the sentence: a stamp line
+                if re.search(r"(?i)as\s+of", m.group(0)):
+                    tail = sent[_end_of_date(sent, a.end() if a else m.end(), today):]
+                    ok = bool(SELF.search(sent)) or (standalone and len(re.findall(r"\w+", tail)) <= 1)
+                else:
+                    ok = standalone or bool(PASSIVE.search(before + " ")) or bool(FIRST_PERSON.search(before + " ")) or bool(SELF.search(sent))
+                if ok:
+                    out.append({"line": x.n, "date": got[0], "text": sent[:110], "day": got[2]})
     return out
+
+
+def _end_of_date(sent: str, pos: int, today: dt.date) -> int:
+    got = date_at(sent, pos, today)
+    return got[1] if got else pos

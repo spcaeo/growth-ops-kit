@@ -147,8 +147,13 @@ def make(tmp_path, text: str, shape="guide", name="page", brief_extra=""):
     return folder
 
 
-def sweep_file(folder, swept="2026-12-10", status="done", searches=3, filled=3, changes=""):
-    rows = "\n".join(f"| {i} | search {i} | {'2026-12-09' if i <= filled else ''} | nothing |" for i in range(1, searches + 1))
+NAMED = ["MCA court ruling 2026", "Texas SB 140 attorney general opinion 2026", "Florida Fla. Stat. 501.059 attorney general opinion 2026"]
+
+
+def sweep_file(folder, swept="2026-12-10", status="done", searches=3, filled=3, changes="", names=None):
+    names = list(names or NAMED)
+    names += [f"another search about the same rules {i}" for i in range(len(names) + 1, searches + 1)]
+    rows = "\n".join(f"| {i} | {names[i - 1]} | {'2026-12-09' if i <= filled else ''} | {'nothing new' if i <= filled else ''} |" for i in range(1, searches + 1))
     (folder / "research" / "stage-6b-changes-sweep.md").write_text(
         f"# Stage 6b. What changed recently\n\nKit: 3.8.0 (deep-research 0.6.0)\n\nSwept: {swept}\nWindow: 2024-12-14 to 2026-12-14\nStatus: {status}\n\n"
         f"## Searches\n\n| # | search | date run | what it found |\n|---|---|---|---|\n{rows}\n\n"
@@ -300,7 +305,7 @@ def test_a_sweep_with_a_change_whose_raw_file_is_missing_fails(tmp_path):
     folder = make(tmp_path, good_draft())
     sweep_file(folder, changes="| A circuit court ruling | 2026-02-10 | research/raw/ruling.txt | Section 2 | |")
     p = joined(report(folder)[0])
-    assert "'A circuit court ruling'" in p and "no saved primary text" in p
+    assert "'A circuit court ruling'" in p and "no saved raw file under research/raw/" in p
     (folder / "research" / "raw" / "ruling.txt").write_text("Source: https://example.test/ruling\n\nThe court held that prior express consent is enough.\n")
     assert not [x for x in report(folder)[0] if "ruling" in x]
 
@@ -329,7 +334,7 @@ def test_an_open_or_thin_or_undated_sweep_fails_and_an_old_one_is_a_note(tmp_pat
     folder = make(tmp_path, good_draft())
     sweep_file(folder, swept="", status="open", searches=5, filled=1)
     p = joined(report(folder)[0])
-    assert "no valid `Swept:` day" in p and "Status 'open'" in p and "1 searches have a date run, the draft needs 3" in p
+    assert "no valid `Swept:` day" in p and "Status 'open'" in p and "1 distinct searches have a valid date run" in p and "the draft needs 3" in p
     sweep_file(folder, swept="2026-10-01", status="done")
     problems, notes, line = report(folder, dt.date(2026, 12, 14))
     assert not [p for p in problems if "sweep" in p.lower() and "ran" not in p] and any("sweep again before publishing" in n and "74 days" in n for n in notes)
@@ -360,6 +365,8 @@ def test_the_sweep_command_plans_and_saves_and_never_overwrites_a_filled_file(tm
     f.write_text(t.replace("| 1 | MCA court ruling %d | | |" % a, "| 1 | MCA court ruling %d | 2026-12-09 | nothing new |" % a))
     again = run("--save")
     assert again.returncode == 2 and "refused" in again.stderr and "2026-12-09" in f.read_text()
+    f.write_text(t.replace("Status: open", "Status: open\n\nA note I added."))                   # any change at all is kept
+    assert run("--save").returncode == 2
     assert run("--save", "--force").returncode == 0 and "2026-12-09" not in f.read_text()
 
 
@@ -422,7 +429,7 @@ def test_a_sweep_for_a_page_with_one_citation_only_still_plans_searches():
 def test_the_plan_names_the_regulator_the_page_names_beside_a_law():
     r = find("The FCC enforces the Mobile Consent Act (MCA) in Texas.")
     plan = fresh.plan(r, "message rules", dt.date(2026, 12, 14))
-    assert "FCC MCA order 2026" in plan and "Texas attorney general opinion message rules 2026" in plan and "Texas message rules law 2026 amendment" in plan
+    assert "FCC MCA order 2026" in plan and "Texas attorney general opinion message rules 2026" in plan and "Texas message rules law 2026 new" in plan
 
 
 # ---- the release itself -----------------------------------------------------------------------------------------------------------------

@@ -26,10 +26,13 @@ THIN = 0.7                  # a list repeats another when this share of the shor
 SAME_ITEM = 0.6             # token overlap that makes two list items the same
 SAME_SENTENCE = 0.8         # token overlap that makes two sentences the same advice
 SOURCE_SECTIONS = re.compile(r"(?i)^\W*(sources?|references?|keep reading|read more|related\b.*|further reading|see also|more reading|learn more)\W*$")
-WRAP = re.compile(r"(?i)wrap-?\s?up|conclusion|summary|bottom line|next steps?|key takeaways?|in short|\bfinal\b|where to start|what to do next|get started|start (?:with|here)|how to start|your next|takeaways?|to sum up")
-FAQ = re.compile(r"(?i)\bfaqs?\b|frequently asked|questions")
+WRAP = re.compile(r"(?i)wrap-?\s?up|conclusion|summary|bottom line|next steps?|key takeaways?|in short|\bfinal\b|where to start|what to do next|get started|start here|how to start|your next|takeaways?|to sum up")
+FAQ = re.compile(r"(?i)\bfaqs?\b|frequently asked|questions and answers|common questions|^\W*q\s?(?:&|and)\s?a\W*$")
+SUMMARY_SECTIONS = re.compile(r"(?i)quick answer|at a glance|summary|tl;?\s?dr|key takeaways?|short answer|in short")      # a summary near the top says the page again on purpose
+IMPERATIVE = set("""get keep send ask use add stop treat follow say tell name honor honour write check make set give put take read call pick choose sort confirm
+include avoid never always do don't dont start end limit store save log record train review test turn wait reply respond use""".split())
 CTA_LINK = re.compile(r"(?i)\]\([^)]*(?:sign-?up|trial|register|get-?started|start-free|demo|pricing)[^)]*\)")
-MONEY = re.compile(r"(?:[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|bn|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)?\s?(?:dollars?|euros?|pounds?|USD|CAD|EUR|GBP)\b)", re.I)
+MONEY = re.compile(r"(?:[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|bn|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)?\s?[€£]|\b\d[\d,]*(?:\.\d+)?\s?(?:dollars?|euros?|pounds?|USD|CAD|EUR|GBP)\b)", re.I)
 PERCENT = re.compile(r"\b\d+(?:\.\d+)?\s?(?:%|percent\b)")
 YEAR = re.compile(r"(?<![\d$€£.,-])((?:19|20)\d\d)(?![\d%-])")
 
@@ -50,15 +53,22 @@ def brand_text(folder, cfg=None) -> str | None:
 
 # ---- 1. the intro states facts with no source nearby ------------------------------------------------------------------------
 def _facts(sent: str, today: dt.date) -> list[str]:
-    """The figures in a sentence that a reader will want a source for: money, a percentage, a year used as a fact (a date stamp is not one)."""
-    if T.date_claims([T.L(0, sent, "prose")], today):
-        return []
-    dates = T.all_dates(sent, today)
+    """The figures in a sentence that a reader will want a source for: money, a percentage, a year used as a fact. A written date is not one:
+    its words are blanked out, the rest of the sentence is still read ("As of January 2025, the fine is $500 and the law dates from 1991")."""
+    chars = list(sent)
+    for a, b in T.all_dates(sent, today):
+        chars[a:b] = " " * (b - a)
+    sent = "".join(chars)
     found = [m.group(0).strip() for m in MONEY.finditer(sent)] + [m.group(0) for m in PERCENT.finditer(sent)]
     for m in YEAR.finditer(sent):
-        if not any(a <= m.start() < b for a, b in dates) and int(m.group(1)) < today.year:        # this year is a freshness label, not a fact
+        if int(m.group(1)) < today.year:                        # this year is a freshness label, not a fact
             found.append(m.group(1))
     return found
+
+
+def _in_brand(fact: str, brand: str | None) -> bool:
+    """True when the figure stands in the project's brand file as a whole number ($5 is not found in $500)."""
+    return bool(brand) and bool(re.search(r"(?<![\w$€£.,])" + re.escape(fact) + r"(?!\d|[.,]\d)", brand))
 
 
 def _has_link(text: str, anchors: set[str]) -> bool:
@@ -77,6 +87,14 @@ def intro_problems(lines, rules: bool, brand: str | None, today: dt.date) -> tup
     for x in lines:
         if x.sec == 0 and x.kind in ("prose", "list"):
             paras.setdefault(x.para, []).append(x)
+    if not any(x.kind == "h2" for x in lines):                  # no H2 at all: the whole page is "intro"; read the first two paragraphs or 150 words
+        keep, words = {}, 0
+        for pid, xs in paras.items():
+            if len(keep) >= 2 or words >= 150:
+                break
+            keep[pid] = xs
+            words += sum(len(x.text.split()) for x in xs)
+        paras = keep
     hits = []
     for pid, xs in paras.items():
         ptxt = " ".join(x.text for x in xs)
@@ -84,7 +102,7 @@ def intro_problems(lines, rules: bool, brand: str | None, today: dt.date) -> tup
             continue
         for x in xs:
             for s in T.sentences(re.sub(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+", "", x.text)):
-                facts = [f for f in _facts(T.strip_md(s), today) if not (brand and f in brand)]
+                facts = [f for f in _facts(T.strip_md(s), today) if not _in_brand(f, brand)]
                 if facts:
                     hits.append((x.n, s, facts))
     msgs = [f"line {n}: the intro says {', '.join(repr(f) for f in dict.fromkeys(fs))} with no source link in its sentence or paragraph ({T.strip_md(s)[:80]}...). "
@@ -115,12 +133,13 @@ CHECK_ITEM = re.compile(r"^\s*(?:[-*+]\s*)?\[[ xX]?\]\s*(.+)$")
 def _norm_item(s: str) -> frozenset:
     s = T.strip_md(s)
     s = re.sub(r"^\s*(?:[A-Za-z]{1,16}(?:\s[A-Za-z]{1,10}){0,2})\s*:\s+(?=\S)", "", s, count=1)       # a label such as "ALL:", "MKT:" or "Marketing only:"
-    return T.content(s)
+    return T.content(s) | frozenset("#" + d for d in re.findall(r"\d[\d,.]*\d|\d", s))                  # numbers count: "Price | $12" is not "Price | $20"
 
 
 def collect_lists(lines) -> list[dict]:
     """Lists of the page: list blocks (kept together across a bold label line and blank lines inside one section), checklist lines inside a
-    fenced box, and the first column of every table. Each: {line, items: [(line, frozenset)], kind}."""
+    fenced box, and the rows of every table. Each: {line, items: [(line, frozenset, words)], kind}. Lists of short labels (most items three words or fewer)
+    are left out."""
     out, cur = [], None
     def close():
         nonlocal cur
@@ -134,7 +153,7 @@ def collect_lists(lines) -> list[dict]:
             if cur is None or cur["kind"] != "list" or cur["sec"] != x.sec:
                 close()
                 cur = {"line": x.n, "items": [], "kind": "list", "sec": x.sec}
-            cur["items"].append((x.n, _norm_item(item)))
+            cur["items"].append((x.n, _norm_item(item), len(T.words(item))))
         elif x.kind == "blank" or (x.kind == "prose" and len(x.text.split()) <= 8 and cur is not None and cur["kind"] == "list"):
             continue
         elif x.kind == "code":
@@ -144,27 +163,27 @@ def collect_lists(lines) -> list[dict]:
             if cur is None or cur["kind"] != "box":
                 close()
                 cur = {"line": x.n, "items": [], "kind": "box", "sec": x.sec}
-            cur["items"].append((x.n, _norm_item(m.group(1))))
+            cur["items"].append((x.n, _norm_item(m.group(1)), len(T.words(m.group(1)))))
         elif x.kind == "table":
             if x.head:
                 continue
             if cur is None or cur["kind"] != "table" or cur.get("para") != x.para:
                 close()
                 cur = {"line": x.n, "items": [], "kind": "table", "sec": x.sec, "para": x.para}
-            first = (T.cells(x.text) or [""])[0]
-            cur["items"].append((x.n, _norm_item(first)))
+            row = " ".join(c for c in T.cells(x.text) if c)                      # the whole row: a column of labels (Price, Rating) is not a list
+            cur["items"].append((x.n, _norm_item(row), len(T.words(row))))
         elif x.kind == "fence":
             if cur is not None and cur["kind"] != "box":
                 close()
         else:
             close()
     close()
-    return [l for l in out if len(l["items"]) >= 5 or (l["kind"] == "table" and len(l["items"]) >= 5)]
+    return [l for l in out if len(l["items"]) >= 5 and sum(1 for i in l["items"] if i[2] <= 3) * 2 <= len(l["items"])]       # a list of short labels is not copied text
 
 
 def _same_item(a: frozenset, b: frozenset) -> bool:
-    if not a or not b:
-        return False
+    if not a or not b or {x for x in a if x[0] == "#"} != {x for x in b if x[0] == "#"}:
+        return False                                            # different numbers: a different row
     if T.jaccard(a, b) >= SAME_ITEM:
         return True
     small = a if len(a) <= len(b) else b
@@ -178,7 +197,7 @@ def repeated_lists(lines) -> list[str]:
         for j in range(i + 1, len(ls)):
             a, b = ls[i], ls[j]
             short, other = (a, b) if len(a["items"]) <= len(b["items"]) else (b, a)
-            hit = sum(1 for _, t in short["items"] if any(_same_item(t, u) for _, u in other["items"]))
+            hit = sum(1 for _, t, _ in short["items"] if any(_same_item(t, u) for _, u, _ in other["items"]))
             if hit / len(short["items"]) >= THIN:
                 what = {"box": "the copy box", "table": "the table", "list": "the list"}
                 out.append(f"{what[b['kind']]} at line {b['line']} repeats {what[a['kind']]} at line {a['line']} ({hit} of {len(short['items'])} items say the same). "
@@ -189,11 +208,11 @@ def repeated_lists(lines) -> list[str]:
 # ---- 4. the same advice twice -----------------------------------------------------------------------------------------------
 def _units(lines):
     """(line, section number, section title, text, content words, all words, numbers) for each sentence of advice: prose, list items and table
-    cells below the first H2 (the intro sums up the page and is not a section); each clause after a colon or semicolon is a unit too ("The safe
+    cells below the first H2 (the intro and a quick-answer or summary section say the page again on purpose, so they are not compared); each clause after a colon or semicolon is a unit too ("The safe
     default needs no answer: get consent for every text."). An example text with a [placeholder] or in quotes is an example, not advice."""
     out = []
     for x in lines:
-        if x.kind not in ("prose", "list", "table") or x.head or x.sec == 0 or SOURCE_SECTIONS.match(x.title or "x"):
+        if x.kind not in ("prose", "list", "table") or x.head or x.sec == 0 or SOURCE_SECTIONS.match(x.title or "x") or SUMMARY_SECTIONS.search(x.title):
             continue
         if x.kind == "table":
             parts = T.cells(x.text)
@@ -212,7 +231,7 @@ def _units(lines):
                     continue
                 w = [T.stem(t) for t in T.words(u)]
                 if len(w) >= 5 and len(set(w)) >= 4:                       # a run of one repeated word is filler, not advice
-                    out.append((x.n, x.sec, x.title, u, T.content(u), tuple(w), frozenset(re.findall(r"\d[\d,.]*\d|\d", u))))
+                    out.append((x.n, x.sec, x.title, u, T.content(u), tuple(w), frozenset(re.findall(r"\d[\d,.]*\d|\d", u)), x.kind == "table"))
     return out
 
 
@@ -229,8 +248,12 @@ def repeated_advice(lines) -> list[str]:
     for i in range(len(us)):
         for j in range(i + 1, len(us)):
             a, b = us[i], us[j]
-            if a[1] == b[1] or (a[0], b[0]) in seen or a[6] != b[6]:
+            if a[1] == b[1] or (a[0], b[0]) in seen or a[6] != b[6] or (a[7] and b[7]):
                 continue
+            if a[7] or b[7]:                                   # a table cell repeats prose only when it is the same instruction word for word ("Get consent for every text.")
+                cell = a if a[7] else b
+                if a[5] != b[5] or cell[5][0] not in {T.stem(w) for w in IMPERATIVE}:
+                    continue
             same = a[5] == b[5] or (len(a[4]) >= 5 and len(b[4]) >= 5 and T.jaccard(a[4], b[4]) >= SAME_SENTENCE)
             if not same:
                 continue
@@ -273,12 +296,13 @@ def ending_problems(folder, lines) -> tuple[list[str], list[str]]:
     wrap, faq = rule
     h2 = [x for x in lines if x.kind == "h2"]
     heads = [T.strip_md(x.text.lstrip("# ")) for x in h2]
-    body = [h for h in heads if not SOURCE_SECTIONS.match(h)]
+    body = [h for h in heads if not SOURCE_SECTIONS.match(h) and not FAQ.search(h)]
     problems = []
-    if wrap == "yes" and not any(WRAP.search(h) for h in body):
-        problems.append(f"the page has no wrap-up and the {shape} shape asks for one: add a short closing section (3 to 6 lines saying what to do next, not a summary of every section) "
-                        "before Sources and Keep reading; a heading such as 'Next steps' or 'Bottom line' will do")
-    faq_h = [x for x in h2 if FAQ.search(x.text)]
+    if wrap == "yes" and not (body and WRAP.search(body[-1])):          # the wrap-up closes the page: it is the last section before the FAQ, Sources and Keep reading
+        problems.append(f"the page has no wrap-up and the {shape} shape asks for one" + (f" (the last section, '{body[-1]}', is not one)" if body else "") +
+                        ": add a short closing section (3 to 6 lines saying what to do next, not a summary of every section) after the last body section and before the FAQ, Sources and "
+                        "Keep reading; a heading such as 'Next steps' or 'Bottom line' will do")
+    faq_h = [x for x in h2 if FAQ.search(T.strip_md(x.text.lstrip("# ")))]
     if faq == "yes" and not faq_h and not faq_none_reason(folder):
         problems.append(f"the page has no FAQ and the {shape} shape asks for one: add a FAQ of questions the page did not answer (take them from stage 5 and People also ask), "
                         "or write 'FAQ: none - <why>' in BRIEF.md (for example every question is answered in sections 2 to 5)")
@@ -315,6 +339,7 @@ def editor_report(folder, today: dt.date | None = None, cfg=None, rules: bool | 
     if not draft.is_file():
         return [], []
     today = today or dt.date.today()
+    T.set_day_first(cfg)
     text = draft.read_text(errors="replace")
     lines = T.body_lines(text)
     if rules is None:
