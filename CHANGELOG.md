@@ -2,6 +2,57 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.7.0 - 2026-12-14
+
+Grow, never shrink, and every open issue closed. A rebuilt page can no longer lose the depth that earns its rankings, and all 30 open issues are fixed (#58, #69, #76, #81, #82, #83, #99 to #116, #119, #120, #123, #131, #132).
+
+(The owner, 14 Dec 2026: clients complained that a ranking page of 9,000 words comes back from the kit as 1,500 to 2,000 words that read like an FAQ. "The name says it's Growth kit and its goal has to be growing ... and not to shrink.")
+
+What can change for a page that was READY under 3.6.1: a locale copy whose text is 97% or more the same as its sibling now fails `intl.own-text` (rule 162); a project that never set `house_components` keeps the kit's house components required and gets a doctor step asking true or false; a research brief that drops or guts a section the live page earns searches with now fails `growth research reader`. Everything else only adds warnings, removes false failures or adds commands.
+
+### Grow, never shrink (#132)
+- **A rebuild can no longer shrink a ranking page.** New `growth research depth-kept <page folder>`, also run by `growth research reader`, checks the draft against the live page it replaces and the winning range of the top pages. It fails when the draft drops a live section that earns searches; when it keeps one in name only (under half its words: a heading, an FAQ question or a line of its keywords does not keep it); when it is more than 20% shorter than the live page and under the winning range; or when it leaves a section out with no real data reason. Moved, merged, split and rewritten sections are found by their heading, their searches or their own words, or through the brief's new Moved table. More than half of the H2s written as questions is a warning. The page's topic words never match one heading to another, a Moved row counts only for the part of its target that really holds the section's text (or names another page's address), and a Cuts row whose count the research record contradicts is refused.
+- **A cut needs a real data reason.** A row of the brief's Cuts table must give a number with its unit ("0 impressions in 90 days"), "said again in section N" naming a real section of the draft, the address of the page that owns the content, or a named cause (out of date, wrong, not allowed by the brand rules, the product no longer has it). A bare number or "see 2 above" fails, and a reason that contradicts the research record fails. A section that earns searches is never cut to a stub.
+- **The book says move, merge or deepen.** Rule 28, the reader check, the outline challenge, the deep-research playbook, the guide shape and the repeat-check fix lines now say to move, merge or deepen content and to cut only with a data reason. A long page keeps its length and gets reading aids instead. New lesson 13.8.
+
+### Research, journal and ready
+- **A planned new page can pass the research search window.** `growth research search <path> --key K --new-page [--demand-from /a,/b]` asks the tracker, refuses if the page has any row, and writes the window, `new_page: true` and the demand pages' searches (or a "no rows yet" reason). `research check` fails a page marked new that the tracker already knows. (#104)
+- **A second read of a vendor page never overwrites the first copy.** `vendor_page` names the raw file with a hash of the page content, so each fact keeps the copy it was read from. `growth research fact --replace <index>` files a fact again in place. (#112)
+- **Running `growth research paa` again updates the question instead of adding a duplicate.** Matching ignores case, spaces and a closing question mark, within one locale; `research check` flags old duplicates. (#107, by an outside contributor)
+- **The PAA failure message points to the honest fix.** Answer in natural words and record `--answered-in "<phrase>"`, never paste the question. `ev.paa-answered` warns on a paragraph that repeats 3 or more chosen questions word for word. (#113)
+- **`ev.task-steps` orders steps by one rule.** "Step N" labels sort by label; an unlabelled step ("Plan.", "Checks.") sits after the labelled step before it, so a done unlabelled step no longer makes later steps look skipped. (#105)
+- **`ev.fact-sources` ignores code samples and widget counters.** It skips text in `code`, `pre`, `kbd`, `aria-live` regions and elements with an attribute named in `growth.json` `research.counter_attributes`. (#109)
+- **A number a vendor writes as a word covers the stat in digits.** "ten" covers "10", "twenty-four" is 24; "often", "tenant", "one hundred", "ten thousand", "half a dozen" and "twenty-first" give no single number. (#123)
+- **`growth page_archive capture --stage before` makes no request for a page in `new_pages`.** It writes only `meta.json` with `new_page: true`, and a 404 is never saved as the before copy. A live page missing from the sitemap is still captured. (#116)
+- **Journal entries can be signed.** `--by` on `journal add`, `ask`, `action` and `run`, with `GROWTH_ACTOR` as the default and "lead" as the fallback. (#119)
+- **A note due for a re-check is listed once on its page note.** (#120, by an outside contributor)
+- **`growth ready --url` (with `--repo`) reads the preview of the page being checked.** It fetches the page once first and stops if the served canonical path is another page's; `url_guard` agrees with the result. (#101)
+- **`growth ready` refuses a worktree with uncommitted or untracked changes** before the gate runs. (#100)
+
+### Gate checks
+- **Locale copies must have their own text.** New check `intl.own-text` (rule 162) compares each page's main text with its copies in the same language: WARN from 90% the same, FAIL from 97%, and WARN for the same title, meta description or H1. It names the copy and the share and quotes the lines that differ. `market.own_text` sets the numbers and lists pages that may stay alike, each with a reason. The `localize` job and `book/06-international.md` now ask for country-specific content. (#131)
+- **`words.own-copy` leaves a page's own locale copy to `intl.own-text`** on a site with two or more locales; without `market.locales` it still compares them and says to list the locales. (#103)
+- **`hero.unique` never passes with 0 siblings compared.** It tries the other slash form after a 404 and uses the inventory's spelling; when no sibling can be read it is a blocked SKIP that says why. (#102)
+- **Signed design exceptions can be limited to exact pages.** An entry may carry `routes`; it then excuses a page-level check on those pages only. The scope is signed, shown on approval and in the gate line, and old site-wide approvals keep working. A project-wide check cannot take routes. (#110, by an outside contributor's request)
+- **`claims.box-numbers` no longer leads toward deleting proof.** The fix line says to state the number in the page text and keep it in the box, and it names a number that is an approved BRAND.md claim. (#82)
+- **`geo.updated` compares days in the project's timezone.** An evening edit west of UTC no longer fails. (#108)
+- **No BreadcrumbList is asked for on the site root.** `SCH-03` drops it for the canonical root and keeps it below the root. (#111)
+- **`repo.no-secrets` no longer fails a content file whose slug contains `export`.** Text files in content folders are read for key-shaped strings; real export, dump and backup files elsewhere still fail by name. `repo.no_secrets_ok_dirs` adds folders. (#106)
+- **Off-topic Read next targets are flagged.** New WARN check `links.read-next-topic` (rule 54) reads topics from `topic_map` or the post's keywords. (#83)
+- **A wrapped inline text row is no longer read as a card grid.** `layout.card-orphan` skips a row of text with no drawn box; real cards still fail, and a lone pill is caught from 3 items. (#81, #99)
+- **Text past its box is measured at 1366 too.** A line past a box drawn only by a fill is a WARN; past a bordered card it stays a FAIL, even inside a tinted panel. `layout.under-header` also sees a floating bar up to 24 px below the top. (#100)
+- **Already fixed in 2.8.3 and 2.8.5, now confirmed by test:** the same card grid twice, editor notes, a named phrase in three folds, content under the sticky bar and a clipped breadcrumb. (#99, #100)
+
+### Design, brand kit and customer profiles
+- **The gate fits any site design.** `growth design learn` proposes each page part and the site's own feature names (with screenshots when a browser is available); the owner signs it with `growth approve design`, and the gate ignores an unapproved map. A map-only design.json from kit 3.2 to 3.6 keeps working (doctor shows a WARN and the owner can sign it). Calibrate is recorded and doctor step A7c tracks it. A five-stack fixture matrix (Astro, Next.js, Hugo, WordPress, a site builder) runs the whole post gate: known-good pages pass and each seeded fault fails with its own message. (#58)
+- **House components are a choice.** `growth.json` `house_components: false` turns the kit's own FAQ box, ask cards and house features into WARNs with a how-to; true or a missing key keeps them required, and doctor asks for the answer. A feature dropped with no reason (rule 161) always fails. (#58)
+- **The brand kit holds a full design system.** Secondary and ghost buttons with states, form fields, layout, motion, icons, a dark band and usage rules per colour, on the guidelines page and in every token export. `brand-kit check` tests field and secondary-button contrast and 44 px tap targets and warns on small body text and off-grid spacing (`growth brand-kit snap` fixes it). Learn picks the primary from the logo and link colour, reads wrapped voice bullets whole and prefers the owner's own BRAND.md rows. (#114)
+- **New onboarding step A2c: customer profiles in ICP.md.** `growth icp draft` builds them from local data only; the owner signs each with `growth approve icp <n>` (an edit voids it; in chat mode an agent may record it only with `--delegated --said "<the owner's words>"`), and money-page dossiers name the profile they serve (a WARN-only gate check). Projects that already finished onboarding get a WARN, not a block. (#115)
+
+### Agents and automation
+- **Wait loops on `pgrep -f` are caught by the Stop hook.** New `growth wait_loops` flags a `while` or `until` loop on `pgrep -f` (or `ps | grep`) in the lead's and its helpers' commands, because the loop matches its own command line and never ends. It points at `wait $pid`, `kill -0` or a done-file. (#69)
+- **The interactive-session lock has an owner and a way to go stale.** New `growth session_lock` writes the holder's pid, host, start and heartbeat. A scheduled run clears a lock whose process is gone (or, from another host, whose heartbeat is older than 30 minutes) and logs it; a live session keeps it for up to 8 hours. Hooks installed by `growth wizard --repair` take, refresh and release it, and doctor step A16 warns on an old lock. (#76)
+
 ## 3.6.1 - 2026-12-10
 
 Every output now names the kit that made it. There are no rule changes: a page READY under 3.6.0 is READY under 3.6.1, and an older brief or draft never fails because of its age.
