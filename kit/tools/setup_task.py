@@ -71,7 +71,8 @@ def ensure(project, cfg: dict | None = None) -> str:
 # Steps that cannot start before something outside the agent's hands exists (owner, 24 Nov 2026: the bar must say where we
 # are, not show a step as "now" that nobody can work on). step id -> (what it waits for, test on growth.json: True = still waiting)
 WAITS = {"A7": ("the site to build and serve", lambda c: not c.get("site_repo")),
-         "A7b": ("the site to build and serve", lambda c: not c.get("site_repo"))}
+         "A7b": ("the site to build and serve", lambda c: not c.get("site_repo")),
+         "A7c": ("the site to build and serve", lambda c: not c.get("site_repo") and not c.get("preview_url"))}
 
 
 def waiting_for(sid: str, cfg: dict) -> str:

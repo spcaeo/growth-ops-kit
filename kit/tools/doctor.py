@@ -267,6 +267,15 @@ if lg.exists():
         "growth link_graph crawl (weekly, or after each release)")
 else:
     row("A7b Site link graph", False, "inventory/link-graph.db missing", "growth link_graph crawl; then report (book/01-flow.md A7b)")
+# A7c the site's design is learned, confirmed by the owner and calibrated on known-good pages (#58): every detector finds
+# each part of a page on this design, so a false FAIL is found on day one, never mid-job. A project that finished
+# onboarding before this step existed gets a WARN (counts as done) with the commands.
+try:
+    import site_design as _sd
+    _a7c, _a7c_what, _a7c_fix = (*_sd.status(PROJECT), _sd.FIX)
+except Exception as e:  # noqa: BLE001  a broken design.json must never stop the doctor
+    _a7c, _a7c_what, _a7c_fix = "todo", f"design.json could not be read ({type(e).__name__})", "growth design learn --base <preview>"
+row("A7c Site design learned and calibrated", True if _a7c == "ok" else ("warn" if _a7c == "warn" else None), _a7c_what, _a7c_fix)
 # A8 tracker running + backfilled, no auto-start
 db = PROJECT / "page-tracker" / "tracker.db"
 auto_jobs = auto_start_jobs(PROJECT)
@@ -419,7 +428,7 @@ row("A15 Work is tracked in a task", None if _wp else True,
     "growth tasks add \"<title>\" \"<owner's words>\" (a chat that is not page work: --type chat)")
 
 # The 16 steps are shown to a person as 4 stages (a bar each); a script, a pipe or --verbose gets every step, as before.
-STAGES = [("Your site", ("A1", "A2", "A2b", "A2c", "A3", "A7", "A7b", "A11")),
+STAGES = [("Your site", ("A1", "A2", "A2b", "A2c", "A3", "A7", "A7b", "A7c", "A11")),
           ("Access", ("A4", "A5", "A8")),
           ("Agent setup", ("A6", "A9", "A10", "A12", "A13", "A15")),
           ("Research browser", ("A14",))]
@@ -430,6 +439,7 @@ PLAIN = {
     "A2c": "Your customer profiles (who the business should win, and who not) are not written, or not confirmed by you yet.", "A3": "I have not studied your site's code folder yet.", "A4": "Analytics is switched on but its keys are not ready.",
     "A5": "You have not yet proved that the kit can safely change your live site.", "A6": "The task list is missing.",
     "A7": "I do not have a full list of your site's pages yet.", "A7b": "I have not mapped how your pages link to each other yet.",
+    "A7c": "I have not learned how your site's pages are built yet, or you have not confirmed it, so the checks could misread your design.",
     "A8": "The search history is not loaded, or something starts it automatically.", "A9": "Your journal page is out of date.",
     "A10": "The safety guard for your agent is not installed.", "A11": "I do not know the preview address where pages are checked.",
     "A12": "The agent's hooks cannot find the kit on this computer.", "A13": "Some agent helpers (hooks, status bar, permissions) are missing.",
