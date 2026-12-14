@@ -239,6 +239,30 @@ def dossier(ctx):
                 f"answer all 32 dossier questions, {DOSSIER_WORDS} words or more under each (money-page playbook)")
 
 
+@check("ev.icp-profile", "27", ("money",), "the page's dossier names the customer profile it serves, from ICP.md (WARN)", needs="project")
+def icp_profile(ctx):
+    """#115: a money page starts from the shared customer profiles and says which one it serves; a profile listed as not a
+    fit is never the target. A WARN, never a FAIL: projects older than ICP.md keep passing."""
+    import icp
+    doc = icp.load(ctx.project)
+    if doc is None or not icp.real_profiles(doc):
+        ctx.warn("no customer profiles yet (ICP.md)", "growth icp draft, then confirm each profile with the owner (book/01-flow.md A2c)")
+        return
+    try:
+        files = ctx.research(r"dossier")
+    except Missing:
+        files = []
+    if not files:
+        ctx.skip("no dossier yet (ev.dossier asks for it)")
+        return
+    name, problem = icp.served(files[-1].read_text(errors="replace"), doc)
+    if problem:
+        ctx.warn(f"{files[-1].name} {problem}",
+                 f"start the buyer part of the dossier from ICP.md and name the profile the page serves: 'Profile: <name>' ({', '.join(icp.names(doc))})")
+    else:
+        ctx.ok(f"{files[-1].name} serves the customer profile '{name}'")
+
+
 def checklist_ids(ctx):
     """The ids (R1, R2 ...) of kit/checklists/review.md: the fixed list every independent review answers."""
     f = ctx.kit_dir / "checklists" / "review.md"

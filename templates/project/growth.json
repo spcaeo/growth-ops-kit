@@ -8,6 +8,7 @@
   "_site_kind": "Optional. What kind of site this is, so deep research looks for real readers in the right places and reads the right 'By site kind' line of a page shape: saas, e-commerce, local service, b2b services, publisher or marketplace (a site may be two: \"saas, publisher\"). Empty = research asks the owner once and records the answer in docs/01-project-understanding.md. Nothing fails when it is empty.",
   "stack": "static",
   "_stack": "static (any site: live-page checks only) or nextjs (also runs the checks that read a Next.js repo: kit/adapters/nextjs). Other stacks get 'SKIP <id>: no adapter for <stack>' for those checks.",
+  "_house_components": "Not set yet (#58): ask the owner at step A7c, then add \"house_components\": true or false here. true: the site is built with the kit's own component library, so the kit's house components (the numbered FAQ box, the ask cards, every house feature of rule 156) are required and FAIL when missing. false: the site has its own design, so they are recommendations and print as WARN with the how-to. Not set: not decided, so they stay required (FAIL) and doctor A7c stays open. A feature switched off with no reason in features_dropped (rule 161) FAILs either way.",
   "site_repo": "",
   "_site_repo": "Folder of the site's code, relative to this folder (or absolute). Empty = no checkout: only the live-page and project checks run.",
   "site_dir": "",

@@ -26,9 +26,10 @@ def reason_words(ctx):
 
 
 def dialog_class(ctx):
-    """The call dialog's class: growth.json features.call_dialog.class, else the kit's 'call-dialog'."""
-    f = (ctx.cfg.get("features") or {}).get("call_dialog")
-    return (f.get("class") if isinstance(f, dict) else None) or "call-dialog"
+    """The call dialog's class: growth.json features.call_dialog.class, else the one learned into design.json, else the
+    kit's 'call-dialog'."""
+    from .design import feature_names
+    return feature_names(ctx, "call_dialog").get("class") or "call-dialog"
 
 
 def primaries(ctx, root, include_header=True):

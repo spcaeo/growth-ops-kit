@@ -6,6 +6,8 @@
   "sitemap_url": "https://brightline.example/sitemap.xml",
   "stack": "static",
   "_stack": "static (any site: live-page checks only) or nextjs (also runs the checks that read a Next.js repo: kit/adapters/nextjs). Other stacks get 'SKIP <id>: no adapter for <stack>' for those checks.",
+  "house_components": true,
+  "_house_components": "Optional (#58). true: the site is built with the kit's own component library, so the kit's house components (the numbered FAQ box, the ask cards, every house feature of rule 156) are required and FAIL when missing. false or absent: the site has its own design, so they are recommendations and print as WARN with the how-to.",
   "site_repo": "",
   "_site_repo": "Folder of the site's code, relative to this folder (or absolute). Empty = no checkout: only the live-page and project checks run.",
   "site_dir": "../site",

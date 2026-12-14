@@ -274,11 +274,13 @@ def test_css_tokens(built):
                  "--tracking-h1: -0.5px;", "--space-unit: 8px;", "--space-2: 8px;", "--radius-control: 8px;", "--radius-pill: 999px;", "--shadow-md: rgba(0, 0, 0, 0.1) 0px 4px 12px 0px;",
                  "--button-primary-rest-background: #0B6E4F;", "--button-primary-hover-background: #095F44;"]:
         assert line in css, line
-    assert css.count("{") == 1 and css.rstrip().endswith("}")
+    assert css.count(":root {") == 2 and "@media (prefers-reduced-motion: reduce)" in css and css.rstrip().endswith("}")      # the tokens, then the reduced-motion rule
 
 
 def dtcg_tokens(node, path=""):
     for k, x in node.items():
+        if k.startswith("$"):              # a group's own $description
+            continue
         if "$value" in x:
             yield f"{path}.{k}" if path else k, x
         else:
@@ -294,8 +296,8 @@ def test_dtcg_tokens_are_valid_design_tokens(built):
                                                                                                 "fontWeight": 700, "lineHeight": 1.167, "letterSpacing": "-0.5px"} or toks["typography.h1"]["$value"]["fontSize"] == "48px"
     assert toks["spacing.2"] == {"$type": "dimension", "$value": "8px"} and toks["radius.card"]["$value"] == "16px"
     assert toks["shadow.md"]["$value"] == {"color": "#0000001A", "offsetX": "0px", "offsetY": "4px", "blur": "12px", "spread": "0px"}
-    allowed = {"color", "fontFamily", "typography", "dimension", "shadow"}
-    assert all(t["$type"] in allowed and "$value" in t for t in toks.values()) and all(re.fullmatch(r"[A-Za-z0-9]+(\.[A-Za-z0-9]+)*", k) for k in toks)
+    allowed = {"color", "fontFamily", "fontWeight", "typography", "dimension", "shadow", "duration", "cubicBezier"}
+    assert all(t["$type"] in allowed and "$value" in t for t in toks.values()) and all(re.fullmatch(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*", k) for k in toks)
     assert all(re.fullmatch(r"#[0-9A-F]{6}([0-9A-F]{2})?", t["$value"]) for k, t in toks.items() if t["$type"] == "color")
 
 
@@ -374,7 +376,7 @@ def test_inline_svg_wordmark_image_is_read_from_the_preview_and_inlined():
 # ---- check ---------------------------------------------------------------------------------------------------------------
 def test_check_passes_on_a_fresh_build(built):
     r = ops.check(built)
-    assert r == {"problems": [], "contrast": [], "stale": []}
+    assert r == {"problems": [], "contrast": [], "stale": [], "warnings": []}
     out = run(built, "check")
     assert out.returncode == 0 and "Brand kit OK" in out.stdout
 

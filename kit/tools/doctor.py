@@ -27,10 +27,14 @@ rows = []
 
 
 def row(step, ok, what, fix=""):
-    """ok: True (OK), None (TODO), False (FAIL), or "busy" (BUSY: a normal moment of work in progress, such as a database
-    being written or a page about to be rebuilt; it counts as done and never fails the run)."""
-    st = "OK  " if ok is True else ("BUSY" if ok == "busy" else ("TODO" if ok is None else "FAIL"))
+    """ok: True (OK), None (TODO), False (FAIL), "busy" (BUSY: a normal moment of work in progress, such as a database
+    being written or a page about to be rebuilt; it counts as done and never fails the run) or "warn" (WARN: done, with
+    something to improve; it counts as done and shows its fix)."""
+    st = "OK  " if ok is True else ("BUSY" if ok == "busy" else ("WARN" if ok == "warn" else ("TODO" if ok is None else "FAIL")))
     rows.append((step, st, what, "" if ok is True or ok == "busy" else fix))
+
+
+DONE = ("OK  ", "BUSY", "WARN")
 
 
 def port_in_use(port):
@@ -182,6 +186,16 @@ except Exception as e:  # noqa: BLE001  a broken brand folder must never stop th
     _bk_ok, _bk_note = None, f"the brand folder could not be read ({type(e).__name__})"
 row("A2b Brand kit", True if _bk_ok else None, _bk_note,
     "growth brand-kit learn --base <preview address>, show the owner brand/brand-guidelines.html, take changes with growth brand-kit set, then growth brand-kit build")
+# A2c customer profiles (#115): FAIL while no profile in ICP.md is confirmed by the owner. WARN (counts as done) for a
+# profile with no evidence row or an empty "Not a fit" list, and for a project that finished onboarding before this step
+# existed (an upgrade never blocks page work; the line says what to run).
+_A2C_FIX = 'growth icp draft, fill ICP.md with the owner, then the OWNER runs growth approve icp <n> in their own terminal for each profile that is right'
+try:
+    import icp as _icp
+    _a2c, _a2c_what = _icp.status(PROJECT)
+except Exception as e:  # noqa: BLE001  a broken ICP.md must never stop the doctor
+    _a2c, _a2c_what = "fail", f"ICP.md could not be read ({type(e).__name__})"
+row("A2c Customer profiles", True if _a2c == "ok" else ("warn" if _a2c == "warn" else False), _a2c_what, _A2C_FIX)
 # A3 site repo studied (optional: a site with no code checkout is read through its live pages only)
 if not CFG.get("site_repo"):
     row("A3 Site repo cloned and studied", True, "no site repo (growth.json site_repo is empty): live-page checks only")
@@ -253,6 +267,15 @@ if lg.exists():
         "growth link_graph crawl (weekly, or after each release)")
 else:
     row("A7b Site link graph", False, "inventory/link-graph.db missing", "growth link_graph crawl; then report (book/01-flow.md A7b)")
+# A7c the site's design is learned, confirmed by the owner and calibrated on known-good pages (#58): every detector finds
+# each part of a page on this design, so a false FAIL is found on day one, never mid-job. A project that finished
+# onboarding before this step existed gets a WARN (counts as done) with the commands.
+try:
+    import site_design as _sd
+    _a7c, _a7c_what, _a7c_fix = (*_sd.status(PROJECT), _sd.FIX)
+except Exception as e:  # noqa: BLE001  a broken design.json must never stop the doctor
+    _a7c, _a7c_what, _a7c_fix = "todo", f"design.json could not be read ({type(e).__name__})", "growth design learn --base <preview>"
+row("A7c Site design learned and calibrated", True if _a7c == "ok" else ("warn" if _a7c == "warn" else None), _a7c_what, _a7c_fix)
 # A8 tracker running + backfilled, no auto-start
 db = PROJECT / "page-tracker" / "tracker.db"
 auto_jobs = auto_start_jobs(PROJECT)
@@ -414,16 +437,18 @@ row("A16 Interactive lock is not stale", None if _sl_probs else True,
     "growth session_lock clear (when its session is really gone); a scheduled run clears it by itself: growth session_lock check")
 
 # The steps are shown to a person as 4 stages (a bar each); a script, a pipe or --verbose gets every step, as before.
-STAGES = [("Your site", ("A1", "A2", "A2b", "A3", "A7", "A7b", "A11")),
+STAGES = [("Your site", ("A1", "A2", "A2b", "A2c", "A3", "A7", "A7b", "A7c", "A11")),
           ("Access", ("A4", "A5", "A8")),
           ("Agent setup", ("A6", "A9", "A10", "A12", "A13", "A15", "A16")),
           ("Research browser", ("A14",))]
 # One plain sentence per step, said when that step is not done (the exact result and the fix line follow it).
 PLAIN = {
     "A1": "I have no notes about your business yet.", "A2": "The project settings are not filled in, or still name an old site.",
-    "A2b": "There is no brand kit yet (colours, fonts, logo and rules in one place).", "A3": "I have not studied your site's code folder yet.", "A4": "Analytics is switched on but its keys are not ready.",
+    "A2b": "There is no brand kit yet (colours, fonts, logo and rules in one place).",
+    "A2c": "Your customer profiles (who the business should win, and who not) are not written, or not confirmed by you yet.", "A3": "I have not studied your site's code folder yet.", "A4": "Analytics is switched on but its keys are not ready.",
     "A5": "You have not yet proved that the kit can safely change your live site.", "A6": "The task list is missing.",
     "A7": "I do not have a full list of your site's pages yet.", "A7b": "I have not mapped how your pages link to each other yet.",
+    "A7c": "I have not learned how your site's pages are built yet, or you have not confirmed it, so the checks could misread your design.",
     "A8": "The search history is not loaded, or something starts it automatically.", "A9": "Your journal page is out of date.",
     "A10": "The safety guard for your agent is not installed.", "A11": "I do not know the preview address where pages are checked.",
     "A12": "The agent's hooks cannot find the kit on this computer.", "A13": "Some agent helpers (hooks, status bar, permissions) are missing.",
@@ -447,11 +472,14 @@ def print_stages():
     problems = []
     for name, _ids in STAGES:
         mine = [r for r in rows if stage_of(r[0].split(" ", 1)[0]) == name]
-        ok_n = sum(1 for r in mine if r[1] in ("OK  ", "BUSY"))
+        ok_n = sum(1 for r in mine if r[1] in DONE)
         print(f"{name.ljust(nw)}  {small_bar(ok_n, len(mine))}  {ok_n}/{len(mine)}")
-        problems += [r for r in mine if r[1] not in ("OK  ", "BUSY")]
+        problems += [r for r in mine if r[1] not in ("OK  ", "BUSY")]          # a WARN is done, but its fix is still shown
     for step, st, what, fix in problems:
         sid = step.split(" ", 1)[0]
+        if st == "WARN":         # done, with a note: never counted as an open step
+            print(f"\n* {step}: done, with a note: {what}" + (f"\n  To improve: {fix}" if fix else ""))
+            continue
         print(f"\n- {PLAIN.get(sid, step)}" + (f"\n  Next: {fix}" if fix else ""))
     if problems:
         print("\nEvery step, with its result: growth doctor --verbose")
@@ -469,7 +497,7 @@ if "--summary" in _args or (sys.stdout.isatty() and "--verbose" not in _args and
     print_stages()
 else:
     verbose_view()
-done = sum(1 for r in rows if r[1] in ("OK  ", "BUSY"))
+done = sum(1 for r in rows if r[1] in DONE)
 busy = sum(1 for r in rows if r[1] == "BUSY")
 print(f"\n{done}/{len(rows)} setup steps done." + (f" ({busy} BUSY: work in progress, not a fault)" if busy else "")
       + ("" if done == len(rows) else " Page work starts only when all are OK (book/01-flow.md)."))

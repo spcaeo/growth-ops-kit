@@ -466,6 +466,15 @@ def frame(ctx):
     ctx.verdict(probs, "one site header, one main, one site footer", "render the page inside the shared layout (rules 43, 51)")
 
 
+def _article_frame(ctx, root, cls) -> bool:
+    """A post has the article frame when it says so by class (journal, post, article, in any case), by an <article> element, or by
+    its structured data (BlogPosting, Article): any site design has one of them (#58)."""
+    if re.search(r"(?i)\b(journal|post|article)", cls) or any(n.tag == "article" for n in root.iter()):
+        return True
+    return any(t in ("BlogPosting", "Article", "NewsArticle", "TechArticle") for n in domx.jsonld(root) for x in domx.walk_json(n)
+               if isinstance(x, dict) for t in domx.types_of(x))
+
+
 @check("layout.frame-type", "49", what="the page's frame fits its type (money full width, never a blog look; legal plain)", needs="live")
 def frame_type(ctx):
     root = ctx.root()
@@ -473,7 +482,7 @@ def frame_type(ctx):
     probs = []
     if ctx.ptype == "money" and re.search(r"\b(journal-page|editorial-post|post-article)\b", cls):
         probs.append("a money page uses the blog frame")
-    if ctx.ptype == "post" and not re.search(r"\b(journal|post|article)", cls):
+    if ctx.ptype == "post" and not _article_frame(ctx, root, cls):
         probs.append("a post without the article frame")
     if re.search(r"(privacy|terms|thank)", ctx.path) and re.search(r"\bsticky-cta\b|\bexit-offer\b", cls):
         probs.append("a legal/thank-you page carries sales furniture")
@@ -600,7 +609,7 @@ def reveal(ctx):
     hero = domx.first_section(ctx.root())
     # growth.json features.reveal_from: the first fold number that reveals (a site whose design keeps the first two
     # folds still, for a calm first screen, sets 3); default: every fold after the first screen
-    rf = (ctx.cfg.get("features") or {}).get("reveal_from")
+    rf = (ctx.cfg.get("features") or {}).get("reveal_from", design.learned_features(ctx).get("reveal_from"))   # or learned (#58)
     start = int(rf) if isinstance(rf, int) and rf > 1 else 0
     for i, s in enumerate(secs, 1):
         if s is hero or i < start:
@@ -652,7 +661,7 @@ def text_without_node(ctx, index):
 @check("claims.box-numbers", "10", what="every number in a takeaway, stat or side box also appears in the page text", needs="live")
 def box_numbers(ctx):
     m = domx.main(ctx.root())
-    boxes = [n for n in m.iter() if (n.tag == "aside" or domx.has_cls(n, r".*(takeaway|stat|sidenote|side-note|callout|highlight).*"))
+    boxes = [n for n in m.iter() if (n.tag == "aside" or domx.has_cls(n, r".*(takeaway|stat(?!us)|sidenote|side-note|callout|highlight).*"))
              and not design.ignored(ctx, n) and not domx.in_example(n)]   # computed (data-calculator), shared components (box_ignore) or a drawn example
     if not boxes:
         ctx.ok("no takeaway, stat or side boxes")

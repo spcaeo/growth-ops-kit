@@ -77,6 +77,9 @@ state stays "not found", never a guess. Source cell: the page path, or "owner, <
 
 ## 3. Who we sell to
 
+The full customer profiles (who they are, the trigger, worries, evidence, who is not a fit) live in `ICP.md`, step A2c
+(`growth icp draft` starts it from this section). Keep one line per buyer type here.
+
 - <fill in: the buyer types, largest first: role, size, what they need>
 
 ## 4. How people buy (the one conversion)

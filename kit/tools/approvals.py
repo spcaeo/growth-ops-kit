@@ -8,6 +8,9 @@
   growth approve decision <journal-id>           an owner decision filed in the journal (growth journal add --kind decision)
   growth approve browser [--name "Browser 1"]     the research browser (named here, or as recorded by growth wizard confirm)
   growth approve region [--seen "United States"] Google's results region (as read here, or as recorded by the wizard)
+  growth approve icp <n|name>                    a customer profile in ICP.md is right (content-hashed: an edit voids it, #115)
+  growth approve design                          the learned design in design.json (the map and the site's own names) is right
+                                                 (content-hashed: an edit voids it; until then the gate ignores it, #58)
   growth approve answer <Q-id> "the answer"      answer an owner question in docs/tasks.json
   growth approve review <research/file.md>       sign off an independent review file
   growth approve baseline <key> --reason "..."   allow one re-freeze of a page's research baseline
@@ -58,9 +61,10 @@ EXCUSE_MAX_DAYS = 30
 # could not run at all (the page did not load, an input is missing, the check crashed).
 NEVER_EXCUSED = ("ev.", "proc.")
 NEVER_EXCUSED_LINES = ("input missing", "check crashed", "check printed no result")
-KINDS = ("exception", "decision", "browser", "region", "answer", "review", "baseline")
+KINDS = ("exception", "decision", "browser", "region", "answer", "review", "baseline", "icp", "design")
 # What the owner may hand to the lead agent (growth.json approvals.delegate_local). Never delegated: the research browser and
-# Google region (a person must see them), `pending` (it holds those) and any go-live or release act. The kit has NO release
+# Google region (a person must see them), the customer profiles and the learned design (the owner's own yes: an agent never
+# completes those steps; in chat mode the lead records the owner's words, as for the browser), `pending` (it holds those) and any go-live or release act. The kit has NO release
 # approval kind of its own: a release or go-live stays the owner's own act, typed in their terminal, outside this log.
 DELEGABLE = ("decision", "review", "exception", "answer", "baseline")
 
@@ -395,6 +399,16 @@ def baseline_content(key: str, reason: str) -> dict:
     return {"key": key, "reason": reason}
 
 
+def icp_content(p: dict) -> dict:
+    """What the owner approves for a customer profile: its number, name, wording and evidence (not the "Confirmed by" row)."""
+    return {"n": p.get("n"), "name": p.get("name"), "fields": p.get("fields"), "evidence": [list(e) for e in p.get("evidence") or []]}
+
+
+def design_content(d: dict) -> dict:
+    """What the owner approves for the learned design: the selector map and the site's own names for the house features."""
+    return {"map": (d or {}).get("map") or {}, "features": (d or {}).get("features") or {}}
+
+
 def journal_entries(project) -> dict:
     """The journal's entries folded by id (the base line of each, not its later updates)."""
     out = {}
@@ -687,6 +701,30 @@ def main(argv=None, tty=None) -> int:
             c, line = region_content(seen, gate.country_name(market)), f"Google results region {seen}"
         e = approve(docs, what, what, c, line, line, tty)
         ws.record(project, what, "done", answer={**(ans or {}), "owner_confirmed": True, "approval": e["id"]}, source="owner")
+    elif what == "icp":
+        import icp
+        if not rest:
+            raise SystemExit("growth approve icp <profile number or name>")
+        try:
+            p = icp.find_profile(project, " ".join(rest))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if status(docs, "icp", str(p["n"]), icp_content(p))[0] == "ok":
+            print(f"profile {p['n']} ({p['name']}) is already approved as it stands; nothing added")
+            return 0
+        e = approve(docs, "icp", str(p["n"]), icp_content(p), f"customer profile {p['n']}: {p['name']}", icp.show_profile(p), tty)
+        icp.mark_row(project, p["n"], f"owner, {str(e['at'])[:10]} (approval {e['id']})")
+    elif what == "design":
+        import site_design
+        d = site_design.read_json(project / "design.json")
+        if not d.get("learned"):
+            raise SystemExit("nothing to approve yet: growth design learn --base <preview>, then growth design confirm")
+        c = design_content(d)
+        if status(docs, "design", "design", c)[0] == "ok":
+            print("design.json is already approved as it stands; nothing added")
+            return 0
+        approve(docs, "design", "design", c, f"the learned design: {len(c['map'])} selector(s), {len(c['features'])} site name(s)",
+                site_design.show_design(d), tty)
     elif what == "answer":
         if len(rest) < 2:
             raise SystemExit('growth approve answer <Q-id> "the answer"')
