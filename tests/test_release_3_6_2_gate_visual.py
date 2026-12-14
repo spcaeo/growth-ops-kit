@@ -101,3 +101,44 @@ def test_a_wrapped_post_meta_line_is_not_a_card_grid(run, kind, n):
 def test_real_cards_in_a_wrapping_row_still_fail(run, kind, n):
     ln = run(f"{kind}{n}", "layout.card-orphan")
     assert ln.level == "FAIL" and ("last row has" in ln.what or "one alone" in ln.what), f"{kind}{n}: {ln.text()}"
+
+
+# ---- #100 parts 2 and 3: text past its box, content under the sticky bar, a clipped breadcrumb --------------------------
+LONGLINE = "A line of text that is much longer than its card"
+ONLY1366 = "@media (min-width:1300px) and (max-width:1400px){.c{width:130px!important}}"
+PAGES.update({
+    # the card is wide enough at 1024, 1440 and 390 and too narrow only at 1366
+    "of-1366": page(f"<section><div class='c' style='width:400px;border:2px solid #000;padding:6px'><p style='white-space:nowrap'>{LONGLINE}</p></div></section>", css=ONLY1366),
+    # a hero drawing card drawn with a fill and no stroke
+    "of-svg-fill": page(f"<section><svg width='300' height='100'><rect x='10' y='10' width='100' height='60' fill='#dde' stroke='none'/>"
+                        f"<text x='20' y='45' font-size='14'>{LONGLINE}</text></svg></section>"),
+    "of-svg-fill-ok": page("<section><svg width='300' height='100'><rect width='300' height='100' fill='#eef'/><rect x='10' y='10' width='240' height='60' fill='#dde'/>"
+                           "<text x='20' y='45' font-size='14'>Short line</text></svg></section>"),
+    "of-html-fill": page(f"<section><div style='width:140px;background:#dde;padding:8px'><p style='white-space:nowrap'>{LONGLINE}</p></div></section>"),
+    "of-html-fill-ok": page(f"<section><div style='width:140px;background:#dde;padding:8px'><p>{LONGLINE}</p></div><span style='background:#ffd'>A short marked phrase</span></section>"),
+    # a floating bar 12 px from the top, over the first heading
+    "hdr-float": page("<section><h1 style='margin:0'>Title under the bar</h1><p>Words.</p></section>",
+                      "<header style='position:fixed;top:12px;left:5%;right:5%;height:60px;background:#fff'><a href='/'>Home</a></header>"),
+})
+
+
+def test_text_past_its_card_at_1366_only_fails(run):
+    ln = run("of-1366", "layout.text-overflow")
+    assert ln.level == "FAIL" and "at 1366" in ln.what and "at 1440" not in ln.what, ln.text()
+
+
+def test_text_past_a_filled_drawing_card_is_a_warning_and_a_fitting_one_passes(run):
+    ln = run("of-svg-fill", "layout.text-overflow")
+    assert ln.level == "WARN" and "svg" in ln.what and "fill alone" in ln.what, ln.text()
+    assert run("of-svg-fill-ok", "layout.text-overflow").level == "OK"
+
+
+def test_text_past_a_filled_html_box_is_a_warning_and_a_wrapped_one_passes(run):
+    ln = run("of-html-fill", "layout.text-overflow")
+    assert ln.level == "WARN" and "html box" in ln.what, ln.text()
+    assert run("of-html-fill-ok", "layout.text-overflow").level == "OK"
+
+
+def test_content_under_a_floating_bar_a_little_below_the_top_fails(run):
+    ln = run("hdr-float", "layout.under-header")
+    assert ln.level == "FAIL" and "under the sticky header" in ln.what, ln.text()
