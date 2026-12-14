@@ -210,7 +210,7 @@ def _units(lines):
                 if re.search(r"[\[\]]|^[\"“‘']", u):
                     continue
                 w = [T.stem(t) for t in T.words(u)]
-                if len(w) >= 5:
+                if len(w) >= 5 and len(set(w)) >= 4:                       # a run of one repeated word is filler, not advice
                     out.append((x.n, x.sec, x.title, u, T.content(u), tuple(w), frozenset(re.findall(r"\d[\d,.]*\d|\d", u))))
     return out
 

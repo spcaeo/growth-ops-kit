@@ -754,7 +754,7 @@ def reader_check(folder) -> tuple[int, str]:
     problems, notes = problems + p3 + p4 + p5, notes + n3 + n4 + n5
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
-    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line] + ([sweep_line] if sweep_line else [])
+    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line + (f"; {sweep_line}" if sweep_line else "")]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
