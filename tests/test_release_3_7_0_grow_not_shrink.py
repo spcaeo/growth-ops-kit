@@ -104,7 +104,7 @@ def test_a_draft_that_keeps_the_earning_sections_and_stays_in_the_winning_range_
     f = make(tmp_path, draft_page(words_each=680), live=live_page(), brief_extra=cuts)
     problems, notes, warns, line = report(f)
     assert problems == [], problems
-    assert line.startswith("growth: live ") and "12 of 12 earning sections kept; 2 cuts with reasons; 0 of 14 headings are questions" in line, line
+    assert line.startswith("growth: live ") and "12 of 12 earning sections kept; 2 cuts with reasons; 0 of 12 headings are questions" in line, line
     assert "winning range 8,000-9,500" in line
 
 
