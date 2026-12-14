@@ -15,6 +15,10 @@ the page's toggles (monthly/yearly, currency, cloud/self-hosted) so every view i
 --record refuses when the value is not inside the quoted line: the evidence must be the vendor's own words. A toggle that
 changes the numbers is not in the raw HTML unless the page ships every view; the output says so, and the other view is read
 in a real browser and filed with: growth research fact ... --how browser --view <the view>.
+
+Every read is saved in its own file (the name holds a short hash of the address and of the page), so a second read of the same
+page never changes the copy an earlier fact was filed against. A fact filed against the wrong copy is filed again in place with
+growth research fact ... --replace <index>. Facts of one page can also be filed from ONE read: --find may be repeated.
 """
 from __future__ import annotations
 
@@ -155,13 +159,15 @@ def main(argv=None):
         # the raw text is saved and hashed, so the gate can check the quote is really in it (audit H9)
         import hashlib
         import re as _re
-        # one file per page read: the source address is part of the name, so a second page of the same vendor on the
-        # same day never overwrites the first one's evidence (24 Nov 2026: 17 rows went stale at once)
+        # one file per page read: the address AND the content are part of the name, so a second read of the same page on the same
+        # day (a dynamic page has session ids and build hashes) never overwrites the copy an earlier fact was filed against (#112)
         src = a.url or a.source_url
         tag = hashlib.sha256(src.encode()).hexdigest()[:8]
-        rf = PROJECT / "research" / "raw" / f"{a.key}-{_re.sub(r'[^a-z0-9]+', '-', a.vendor.lower()).strip('-')}-{dt.date.today().isoformat()}-{tag}.txt"
+        body = hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:8]
+        rf = PROJECT / "research" / "raw" / f"{a.key}-{_re.sub(r'[^a-z0-9]+', '-', a.vendor.lower()).strip('-')}-{dt.date.today().isoformat()}-{tag}-{body}.txt"
         rf.parent.mkdir(parents=True, exist_ok=True)
-        rf.write_text(raw)
+        if not rf.exists():
+            rf.write_text(raw)
         rec["vendor_facts"].append({"vendor": a.vendor, "fact": a.fact, "value": a.value, "shown_as": a.value, "view": a.view, "how_read": "raw",
                                     "source_url": a.url or a.source_url, "quote": quote, "read_on": dt.date.today().isoformat(),
                                     "raw_file": str(rf.relative_to(PROJECT)), "raw_sha256": hashlib.sha256(rf.read_bytes()).hexdigest()})

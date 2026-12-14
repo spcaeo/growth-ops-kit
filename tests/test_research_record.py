@@ -175,3 +175,79 @@ def test_the_brief_carries_the_record_and_fold_plan_init_keeps_its_target_search
     assert tool(p, "research.py", "plan", "/pm", "--key", "pm").returncode == 0           # a plan with no folds yet
     assert tool(p, "fold_plan.py", "init", "/pm", "--key", "pm").returncode == 0           # init may fill it in, keeping what the record wrote
     assert json.loads((p / "research" / "plans" / "pm.json").read_text())["target_searches"] == ["board tools"]
+
+
+# ---- #104: a planned new page, #112: a fact filed again, #113: the PAA message --------------------------------------------------
+def tracker(p, rows=("/old",)):
+    db = p / "page-tracker" / "tracker.db"
+    db.parent.mkdir(exist_ok=True)
+    c = sqlite3.connect(db)
+    c.executescript("CREATE TABLE search(path TEXT, day TEXT, clicks INTEGER, impressions INTEGER, ctr REAL, position REAL, final INTEGER, PRIMARY KEY(path, day));"
+                    "CREATE TABLE search_queries(path TEXT, snapshot TEXT, query TEXT, clicks INTEGER, impressions INTEGER, position REAL);")
+    for path in rows:
+        for i in range(1, 29):
+            c.execute("INSERT INTO search VALUES(?,?,1,100,0.01,4.0,1)", (path, d(i)))
+        c.execute("INSERT INTO search_queries VALUES(?,?,'board tools',3,500,5.0)", (path, d(1)))
+    c.commit(); c.close()
+
+
+def test_a_planned_new_page_gets_its_window_from_the_tracker_and_passes_the_search_check(demo_project):
+    p = demo_project
+    tracker(p)
+    assert tool(p, "research.py", "init", "/new-page", "--key", "np").returncode == 0
+    r = tool(p, "research.py", "search", "/new-page", "--key", "np", "--new-page", "--demand-from", "/old")
+    assert r.returncode == 0, r.stderr
+    rec_ = json.loads((p / "research" / "np-record.json").read_text())
+    assert rec_["search"]["new_page"] is True and rec_["search"]["scope"] == "page" and rec_["search"]["totals"]["impressions"] == 0
+    assert rec_["search"]["window"]["to"] == d(1) and rec_["search"]["queries"][0]["from_page"] == "/old"
+    assert not [x for x in tool(p, "research.py", "check", "/new-page", "--key", "np").stdout.splitlines() if x.startswith("search")]
+    # no demand pages: the tool writes the reason itself, so the check still passes the search block
+    assert tool(p, "research.py", "init", "/other-page", "--key", "op").returncode == 0
+    assert tool(p, "research.py", "search", "/other-page", "--key", "op", "--new-page").returncode == 0
+    assert "no Search Console rows" in json.loads((p / "research" / "op-record.json").read_text())["queries_none"]
+    assert not [x for x in tool(p, "research.py", "check", "/other-page", "--key", "op").stdout.splitlines() if x.startswith("search")]
+
+
+def test_new_page_mode_is_refused_for_a_page_the_tracker_knows_and_an_empty_search_still_fails(demo_project):
+    p = demo_project
+    tracker(p, rows=("/old", "/pm"))
+    assert tool(p, "research.py", "init", "/pm", "--key", "pm").returncode == 0
+    r = tool(p, "research.py", "search", "/pm", "--key", "pm", "--new-page")
+    assert r.returncode != 0 and "not a new page" in r.stderr
+    checked = tool(p, "research.py", "check", "/pm", "--key", "pm")                   # existing page with rows, no window written
+    assert checked.returncode == 1 and "search: no window" in checked.stdout
+    # a hand-written new_page flag on a page that has rows is caught by the check
+    rec_ = json.loads((p / "research" / "pm-record.json").read_text())
+    rec_["search"] = dict(scope="page", new_page=True, window={"from": d(30), "to": d(3)}, queries=[], totals={})
+    rec_["queries_none"] = "none yet, new page"
+    (p / "research" / "pm-record.json").write_text(json.dumps(rec_))
+    assert "marked new_page" in tool(p, "research.py", "check", "/pm", "--key", "pm").stdout
+    # no tracker at all: new-page mode cannot confirm anything and says so
+    (p / "page-tracker" / "tracker.db").unlink()
+    assert tool(p, "research.py", "init", "/fresh", "--key", "fr").returncode == 0
+    assert "no page tracker" in tool(p, "research.py", "search", "/fresh", "--key", "fr", "--new-page").stderr
+
+
+def test_a_fact_can_be_filed_again_in_place(demo_project):
+    p = demo_project
+    assert tool(p, "research.py", "init", "/pm", "--key", "pm").returncode == 0
+    args = ["fact", "/pm", "--key", "pm", "--vendor", "Acme", "--fact", "Basic", "--view", "Monthly", "--how", "browser",
+            "--source-url", "https://acme.example.com/p", "--quote", "$12 a month"]
+    assert tool(p, "research.py", *args, "--value", "$12").returncode == 0
+    assert tool(p, "research.py", *args, "--value", "$14", "--replace", "0").returncode == 0
+    facts = json.loads((p / "research" / "pm-record.json").read_text())["vendor_facts"]
+    assert [f["value"] for f in facts] == ["$14"]
+    bad = tool(p, "research.py", *args, "--value", "$14", "--replace", "3")
+    assert bad.returncode != 0 and "numbered from 0" in bad.stderr
+
+
+def test_the_paa_failure_points_to_the_honest_fix_and_a_stuffed_paragraph_warns(tmp_path):
+    ln = run("ev.paa-answered", ctx_for(tmp_path, rec(), "<html><body><p>Nothing about it.</p></body></html>"))
+    assert ln.level == "FAIL" and "--answered-in" in ln.what and "Do not paste the question" in ln.what
+    questions = ["Is Acme free?", "Does Acme work offline?", "Can Acme export data?"]
+    r = rec(paa=[dict(question=q, status="chosen", answered_in="", source="https://search.example.com/?q=acme") for q in questions])
+    stuffed = "<html><body><main><p>Is Acme free? Does Acme work offline? Can Acme export data?</p></main></body></html>"
+    ln = run("ev.paa-answered", ctx_for(tmp_path, r, stuffed))
+    assert ln.level == "WARN" and "3 chosen questions" in ln.what
+    spread = "<html><body><main><p>Is Acme free?</p><p>Does Acme work offline?</p><p>Can Acme export data?</p></main></body></html>"
+    assert run("ev.paa-answered", ctx_for(tmp_path, r, spread)).level == "OK"

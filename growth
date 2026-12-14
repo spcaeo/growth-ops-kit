@@ -79,6 +79,8 @@ TOOLS = {
     "research": ("tools/research.py", "the page's structured research record (search window, AI answers, People also ask, vendor facts); the gate reads it, the brief is written from it; reader <folder> checks the reader map, the shape's seed questions, the draft and the depth of the research; outline <url|file> --save research/raw reads a rival page and prints only its outline; sources <folder> flags error pages (also soft 'not found' ones); stamp-version <folder> writes the Made with row and Kit lines from the installed kit"),
     "research_depth": ("tools/research_depth.py", "(library) the depth checks and the shape's seed questions behind growth research reader"),
     "research_outline": ("tools/research_outline.py", "(library) growth research outline: one fetch of a rival page, saved with its header, only its outline printed"),
+    "research_new": ("tools/research_new.py", "(library) growth research search --new-page and fact --replace: a planned new page, a fact filed again"),
+    "research_paa": ("tools/research_paa.py", "(library) are the chosen People-also-ask questions answered on the page, and is a paragraph only a list of them"),
     "research_saved": ("tools/research_saved.py", "(library) saved sources: header and body, word counts, soft error pages (growth research sources)"),
     "vendor_page": ("tools/vendor_page.py", "read a vendor page's raw text (no summariser), quote the plan's exact line, list its monthly/yearly and other toggles, file the fact"),
     "index_pages": ("tools/index_pages.py", "(also: growth index) after the page is live, get it indexed: growth index <url...> [--refresh], status, report, setup (providers: freshlycited, indexnow, manual; off until set in growth.json indexing)"),

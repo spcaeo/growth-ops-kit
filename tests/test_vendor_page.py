@@ -79,3 +79,26 @@ def test_two_pages_of_one_vendor_keep_two_raw_files(demo_project, tmp_path):
     assert len({r["raw_file"] for r in rows}) == 2
     import research
     assert all(research.raw_problem(r, demo_project) is None for r in rows)
+
+
+def test_a_second_read_of_the_same_page_on_the_same_day_keeps_the_first_copy(demo_project, tmp_path):
+    # #112: a dynamic page (a build hash in the markup) read twice in one day wrote the second read over the first file,
+    # so the first fact's raw_sha256 no longer matched. Each read now has its own file and every fact keeps its own.
+    (demo_project / "research").mkdir(exist_ok=True)
+    subprocess.run([sys.executable, str(TOOLS / "research.py"), "init", "/pm", "--key", "pm"], capture_output=True, text=True,
+                   env={**os.environ, "GROWTH_PROJECT": str(demo_project)}, cwd=demo_project)
+    for i, (term, value) in enumerate((("Basic", "$12"), ("Minimum", "5 users"))):
+        saved = tmp_path / f"read{i}.html"
+        saved.write_text(PAGE.replace("<body>", f'<body data-build="abc{i}">'))
+        r = run(demo_project, "--file", str(saved), "--find", term, "--record", "/pm", "--key", "pm", "--vendor", "Acme", "--fact", f"{term} a user a month",
+                "--view", "Monthly", "--source-url", "https://acme.example.com/pricing", "--value", value)
+        assert r.returncode == 0, r.stderr
+    rows = json.loads((demo_project / "research" / "pm-record.json").read_text())["vendor_facts"]
+    assert len({r["raw_file"] for r in rows}) == 2
+    import research
+    assert all(research.raw_problem(r, demo_project) is None for r in rows)          # fact 1 still matches its own copy
+    again = run(demo_project, "--file", str(tmp_path / "read1.html"), "--find", "Minimum", "--record", "/pm", "--key", "pm", "--vendor", "Acme",
+                "--fact", "Minimum again", "--view", "Monthly", "--source-url", "https://acme.example.com/pricing", "--value", "5 users")
+    assert again.returncode == 0                                                      # the same page again reuses its one copy
+    rows = json.loads((demo_project / "research" / "pm-record.json").read_text())["vendor_facts"]
+    assert rows[1]["raw_file"] == rows[2]["raw_file"]

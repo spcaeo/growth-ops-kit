@@ -9,6 +9,8 @@ import datetime as dt
 
 import fact_sources as fact_sources_mod  # noqa: E402  kit/tools/fact_sources.py
 import research  # noqa: E402  kit/tools/research.py
+import research_paa  # noqa: E402  kit/tools/research_paa.py
+from techseo.dom import find_all  # noqa: E402
 
 from . import domx
 from .core import Skip, check
@@ -54,8 +56,19 @@ def vendor_numbers(ctx):
 @check("ev.paa-answered", "5", what="every chosen People-also-ask question is answered on the page", needs="live")
 def paa_answered(ctx):
     rec = need_record(ctx)
-    ctx.verdict(research.paa_problems(rec, page_words(ctx)), f"{sum(1 for q in rec.get('paa') or [] if q.get('status') == 'chosen')} chosen PAA questions are answered",
-                "answer the question on the page (its words or an answered_in line from the page), or decline it with a reason: growth research paa (rule 5)")
+    chosen = sum(1 for q in rec.get("paa") or [] if q.get("status") == "chosen")
+    fix = "answer the question in natural words, then record where: growth research paa ... --answered-in \"<a phrase from your answer>\" (or decline it with a reason). Do not paste the question into the page (rule 5)"
+    bad = research.paa_problems(rec, page_words(ctx))
+    if bad:
+        ctx.verdict(bad, "", fix)
+        return
+    paras = [domx.text(p) for p in find_all(ctx.root(), "p")]
+    stuffed = research_paa.stuffing(rec, paras, research.norm)
+    if stuffed:
+        ctx.warn(f"{chosen} chosen PAA questions are on the page, but a paragraph is a list of search phrases: {'; '.join(stuffed[:3])}",
+                 "write an answer in natural words instead of repeating the questions, then record it with growth research paa ... --answered-in (rule 5)")
+    else:
+        ctx.ok(f"{chosen} chosen PAA questions are answered")
 
 
 def release_date(ctx):

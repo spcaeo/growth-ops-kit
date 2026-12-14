@@ -32,13 +32,21 @@ Research is data the gate reads, not a file that only has to exist. Before the f
 - `search`: `growth research search` copies the page's own Search Console numbers from the tracker with the date window,
   the top searches and the definition. The site-wide numbers go in `site_search`, never in `search`. `growth research
   baseline` freezes them; `growth measure` compares the released page with these same numbers.
-- `paa`: each People-also-ask question, `chosen` (the page must answer it) or `declined` with a reason.
+  A planned new page has no Search Console rows yet: run `growth research search <path> --key <key> --new-page
+  [--demand-from /existing-a,/existing-b]`. It asks the tracker, refuses if the page does have rows, and writes the window,
+  `new_page: true` and the searches of the pages you name (or a "no rows yet" reason).
+- `paa`: each People-also-ask question, `chosen` (the page must answer it) or `declined` with a reason. Answer a chosen
+  question in natural words, then record where: `growth research paa <path> --key <key> "<question>" --source <where you
+  saw it> --answered-in "<a phrase from your answer>"`. Never paste the questions into the page as a list of search phrases:
+  the gate warns on a paragraph that repeats 3 or more chosen questions word for word.
 - `ai_answers`: each AI answer seen (engine, market, query, date, what it said).
 - `vendor_facts`: every number about another product: the vendor, the fact, the value, **the view it was read in**
   (Monthly or Yearly, region, cloud or self-hosted), the vendor's own quote, the address, the date, and how it was read.
   Read it with `growth vendor_page <url> --find "<plan>"` (raw text, no summariser) or a real browser. **A summary tool
   is never the source** (a summary once turned a "5 minimum users" plan into 25, and a Yearly default hid a correct Monthly
-  price). Read every view the page offers and file one row per view.
+  price). Read every view the page offers and file one row per view. Every read of a page is saved in its own file under
+  `research/raw/`, so a second read the same day never changes the copy an earlier fact was filed against; a fact filed
+  against the wrong copy is filed again in place with `growth research fact ... --replace <index>`.
 - A section with no rows says why: `growth research none <path> --key <key> paa "no People also ask box"`.
 
 `growth research plan <path> --key <key>` writes the plan's target searches from the record, and `growth brief` puts the
