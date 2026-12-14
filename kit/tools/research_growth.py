@@ -13,9 +13,14 @@ the page's own data, never from a fixed length:
 FAIL (problems):
   - a live section that earns searches is not in the draft. Moved, merged, split or rewritten is fine: a draft section holds it when
     its heading has most of the live heading's words or the search's words, when it holds 40% of the live section's own words (the
-    words no other part of the live page uses much), or when the brief's "Moved" table (live section | draft section) sends it there;
-  - a live section that earns searches is kept in name only: its draft section(s) hold less than half of its words (a draft section
-    shared by several live sections is shared out between them). A Cuts row with a real data reason allows the shorter version;
+    words no other part of the live page uses much), or when the brief's "Moved" table (live section | draft section) sends it there.
+    The page's topic words (the title's, and those in more than a third of the headings) are left out of heading matching: on a heat
+    pump guide "What a heat pump costs" is not "Sizing a heat pump". A Moved row with an address (/its-page/) sends it to another page;
+  - a live section that earns searches is kept in name only: its draft section(s) hold less than half of its words. A draft section
+    reached by a Moved row or by its words only counts for the part that really is the live section's text (filler with one line of
+    its keywords counts for almost nothing); one shared by several live sections is shared out by how much of each one's text it
+    holds. A Cuts row with a real data reason allows a shorter version, but never under a quarter of the live words, and never with a
+    count the research record contradicts ('0 impressions' for a section whose searches show 1,400);
   - the draft has more than 20% fewer words than the live page AND is under the low end of the winning range;
   - a live section left out with no data reason: the brief's "Cuts" table (section | words | reason | data) names it with a real
     data reason. A real one is a number with its unit (0 impressions in 90 days), "said again in section N" naming a real section of
@@ -48,6 +53,9 @@ CONTENT_SHARE = 0.4               # a draft section holds a live section when it
 PIECE_SHARE = 0.25                # ... or the section was split: pieces with this share each that hold CONTENT_SHARE together
 MOVED_SHARE = 0.25                # a Moved row is believed when the draft section it names holds this share of the section's own words
 MIN_OWN_WORDS = 8                 # a live section with fewer words of its own is matched by its heading, searches or Moved row only
+FLOOR_SHARE = 0.25                # an earning section cut under this share of its live words fails whatever the Cuts row says
+FULL_DENSITY = 0.5                # a draft section counts in full for a live section when its own words are this dense or more (vs the live)
+MIN_PRESENCE = 0.1                # a shared draft section holding less of its claimants' text than this together is shared by need instead
 QUESTION_SHARE = 0.5
 QUESTION_EXEMPT = {"help-article"}        # readers of these really ask that way
 SHINGLE, SHINGLE_KEPT = 4, 0.25           # a left-out section is "still there" when this share of its 4-word runs is in the draft
@@ -60,6 +68,7 @@ SAME = re.compile(r"(?i)\bsaid\s+(?:again|twice|already)\b|\brepeat(?:s|ed)?\b|\
 REASON_HELP = ("a real data reason is a number with its unit ('0 impressions in 90 days', '2 clicks in 16 months'), 'said again in section N' "
                "naming a real section of the draft, the address of the page that now owns it (/about/), or a named cause (out of date, wrong, "
                "not allowed by the brand rules, the product no longer has it); a bare number or 'see 2 above' is not one")
+CLAIM = re.compile(r"(?i)(?:\b(\d[\d,]*(?:\.\d+)?)\s*(k\b)?|\b(zero|no|nil))\s*(impressions?|search(?:es)?|quer(?:y|ies)|clicks?)\b")
 PLACEHOLDER = re.compile(r"^\W*(?:\[.*\]|n/?a|none|tbd|-+|\.+|\?+)?\W*$", re.I)
 QUESTION_START = re.compile(r"(?i)^(?:how|what|why|when|where|who|whom|which|can|could|do|does|did|is|are|was|were|should|will|would|may)\b")
 FAQ_HEAD = re.compile(r"(?i)\bfaqs?\b|frequently asked|common questions|questions? (?:and|&) answers?|people also ask")
@@ -235,11 +244,38 @@ def answers(query: str, heads: str, body: str) -> bool:
     return sum(1 for w in want if w in have) / len(want) >= 0.75 or depth.has_phrase(body, query)
 
 
-def heading_overlap(live: str, other: str) -> float:
+def heading_overlap(live: str, other: str, common: set | frozenset = frozenset()) -> float:
     """The share of the first heading's words (small words left out) that the other heading has. Divided by the first heading's words,
-    never by the smaller set: a short draft heading that shares one word with a long live heading does not count as the same section."""
+    never by the smaller set: a short draft heading that shares one word with a long live heading does not count as the same section.
+    `common` (the page's topic words, from topic_words) are left out: on a heat pump guide "What a heat pump costs" and "Sizing a heat
+    pump for your home" share nothing. A heading made only of topic words matches only a nearly identical heading."""
     x, y = set(depth._toks(live)), set(depth._toks(other))
-    return len(x & y) / len(x) if x and y else 0.0
+    if not (x and y):
+        return 0.0
+    xs, ys = x - common, y - common
+    if common and not xs:
+        return len(x & y) / len(x | y)
+    return len(xs & ys) / len(xs) if xs else 0.0
+
+
+def topic_words(ltext: str, dtext: str, lsecs: list[Section]) -> set:
+    """The page's topic words: the words of its title (the live page's and the draft's H1) and the words in more than a third of the
+    live headings (and at least two). They tell nothing about which section is which."""
+    out = {w for t in (ltext, dtext) for h in re.findall(r"(?m)^#\s+(.+?)\s*$", t) for w in depth._toks(h)}
+    df: dict[str, int] = {}
+    for s in lsecs:
+        for w in set(depth._toks(s.head)):
+            df[w] = df.get(w, 0) + 1
+    return out | {w for w, c in df.items() if c >= 2 and c > len(lsecs) / 3}
+
+
+def answers_head(query: str, head: str, common: set) -> bool:
+    """A draft heading answers a search: as answers(), and it has most of the search's own words, not only the page's topic words."""
+    if not answers(query, head, ""):
+        return False
+    want = [w for w in depth._toks(query) if w not in common]
+    have = set(depth._toks(head))
+    return not want or sum(1 for w in want if w in have) / len(want) >= 0.75
 
 
 def own_words(secs: list[Section]) -> list[set]:
@@ -256,6 +292,30 @@ def own_words(secs: list[Section]) -> list[set]:
 
 def section_words(d: Section) -> set:
     return depth._content(" ".join([d.head, d.body] + d.subs))
+
+
+def _ctoks(text: str) -> list[str]:
+    """The content words of a text in order, read the way depth._content reads them (a word list, not a set)."""
+    s = re.sub(r"\[[^\]]*\]", " ", str(text).lower())
+    return [w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in re.findall(r"[^\W_]+", s) if len(w) > 3 and w not in depth.STOP]
+
+
+def density(own: set, text: str) -> float:
+    """The share of a text's content words that are a live section's own words."""
+    t = _ctoks(text)
+    return sum(1 for w in t if w in own) / len(t) if t else 0.0
+
+
+def presence(own: set, live: Section, d: Section) -> float | None:
+    """How much of a draft section really is the live section's text, 0 to 1: its own words' density against the live section's (a
+    rewrite in new sentences counts in full at FULL_DENSITY of it). One line of keywords in 1,100 words of filler is close to 0. None
+    when the live section has too few words of its own to tell."""
+    if len(own) < MIN_OWN_WORDS:
+        return None
+    base = density(own, live.body + " " + " ".join(live.subs))
+    if not base:
+        return None
+    return min(1.0, density(own, " ".join([d.head, d.body] + d.subs)) / (FULL_DENSITY * base))
 
 
 def content_home(own: set, dsets: list[set]) -> list[int]:
@@ -330,6 +390,22 @@ def real_reason(row: dict, dheads: list[str] | None = None) -> bool:
     return False
 
 
+def record_conflict(row: dict, mine: list[dict]) -> str:
+    """The count in a Cuts row that the research record contradicts ('0 impressions in 90 days' for a section whose searches show 1,400
+    impressions), or "". Impressions, searches and queries are held against the record's impressions, clicks against its clicks."""
+    imp, clk = sum(q["impressions"] for q in mine), sum(q["clicks"] for q in mine)
+    for cell in (row.get("data", ""), row.get("reason", "")):
+        for m in CLAIM.finditer(cell or ""):
+            num = 0.0 if m.group(3) else float(m.group(1).replace(",", "")) * (1000 if m.group(2) else 1)
+            if num < (clk if m.group(4).lower().startswith("click") else imp):
+                return m.group(0).strip()
+    return ""
+
+
+def record_says(mine: list[dict]) -> str:
+    return f"{n(sum(q['impressions'] for q in mine))} impressions and {n(sum(q['clicks'] for q in mine))} clicks"
+
+
 def _row_score(row: dict, head: str) -> float:
     """How well a table row's section name names a heading: 1.0 when the name is in the heading word for word, else the share of words
     the two have in common out of all their words (one shared word, 'Meet the installers' for 'Choosing an installer', is not enough)."""
@@ -348,10 +424,20 @@ def cut_for(sec: Section, rows: list[dict]) -> dict | None:
     return best if best is not None and _row_score(best, sec.head) >= 0.5 else None
 
 
-def moved_target(row: dict, own: set, dsecs: list[Section], dsets: list[set]) -> tuple[list[int], str]:
+def moved_away(row: dict, own_page: str) -> str:
+    """The address in a Moved row that sends a live section to another page (https://... or /path/), or "". The page's own address is
+    not another page."""
+    cell = row["draft"].strip(" `*_'\"<>")
+    if not ADDRESS.fullmatch(cell):
+        return ""
+    path = re.sub(r"(?i)^https?://[^/]+", "", cell).split("#")[0].split("?")[0].strip("/")
+    return "" if own_page and path == own_page.strip("/") else cell
+
+
+def moved_target(row: dict, own: set, dsecs: list[Section], dsets: list[set], common: set | frozenset = frozenset()) -> tuple[list[int], str]:
     """(the draft sections a Moved row sends a live section to, why the row is not believed when that list is empty)."""
     targets = [t.strip(" `*_'\"") for t in re.split(r"\s*[+;]\s*", row["draft"]) if t.strip(" `*_'\"")]
-    js = sorted({j for t in targets for j, d in enumerate(dsecs) if t.lower() == d.head.lower() or heading_overlap(t, d.head) >= OVERLAP})
+    js = sorted({j for t in targets for j, d in enumerate(dsecs) if t.lower() == d.head.lower() or heading_overlap(t, d.head, common) >= OVERLAP})
     if not js:
         return [], f"the draft has no section called '{row['draft']}'"
     if len(own) >= MIN_OWN_WORDS:
@@ -437,14 +523,17 @@ def earning_notes(heads: list[str], idx) -> list[str]:
     return [f"section {i + 1} '{heads[i]}' earns searches but no reader question names it: add its question to the reader map" for i in sorted(idx)]
 
 
-def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple]) -> dict[int, float]:
-    """The draft words each live section that earns searches holds. A draft section claimed by one such section gives it all its words.
-    One claimed by several (a merge, an FAQ that names every search) is shared out by what each still needs, so one section cannot keep
-    many. Only the strongest claims on a draft section count: a heading match or Moved row beats a match by an FAQ question or words."""
+def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple], pres=None) -> dict[int, float]:
+    """The draft words each live section that earns searches holds. Only the strongest claims on a draft section count: a heading match
+    or Moved row beats a match by an FAQ question or words. A draft section claimed by one live section by its heading gives it all its
+    words; claimed by a Moved row or by its words only (homes[i][3]), it gives the part that really is the live section's text
+    (`pres(i, j)`, 0 to 1), so 1,100 words of filler with one line of keywords keep almost nothing. One claimed by several (a merge, an
+    FAQ that names every search) is shared out by how much of each live section's text it holds: a section whose words are not there
+    gets nothing from it. When that cannot be told (too few own words, or none of theirs is there), by what each still needs."""
     need = {i: KEEP_SHARE * lsecs[i].words for i, h in enumerate(homes) if h[0]}
     claims: dict[int, list[tuple[int, int]]] = {}
     for i in need:
-        _, strong, weak = homes[i]
+        strong, weak = homes[i][1], homes[i][2]
         for j in strong:
             claims.setdefault(j, []).append((i, 2))
         for j in weak:
@@ -454,8 +543,15 @@ def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple]) ->
     for j, cl in sorted(claims.items()):
         top = max(t for _, t in cl)
         who = [i for i, t in cl if t == top]
+        ps = {i: pres(i, j) if pres else None for i in who}
         if len(who) == 1:
-            credit[who[0]] += dsecs[j].words
+            i = who[0]
+            scaled = len(homes[i]) > 3 and j in homes[i][3]
+            credit[i] += dsecs[j].words * (ps[i] if scaled and ps[i] is not None else 1.0)
+        elif all(p is not None for p in ps.values()) and sum(ps.values()) >= MIN_PRESENCE:
+            total = sum(ps.values())
+            for i in who:
+                credit[i] += dsecs[j].words * ps[i] / total
         else:
             shared.append((j, who))
     for j, who in shared:
@@ -505,33 +601,54 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     dgrams = _grams(draft_text)
     dheads = [d.head for d in dsecs]
     own, dsets = own_words(lsecs), [section_words(d) for d in dsecs]
+    common = topic_words(ltext, draft_text, lsecs)
+    own_page = next((str(r.get("page") or "") for r in records(folder) if r.get("page")), "")
     cuts, moved = cuts_table(folder), moved_table(folder)
-    homes, bad_moves = [], {}
+    homes, bad_moves, away = [], {}, {}
     for i, s in enumerate(lsecs):
         mine = [q for q in qs if answers(q["query"], s.heads, s.body)]
-        strong = {j for j, d in enumerate(dsecs) if heading_overlap(s.head, d.head) >= OVERLAP or any(answers(q["query"], d.head, "") for q in mine)}
-        weak = {j for j, d in enumerate(dsecs) if any(answers(q["query"], d.heads, "") for q in mine)} | set(content_home(own[i], dsets))
-        row = cut_for(s, moved)
-        if row:
-            js, why = moved_target(row, own[i], dsecs, dsets)
+        strong = {j for j, d in enumerate(dsecs) if heading_overlap(s.head, d.head, common) >= OVERLAP or any(answers_head(q["query"], d.head, common) for q in mine)}
+        named = {j for j, d in enumerate(dsecs) if any(answers_head(q["query"], d.heads, common) for q in mine)}
+        weak = named | set(content_home(own[i], dsets))
+        row, by_row, via_row = cut_for(s, moved), weak - named - strong, set()      # by_row: claims by a Moved row or by words only
+        if row and moved_away(row, own_page):
+            away[i] = moved_away(row, own_page)
+        elif row:
+            js, why = moved_target(row, own[i], dsecs, dsets, common)
+            via_row = set(js) - strong
+            by_row |= via_row
             strong |= set(js)
             if why:
                 bad_moves[i] = f"the brief's Moved table sends it to '{row['draft']}', but {why}"
-        homes.append((mine, strong, weak - strong))
-    credit = share_out(lsecs, dsecs, homes)
-    earning = kept = name_only = good_cuts = 0
+        homes.append((mine, strong, weak - strong, by_row, via_row))
+    credit = share_out(lsecs, dsecs, homes, lambda i, j: presence(own[i], lsecs[i], dsecs[j]))
+    earning = kept = name_only = good_cuts = gone_away = 0
     unaccounted, told = [], []                    # told: Cuts rows a problem already names
     for i, s in enumerate(lsecs):
-        mine, strong, weak = homes[i]
+        mine, strong, weak, by_row, via_row = homes[i]
+        if i in away:
+            if mine:
+                earning += 1
+                gone_away += 1
+                notes.append(f"the live page's section '{s.head}' earns searches ({', '.join(repr(q['query']) for q in mine[:3])}); the brief's Moved table "
+                             f"says {away[i]} now holds it: make sure that page answers those searches as fully as this one did")
+            continue
         if mine:
             earning += 1
             top = ", ".join(f"'{q['query']}' ({n(q['impressions'])} impressions)" for q in mine[:3])
             row = cut_for(s, cuts)
+            clash = record_conflict(row, mine) if row else ""
+            clash_txt = (f"its Cuts row says '{clash}', but the research record shows {record_says(mine)} for its searches: "
+                         "a reason the record contradicts does not count") if clash else ""
+            if clash:
+                told.append(row)
             if not (strong or weak):
                 problems.append(f"the live page's section '{s.head}' ({n(s.words)} words) earns searches ({top}) and is not in the draft"
-                                + (f" ({bad_moves[i]})" if i in bad_moves else "") + ": no draft section has its heading, its searches or "
+                                + (f" ({bad_moves[i]})" if i in bad_moves else "") + (f" ({clash_txt})" if clash else "")
+                                + ": no draft section has its heading, its searches or "
                                 f"{CONTENT_SHARE:.0%} of its own words. If you moved, merged or rewrote it, name where it went in the brief's Moved table "
-                                "(live section | draft section); if it is gone, put it back, deeper; it cannot be cut (a Cuts row does not excuse it)")
+                                "(live section | draft section); if another page now holds it, give that page's address there instead; if it is gone, "
+                                "put it back, deeper; it cannot be cut (a Cuts row does not excuse it): only the owner can decide to drop it")
                 continue
             got = credit.get(i, 0.0)
             if got >= KEEP_SHARE * s.words:
@@ -539,17 +656,29 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                 continue
             where_to = ", ".join(f"'{dsecs[j].head}'" for j in sorted(strong | weak)[:3])
             short = f"kept in name only: live {n(s.words)} words -> draft {n(round(got))} (in {where_to})"
+            if via_row:
+                short += (f"; the brief's Moved table sends it to {', '.join(repr(dsecs[j].head) for j in sorted(via_row))}, but only about "
+                          f"{n(round(got))} words there are its text, as its own words are rare there")
             if short_by_nature:
                 kept += 1
                 notes.append(f"the live page's section '{s.head}' earns searches ({top}) and is {short}: a '{shape}' page is short by nature, "
                              "so this is a note; check it still answers those searches fully")
-            elif row and real_reason(row, dheads):
+            elif row and not clash and real_reason(row, dheads) and got >= FLOOR_SHARE * s.words:
                 kept += 1
                 good_cuts += 1
+            elif row and not clash and real_reason(row, dheads):
+                name_only += 1
+                told.append(row)
+                said = (row.get("data") or row.get("reason") or "").strip()
+                problems.append(f"the live page's section '{s.head}' earns searches ({top}) and is cut to {n(round(got))} words of its live {n(s.words)} "
+                                f"(in {where_to}): its Cuts row's reason ('{said}') allows a shorter section, but never under a quarter of the live "
+                                f"words ({n(round(FLOOR_SHARE * s.words))}) for a section that earns searches. Keep at least that, with its steps, examples "
+                                "and facts. To take it off this page, give the address of the page that now holds it in the brief's Moved table "
+                                "(live section | /its-page/), or ask the owner to decide")
             else:
                 name_only += 1
                 told.append(row)
-                why = f" (its Cuts row has no data reason: {REASON_HELP})" if row else ""
+                why = f" ({clash_txt})" if clash else f" (its Cuts row has no data reason: {REASON_HELP})" if row else ""
                 problems.append(f"the live page's section '{s.head}' earns searches ({top}) but is {short}{why}: a section that earns searches keeps "
                                 f"its depth; give the draft at least half of what the live section held (its steps, examples and facts) or more. "
                                 "A heading or an FAQ question alone does not keep it. If a shorter version is really right, say why in the brief's "
@@ -597,6 +726,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
         notes.append("no searches for the live page in the research record or in stage 2: which live sections earn searches cannot be told, so none is protected "
                      "(growth research search <path> --key K fills the record from the page tracker)")
     line = (f"growth: live {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
+            + (f", {gone_away} moved to another page" if gone_away else "")
             + (f" ({name_only} in name only)" if name_only else "") + "; "
             f"{good_cuts} cut{'s' if good_cuts != 1 else ''} with reasons; {qline}")
     return problems, notes, warns, line
