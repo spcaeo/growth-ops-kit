@@ -232,6 +232,15 @@ def _live_label(where: str) -> str:
 NO_LIVE_COPY = ("no copy of the live page in research/old-version/ or in the page archive (growth research depth-kept compares the draft with it). For a rebuild, get one: "
                 "`growth page_archive capture <page path> --stage before` (saves the live page in archive/pages/), or save the live page in research/old-version/live-page.md with "
                 "its address as the first line (`Source: <the page address>`). For a new page this is fine. A file in old-version/ that is a draft of ours, or notes, is never read as the live page")
+NO_LIVE_COPY_NO_CRAWL = ("no copy of the live page in research/old-version/ or in the page archive (growth research depth-kept compares the draft with it). This project's growth.json says "
+                         "live_site_rule no-crawl, so `growth page_archive capture` refuses the live site. For a rebuild, save ONE copy of the live page (one fetch) to "
+                         "research/old-version/live-page.md, starting with `Source: <the page address>`. For a new page this is fine. A file in old-version/ that is a draft of ours, "
+                         "or notes, is never read as the live page")
+
+
+def no_live_copy_note(cfg: dict | None) -> str:
+    """How to get a live copy: on a no-crawl project the archive command is refused, so the note names the one saved copy instead."""
+    return NO_LIVE_COPY_NO_CRAWL if str((cfg or {}).get("live_site_rule") or "").startswith("no-crawl") else NO_LIVE_COPY
 
 
 def _archived(folder: Path, address: str = "") -> tuple[str, str] | None:
@@ -718,7 +727,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                          "go deeper on what the winners cover and this page can answer better, not shorter")
         elif not rng:
             notes.append("depth against the winning range is not judged: fewer than 3 top pages were read in full at stage 3")
-        notes.append(NO_LIVE_COPY)
+        notes.append(no_live_copy_note(cfg))
         return problems, notes, warns, line
     where, ltext = live
     lwords = page_words(ltext)

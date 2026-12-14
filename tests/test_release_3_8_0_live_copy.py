@@ -132,3 +132,20 @@ def test_an_old_draft_no_longer_reports_its_page_details_as_cut(tmp_path):
     f = make(tmp_path, {"page-draft-before-fresh-eye.md": DRAFT_WITH_DETAILS})
     problems, _, _, _ = growth.depth_kept_report(f)
     assert not [p for p in problems if "Page details" in p or "Old draft section" in p]
+
+
+def test_a_no_crawl_project_is_not_told_to_use_the_archive_command(tmp_path):
+    f = make(tmp_path, {"page-draft-before-fresh-eye.md": DRAFT_WITH_DETAILS})
+    note = "\n".join(growth.depth_kept_report(f, {"live_site_rule": "no-crawl"})[1])
+    assert "page_archive capture" in note and "refuses the live site" in note and "ONE copy of the live page (one fetch)" in note
+    assert "research/old-version/live-page.md" in note and "Source: <the page address>" in note
+    assert "(saves the live page in archive/pages/)" not in note
+    open_note = "\n".join(growth.depth_kept_report(f, {})[1])
+    assert "(saves the live page in archive/pages/)" in open_note and "refuses" not in open_note
+
+
+def test_live_page_md_with_a_source_header_is_picked_over_the_old_drafts(tmp_path):
+    f = make(tmp_path, {"live-page.md": f"Source: {ADDR}\nRead date: 2026-12-14\n\n" + LIVE, "F001_old.md": f"---\nurl: {ADDR}\n---\n\n" + LIVE + "\nold " * 300,
+                        "page-draft-before-fresh-eye.md": DRAFT_WITH_DETAILS})
+    assert growth.live_copy(f)[0] == "research/old-version/live-page.md"
+    assert growth.depth_kept_report(f)[3].startswith("growth: live copy research/old-version/live-page.md ")
