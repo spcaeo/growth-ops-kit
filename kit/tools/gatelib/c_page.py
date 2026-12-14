@@ -570,7 +570,7 @@ def reveal(ctx):
     hero = domx.first_section(ctx.root())
     # growth.json features.reveal_from: the first fold number that reveals (a site whose design keeps the first two
     # folds still, for a calm first screen, sets 3); default: every fold after the first screen
-    rf = (ctx.cfg.get("features") or {}).get("reveal_from")
+    rf = (ctx.cfg.get("features") or {}).get("reveal_from", design.learned_features(ctx).get("reveal_from"))   # or learned (#58)
     start = int(rf) if isinstance(rf, int) and rf > 1 else 0
     for i, s in enumerate(secs, 1):
         if s is hero or i < start:

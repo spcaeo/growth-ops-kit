@@ -91,18 +91,43 @@ def select(root, selector):
 
 
 # ---- concepts -------------------------------------------------------------------------------------------------------
+def design_json(ctx) -> dict:
+    """The project's design.json (written by `growth design learn` and `growth design confirm`), or {}."""
+    if "design_json" not in ctx.cache:
+        d = {}
+        try:
+            d = json.loads((ctx.project / "design.json").read_text()) if ctx.project else {}
+        except (OSError, ValueError, TypeError):
+            pass
+        ctx.cache["design_json"] = d if isinstance(d, dict) else {}
+    return ctx.cache["design_json"]
+
+
 def design_map(ctx):
     """The project's design map: design.json "map" (written by `growth design learn`) under growth.json "design"
     (the hand-written entries win)."""
     if "design_map" not in ctx.cache:
-        learned = {}
-        try:
-            d = json.loads((ctx.project / "design.json").read_text())
-            learned = d.get("map") or {} if isinstance(d, dict) else {}
-        except (OSError, ValueError, TypeError):
-            pass
-        ctx.cache["design_map"] = {**learned, **(ctx.cfg.get("design") or {})}
+        learned = design_json(ctx).get("map") or {}
+        ctx.cache["design_map"] = {**(learned if isinstance(learned, dict) else {}), **(ctx.cfg.get("design") or {})}
     return ctx.cache["design_map"]
+
+
+def learned_features(ctx) -> dict:
+    """The site's own names for the house features, learned from known-good pages: design.json "features"
+    ({"call_dialog": {"class": "ctad"}, "sticky_cta": {"class": ..., "text_class": ...}, "exit_offer": {"class": ...},
+    "reveal_from": 3}). Names only: a learned name never switches a feature on (growth.json "features" does)."""
+    f = design_json(ctx).get("features") or {}
+    return f if isinstance(f, dict) else {}
+
+
+def feature_names(ctx, name) -> dict:
+    """A feature's names: the learned ones under growth.json features.<name> (the hand-written keys win)."""
+    learned = learned_features(ctx).get(name)
+    given = (ctx.cfg.get("features") or {}).get(name)
+    out = dict(learned) if isinstance(learned, dict) else {}
+    if isinstance(given, dict):
+        out.update(given)
+    return out
 
 
 def _mapped(ctx, root, concept):
