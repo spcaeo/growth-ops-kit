@@ -13,6 +13,8 @@ multilingual sites" (a separate address per language, no automatic redirect by t
   intl.canonical         the canonical is the page itself, never another language's copy
   intl.no-auto-redirect  no script or meta refresh moves the visitor by language (a suggestion banner is fine)
   intl.sitemap           when the build has a sitemap, it lists xhtml:link alternates for the page
+  intl.own-text          a copy is its own text: not 90% (WARN) or 97% (FAIL) the same as a copy in the same language, and not the
+                         same title, description or H1 (settings: growth.json market.own_text; the numbers live in owntext.py)
 
 Settings (growth.json market): "missing_copy": "warn" (default) or "fail": whether a copy that does not exist yet is a WARN (the
 page can still be READY while its copies are written: the board's localize jobs need the READY page) or a FAIL.
@@ -29,6 +31,7 @@ from xml.etree import ElementTree as ET
 import locales
 from techseo.dom import find, find_all, parse
 
+from . import owntext
 from .core import ALL, Missing, Skip, check, short
 
 GUIDE_TELL = "Google Search Central, 'Tell Google about localized versions of your page'"
@@ -398,3 +401,69 @@ def sitemap(ctx):
             if h and npath(h) != npath(pg.path_of(e)):
                 probs.append((f"the sitemap's alternate {e['locale']} points at {npath(h)}, not at {npath(pg.path_of(e))}", "point it at the same page's copy in that folder"))
     finish(ctx, probs, f"the sitemap lists {len(alts)} xhtml:link alternate(s) for {own}")
+
+
+# ---- the text of a copy (#131) ---------------------------------------------------------------------------------------------
+def _quote(lines, n=100):
+    return " / ".join(f'"{short(t, n)}"' for t in lines[:owntext.QUOTE_LINES])
+
+
+@check("intl.own-text", "162", ALL, "a copy is its own text: not (nearly) the same words, title, description or H1 as a copy in the same language", needs="live")
+def own_text(ctx):
+    """Two copies in one language (en-US and en-CA) that read the same are folded by Google into one, with every tag right. The main
+    text (header, nav, footer and forms left out) is compared with each same-language copy: WARN from 90% the same, FAIL from 97%
+    (growth.json market.own_text). The same title, meta description or H1 is a WARN of its own. A page that truly reads the same
+    everywhere is listed in market.own_text.ok with a reason."""
+    pg = page(ctx)
+    ctx.need_html()
+    if not pg.origin:
+        raise Missing("the page's address (--url), to read its copies", "run the gate with --url <the preview address of the page>")
+    twins = [e for e in pg.others() if e["language"] == pg.loc["language"]]
+    if not twins:
+        raise Skip(f"no other locale of this site is in {pg.loc['language']} ({pg.loc['locale']}): there is no same-language copy to compare with")
+    why, bad = owntext.exceptions(ctx.cfg, pg.path, pg.base)
+    if bad:
+        ctx.fail("; ".join(bad), "give each market.own_text.ok entry a reason (growth.json)")
+        return
+    if why:
+        ctx.ok("excused by growth.json market.own_text.ok: " + "; ".join(why))
+        return
+    cfg = owntext.settings(ctx.cfg)
+    found = copies(ctx, pg)
+    mine_root = ctx.root()
+    mine, mine_head = owntext.blocks(mine_root), owntext.head_facts(mine_root)
+    fails, warns, read, absent = [], [], 0, []
+    for e in twins:
+        c = found.get(e["locale"]) or {"status": 0, "root": None, "path": pg.path_of(e)}
+        if not exists(c) or c["root"] is None:
+            absent.append((e["locale"], c["status"]))
+            continue
+        read += 1
+        theirs = owntext.blocks(c["root"])
+        head = owntext.head_facts(c["root"])
+        same_tags = [k for k in ("title", "description", "h1") if mine_head[k] and mine_head[k] == head[k]]
+        tags = ", ".join({"title": "title", "description": "meta description", "h1": "H1"}[k] for k in same_tags)
+        cmp_ = owntext.compare(mine, theirs, cfg["shingle"]) if min(sum(len(b.split()) for b in mine), sum(len(b.split()) for b in theirs)) >= cfg["min_words"] else None
+        who = f"the {e['locale']} copy ({c['path']})"
+        if cmp_ and cmp_["share"] >= cfg["warn"]:
+            pct = f"{int(cmp_['share'] * 100)}%"      # never rounded up to a pass mark: 96.6% reads 96%
+            lines = ("lines that differ: this page " + (_quote(cmp_["mine_only"]) or "none") + "; " + e["locale"] + " copy " + (_quote(cmp_["theirs_only"]) or "none"))
+            row = f"{pct} of this page's text is the same as {who}; {lines}" + (f"; the same {tags}" if tags else "")
+            (fails if cmp_["share"] >= cfg["fail"] else warns).append(row)
+        elif same_tags:
+            warns.append(f"the same {tags} as {who}")
+    if not read:
+        gone = ", ".join(f"{loc} (preview answered {st or 'nothing'})" for loc, st in absent)
+        raise Skip(f"no same-language copy could be read to compare with: {gone}; intl.copies reports a missing copy",
+                   blocked=any(st not in (404, 410) for _loc, st in absent))
+    fix = (f"write this copy for its own country, not the {pg.base} text with the tags changed: where the reader's country changes the answer "
+           "(prices and currency, laws and tax, examples, local tools, contact) give this locale's own content, researched with that locale's Google "
+           f"settings (growth research ... --locale {pg.loc['locale']}), and give it its own title, description and H1. Google folds a copy that only "
+           "has its tags changed into the other one and leaves it out of its results (rule 162; growth.json market.own_text.ok lists a page "
+           "that truly reads the same everywhere, with a reason)")
+    if fails:
+        ctx.fail("; ".join(fails + warns), fix)
+    elif warns:
+        ctx.warn("; ".join(warns), fix)
+    else:
+        ctx.ok(f"this copy has its own text: under {int(cfg['warn'] * 100)}% the same as {read} same-language copy(ies), and its own title, description and H1")

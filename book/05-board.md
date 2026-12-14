@@ -35,8 +35,8 @@ more kinds of job when a page goes on the board, after the page's usual line:
 
 | Job | Who | What |
 | --- | --- | --- |
-| `localize` | a builder agent (way: page) | one for each locale that is not the primary; the job carries its locale and needs the page's primary copy READY; it writes that locale's copy in its own folder |
-| `intl-check` | the machine (way: parallel) | one per page; needs every `localize` job of the page; runs the `intl.*` gate checks (rule 162) |
+| `localize` | a builder agent (way: page) | one for each locale that is not the primary; the job carries its locale and needs the page's primary copy READY; it writes that locale's copy in its own folder, with its own country-specific content, and runs `intl.own-text` on it |
+| `intl-check` | the machine (way: parallel) | one per page; needs every `localize` job of the page; runs the `intl.*` gate checks (rule 162), including `intl.own-text` |
 
 `growth work next --kinds localize` prints the job's locale and the folder to write to; `growth board show <path>` lists
 each `localize` job with its locale. A project with one locale gets neither job. A project with its own way of making copies

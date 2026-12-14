@@ -92,7 +92,7 @@ def test_every_copy_of_the_good_site_passes_as_its_own_page():
 
 def test_rule_162_lists_exactly_these_checks_and_each_has_a_plain_message_and_fix():
     assert all(cid in CHECKS and CHECKS[cid].rule == "162" for cid in IDS)
-    assert {c for c in CHECKS if c.startswith("intl.")} == set(IDS)
+    assert {c for c in CHECKS if c.startswith("intl.")} == set(IDS) | {"intl.own-text"}      # the text check has its own tests (test_intl_own_text.py)
 
 
 # -- one fault at a time ----------------------------------------------------------------------------------------------------
