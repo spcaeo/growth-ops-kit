@@ -299,20 +299,18 @@ def file_size(ctx):
     ctx.verdict(probs, f"{len(files)} files, all under 1,000 lines", "split the file into smaller modules (rule 124)")
 
 
-# A file whose name says "old export / dump / backup" and holds data. The word counts only as a whole word at the start or the
-# end of the name ("export.json", "db-dump.sql", "site-backup.zip"), never inside a slug ("blog--export-crm-data-2026-11-26.json", #106).
-EXPORT_WORDS = ("export", "dump", "backup")
-EXPORT_EXT = (".json", ".xml", ".csv", ".zip", ".sql", ".tar", ".gz")
+# A file whose name says "old export / dump / backup" and holds data. Outside the content folders the word counts anywhere in the
+# name ("db_backup_20241101.sql", "mysqldump.sql", "hubspot-contacts-export-v2.json"). Inside a content folder a text file is judged
+# by what it holds, so a slug like "blog--export-crm-data-2026-11-26.json" passes (#106).
 TEXT_EXT = (".json", ".xml", ".csv", ".sql")
 CONTENT_DIRS = ("content/", "src/content/")      # the site's own text lives here: a name alone is no reason to fail a file in it
 
 
+EXPORT_NAME = re.compile(r"(?i)(^|/)[\w.-]*(export|dump|backup)[\w.-]*\.(json|xml|csv|zip|sql|tar|gz)$")
+
+
 def export_named(f: str) -> bool:
-    base = f.rsplit("/", 1)[-1].lower()
-    if not base.endswith(EXPORT_EXT):
-        return False
-    words = [w for w in re.split(r"[-_.]+", base.rsplit(".", 1)[0]) if w]
-    return bool(words) and (words[0] in EXPORT_WORDS or words[-1] in EXPORT_WORDS)
+    return bool(EXPORT_NAME.search(f))
 
 
 def secret_dirs(ctx) -> tuple:

@@ -6,8 +6,8 @@ The page's folds are read the way words.fact-repeats reads them, and each fold's
 every other page in the built output (growth.json build_dir). No server is needed; no build means SKIP, never OK.
 Limits come from growth.json "words": own_copy {fail, warn, min_words, shared_pages, shared_max_words, shingle} and
 own_copy_ok [{path, fold, reason}].
-A page's own locale copy (/en-us/x/ for /x/) is not another page and is left out here (#103); intl.own-text (rule 162) compares the
-two."""
+With market.locales listing 2 or more locales, a page's own locale copy (/en-us/x/ for /x/) is not another page and is left out
+here (#103); intl.own-text (rule 162) compares the two. Without that list the copy is compared here like any other page."""
 from __future__ import annotations
 
 import re
@@ -69,10 +69,10 @@ def _grams(words, k):
 
 
 def twin_key(ctx, path) -> str:
-    """A page's path with its locale folder taken off (/en-us/x/ -> /x), so a page and its own locale copy share one key. The
-    folders are market.locales when the project has them, else the same /xx-xx/ prefix words.anchor-unique uses (2.8.2)."""
+    """A page's path with its locale folder taken off (/en-us/x/ -> /x), so a page and its own locale copy share one key. Only when
+    market.locales lists 2 or more locales: then intl.own-text judges the copy. Without that list nothing is a twin, so a locale copy
+    is compared here like any other page (#103)."""
     import locales
-    from .graph_links import same_page
     p = paths.normalize(path or "/")
     try:
         locs = locales.from_cfg(ctx.cfg)
@@ -80,7 +80,7 @@ def twin_key(ctx, path) -> str:
         locs = []
     if len(locs) >= 2:
         p = paths.normalize(locales.locale_of_path(locs, p)[1])
-    return paths.normalize(same_page(p))
+    return p
 
 
 def other_pages(ctx, root):
@@ -207,9 +207,13 @@ def own_copy(ctx):
         return
     rows = compare(folds, pages, cfg, ok_folds)
 
+    from .graph_links import same_page
+
     def say(r):
+        hint = ("; a locale copy: list it in market.locales so intl.own-text judges it"
+                if same_page(r[2]) == same_page(me) and r[2] != me else "")
         return (f"fold '{r[1]}' shares {round(r[0] * 100)}% of its {cfg['shingle']}-word runs with fold '{r[3]}' of {r[2]}: "
-                f"\"{short(r[4], 120)}\"")
+                f"\"{short(r[4], 120)}\"{hint}")
     fails = [r for r in rows if r[0] >= float(cfg["fail"])]
     warns = [r for r in rows if float(cfg["warn"]) <= r[0] < float(cfg["fail"])]
     fix = ("write this fold for this page: its own examples, numbers and wording, not the sibling's with the names swapped "

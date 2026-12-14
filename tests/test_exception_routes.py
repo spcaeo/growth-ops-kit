@@ -122,3 +122,18 @@ def test_the_owner_sees_the_scope_when_approving(tmp_path):
     assert "only /privacy, /terms" in line["summary"]
     rc, out = owner_approve(tmp_path, "exception", "post.cover", cwd=p)
     assert "already approved" in out
+
+
+def test_a_project_wide_check_cannot_take_routes_at_approval_or_in_the_gate(tmp_path, docs):
+    """#110: css.scroll-padding reads the site's code, not one page: an exception limited to /privacy/ would excuse a fault on every page."""
+    e = {**scoped(), "check": "css.scroll-padding"}
+    why = approvals.exception_problem(e, TODAY)
+    assert why and "project-wide check" in why and "routes" in why
+    assert approvals.exception_problem({k: v for k, v in e.items() if k != "routes"}, TODAY) is None     # whole project: still allowed
+    sign(docs, e)                                            # even a signed entry does not count in the gate
+    repo = tmp_path / "site"
+    repo.mkdir()
+    ctx = Ctx(project=tmp_path, path="/privacy/", repo=repo, ptype="post", cfg={**CFG, "design_exceptions": [e]}, docs=docs, today=TODAY)
+    run_check(ctx, CHECKS["css.scroll-padding"])
+    ln = ctx.lines[0]
+    assert ln.level == "FAIL" and "design exception not used" in ln.what and "project-wide check" in ln.what, ln.what

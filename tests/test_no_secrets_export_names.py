@@ -1,4 +1,4 @@
-"""#106: repo.no-secrets reads the word export/dump/backup only as a whole word at the start or end of a file name, and judges data
+"""#106: repo.no-secrets flags a file with export/dump/backup anywhere in its name, except that it judges data
 files in a content folder (or growth.json repo.no_secrets_ok_dirs) by what they hold, not by their name."""
 import sys
 from pathlib import Path
@@ -34,7 +34,7 @@ def check(tmp_path, site, files, **cfg):
 
 def test_a_slug_with_export_in_it_is_not_an_export_file(tmp_path, repo):
     ln = check(tmp_path, repo, {"content/corrections/blog--export-crm-data-2026-11-26.json": '{"fix": "typo"}',
-                                "src/data/how-to-export-crm.json": "{}"})
+                                "src/content/how-to-export-crm.json": "{}"})
     assert ln.level == "OK", ln.what
 
 
@@ -45,8 +45,9 @@ def test_a_correction_log_in_the_content_folder_is_read_not_judged_by_its_name(t
 
 
 def test_real_export_names_outside_content_still_fail(tmp_path, repo):
-    for name in ("export.json", "data/db-dump.sql", "backup-2026.zip", "customers-export.csv"):
-        ln = check(tmp_path, repo, {name: "a,b"})
+    for i, name in enumerate(("export.json", "data/db-dump.sql", "backup-2026.zip", "customers-export.csv", "db_backup_20241101.sql",
+                 "customers-export-2026-11-26.csv", "site-backup.tar.gz", "mysqldump.sql", "data/hubspot-contacts-export-v2.json")):
+        ln = check(tmp_path, make_astro_repo(tmp_path / f"r{i}"), {name: "a,b"})
         assert ln.level == "FAIL" and "old export file" in ln.what and name in ln.what, name
 
 

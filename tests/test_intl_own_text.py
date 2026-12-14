@@ -113,6 +113,14 @@ def test_a_copy_in_another_language_is_not_compared_and_a_missing_copy_is_a_skip
     assert ln.level == "SKIP" and not ln.blocked and "intl.copies reports" in ln.what
 
 
+def test_copies_too_short_to_compare_are_a_skip_never_an_ok():
+    """#131: under 60 words in the main text nothing was compared, so the line must not say OK."""
+    pages = site(page("en-US", "<p>Short.</p>"), page("en-CA", "<p>Short too.</p>", title="Pricing in Canada", desc="Canadian dollars", h1="Canadian pricing"))
+    for path in (where("en-US"), where("en-CA")):
+        ln = run(pages, path)
+        assert ln.level == "SKIP" and "text not compared" in ln.what and "under 60 words" in ln.what, ln.what
+
+
 def test_a_one_locale_site_skips():
     ctx = Ctx(project=Path("/nonexistent"), path="/pricing/", key="p", ptype="money", cfg={"site_url": SITE, "market": {"primary_country": "US"}},
               html="<html><body><main>x</main></body></html>", url="http://127.0.0.1:3999/pricing/", status=200)
@@ -133,21 +141,39 @@ def built(body):
     return f"<html><body><header>Menu</header><main>{body}</main><footer>Footer</footer></body></html>"
 
 
-def test_own_copy_ignores_the_locale_twin_but_flags_the_page_that_copies(tmp_path):
+def cfgl(root):
+    return {"build_dir": str(root), "market": {"primary_country": "US", "locales": FOUR}}
+
+
+def test_without_market_locales_a_locale_copy_is_compared_like_any_page(tmp_path):
     a = built(fold("why", f"<p>{HIRE}</p>"))
-    for rel, html in {"a": a, "en-us/a": a, "b": built(fold("why-b", f"<p>{HIRE}</p>"))}.items():
+    for rel in ("a", "en-ca/a"):
         f = tmp_path / rel / "index.html"
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(html)
+        f.write_text(a)
     c = Ctx(project=Path("/nonexistent"), path="/a/", key="p", ptype="money", cfg={"build_dir": str(tmp_path)}, html=a, url="http://127.0.0.1:9/a/", status=200)
     run_check(c, CHECKS["words.own-copy"])
     ln = c.lines[-1]
-    assert ln.level == "FAIL" and "of /b" in ln.what and "/en-us/a" not in ln.what, ln.what
+    assert ln.level == "FAIL" and "of /en-ca/a" in ln.what and "list it in market.locales so intl.own-text judges it" in ln.what, ln.what
+
+
+
+
+def test_own_copy_ignores_the_locale_twin_but_flags_the_page_that_copies(tmp_path):
+    a = built(fold("why", f"<p>{HIRE}</p>"))
+    for rel, html in {"a": a, "en-ca/a": a, "b": built(fold("why-b", f"<p>{HIRE}</p>"))}.items():
+        f = tmp_path / rel / "index.html"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(html)
+    c = Ctx(project=Path("/nonexistent"), path="/a/", key="p", ptype="money", cfg={"build_dir": str(tmp_path), "market": {"primary_country": "US", "locales": FOUR}}, html=a, url="http://127.0.0.1:9/a/", status=200)
+    run_check(c, CHECKS["words.own-copy"])
+    ln = c.lines[-1]
+    assert ln.level == "FAIL" and "of /b" in ln.what and "/en-ca/a" not in ln.what, ln.what
     (tmp_path / "b" / "index.html").unlink()
-    c = Ctx(project=Path("/nonexistent"), path="/a/", key="p", ptype="money", cfg={"build_dir": str(tmp_path)}, html=a, url="http://127.0.0.1:9/a/", status=200)
+    c = Ctx(project=Path("/nonexistent"), path="/a/", key="p", ptype="money", cfg=cfgl(tmp_path), html=a, url="http://127.0.0.1:9/a/", status=200)
     run_check(c, CHECKS["words.own-copy"])
     assert c.lines[-1].level == "OK", c.lines[-1].what
-    c = Ctx(project=Path("/nonexistent"), path="/en-us/a/", key="p", ptype="money", cfg={"build_dir": str(tmp_path)}, html=a, url="http://127.0.0.1:9/en-us/a/", status=200)
+    c = Ctx(project=Path("/nonexistent"), path="/en-ca/a/", key="p", ptype="money", cfg=cfgl(tmp_path), html=a, url="http://127.0.0.1:9/en-ca/a/", status=200)
     run_check(c, CHECKS["words.own-copy"])
     assert c.lines[-1].level == "OK", c.lines[-1].what
 

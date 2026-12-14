@@ -62,3 +62,9 @@ def test_same_plain_dates_and_a_zoned_shown_value_still_work():
     assert line(updated_page("2026-11-26T20:20:00-05:00", "2026-11-27T01:20:00Z"), "geo.updated", TORONTO).level == "OK"
     assert line(updated_page("2026-11-26", "2026-11-20"), "geo.updated", TORONTO).level == "FAIL"
     assert line(updated_page("2026-11-26", "2026-11-26T23:59:00"), "geo.updated", TORONTO).level == "OK"     # no zone: already the project's day
+
+
+def test_a_number_with_a_comma_in_brand_md_is_an_approved_claim(tmp_path):
+    (tmp_path / "BRAND.md").write_text("# Proof\nWe have served 1,200+ clients since 2019.\n")
+    ln = line(page("<p>No numbers here.</p><aside class='stat'><p>1,200 clients served.</p></aside>"), "claims.box-numbers", project=tmp_path)
+    assert ln.level == "FAIL" and "'1,200' only in a box (approved claim: keep it)" in ln.what, ln.what

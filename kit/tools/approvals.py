@@ -276,6 +276,17 @@ def scope_text(e: dict) -> str:
     return "the whole project" if r is None else "only " + ", ".join(r)
 
 
+def project_wide(cid: str) -> bool:
+    """True when the registered check `cid` reads the whole project or the site's code (needs repo, project, nextjs), not the one
+    served page. An unknown id is not asked about (the registry may not be loaded)."""
+    try:
+        from gatelib import CHECKS
+        c = CHECKS.get(cid)
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(c and c.needs != "live")
+
+
 def exception_problem(e: dict, approved_on: dt.date) -> str | None:
     """Why a design_exceptions entry may not be approved (or no longer counts): None when it is fine."""
     cid = e.get("check", "")
@@ -283,6 +294,10 @@ def exception_problem(e: dict, approved_on: dt.date) -> str | None:
         return f"{cid} is an evidence or process check; no exception can excuse it"
     if len(str(e.get("why") or "").strip()) < 10:
         return "an exception needs a reason ('why', 10 characters or more)"
+    if "routes" in e and project_wide(cid):
+        return (f"{cid} is a project-wide check (it reads the whole project or the site's code, not one page), so an exception for it "
+                "cannot be limited to \"routes\": a page-scoped exception would excuse a fault that sits on every page. Leave \"routes\" "
+                "out and give the whole-project exception its own reason and task, or fix the fault")
     if "routes" in e:
         raw = e.get("routes")
         if (not isinstance(raw, list) or not raw

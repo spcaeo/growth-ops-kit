@@ -432,7 +432,7 @@ def own_text(ctx):
     found = copies(ctx, pg)
     mine_root = ctx.root()
     mine, mine_head = owntext.blocks(mine_root), owntext.head_facts(mine_root)
-    fails, warns, read, absent = [], [], 0, []
+    fails, warns, read, absent, short_ = [], [], 0, [], []
     for e in twins:
         c = found.get(e["locale"]) or {"status": 0, "root": None, "path": pg.path_of(e)}
         if not exists(c) or c["root"] is None:
@@ -445,6 +445,8 @@ def own_text(ctx):
         tags = ", ".join({"title": "title", "description": "meta description", "h1": "H1"}[k] for k in same_tags)
         cmp_ = owntext.compare(mine, theirs, cfg["shingle"]) if min(sum(len(b.split()) for b in mine), sum(len(b.split()) for b in theirs)) >= cfg["min_words"] else None
         who = f"the {e['locale']} copy ({c['path']})"
+        if cmp_ is None:
+            short_.append(e["locale"])                  # no <main>, or under min_words: the text was not compared at all (#131)
         if cmp_ and cmp_["share"] >= cfg["warn"]:
             pct = f"{int(cmp_['share'] * 100)}%"      # never rounded up to a pass mark: 96.6% reads 96%
             lines = ("lines that differ: this page " + (_quote(cmp_["mine_only"]) or "none") + "; " + e["locale"] + " copy " + (_quote(cmp_["theirs_only"]) or "none"))
@@ -465,5 +467,8 @@ def own_text(ctx):
         ctx.fail("; ".join(fails + warns), fix)
     elif warns:
         ctx.warn("; ".join(warns), fix)
+    elif len(short_) == read:
+        raise Skip(f"text not compared: this page or its {', '.join(short_)} copy has no <main> or under {cfg['min_words']} words, so there is no text "
+                   "to judge (the title, meta description and H1 are different)")
     else:
         ctx.ok(f"this copy has its own text: under {int(cfg['warn'] * 100)}% the same as {read} same-language copy(ies), and its own title, description and H1")
