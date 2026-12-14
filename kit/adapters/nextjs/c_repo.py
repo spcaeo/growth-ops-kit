@@ -299,17 +299,43 @@ def file_size(ctx):
     ctx.verdict(probs, f"{len(files)} files, all under 1,000 lines", "split the file into smaller modules (rule 124)")
 
 
+# A file whose name says "old export / dump / backup" and holds data. The word counts only as a whole word at the start or the
+# end of the name ("export.json", "db-dump.sql", "site-backup.zip"), never inside a slug ("blog--export-crm-data-2026-11-26.json", #106).
+EXPORT_WORDS = ("export", "dump", "backup")
+EXPORT_EXT = (".json", ".xml", ".csv", ".zip", ".sql", ".tar", ".gz")
+TEXT_EXT = (".json", ".xml", ".csv", ".sql")
+CONTENT_DIRS = ("content/", "src/content/")      # the site's own text lives here: a name alone is no reason to fail a file in it
+
+
+def export_named(f: str) -> bool:
+    base = f.rsplit("/", 1)[-1].lower()
+    if not base.endswith(EXPORT_EXT):
+        return False
+    words = [w for w in re.split(r"[-_.]+", base.rsplit(".", 1)[0]) if w]
+    return bool(words) and (words[0] in EXPORT_WORDS or words[-1] in EXPORT_WORDS)
+
+
+def secret_dirs(ctx) -> tuple:
+    """Folders whose data-like files are judged by what they hold: the site's content folders plus growth.json repo.no_secrets_ok_dirs."""
+    extra = [d.strip("/") + "/" for d in ((ctx.cfg.get("repo") or {}).get("no_secrets_ok_dirs") or []) if isinstance(d, str) and d.strip("/")]
+    return CONTENT_DIRS + tuple(extra)
+
+
 @check("repo.no-secrets", "119", what="no key, token or old export file in the branch", needs="repo")
 def no_secrets(ctx):
     repo = ctx.need_repo()
     probs = []
+    ok_dirs = secret_dirs(ctx)
     for f in ctx.branch_files():
         p = repo / f
-        if re.search(r"(?i)(^|/)[\w.-]*(export|dump|backup)[\w.-]*\.(json|xml|csv|zip|sql|tar|gz)$|\.env($|\.)", f) and not f.endswith(".example"):
+        named = export_named(f) and not (f.lower().endswith(TEXT_EXT) and f.startswith(ok_dirs))    # in a content folder the content decides
+        if (named or re.search(r"\.env($|\.)", f)) and not f.endswith(".example"):
             probs.append(f"{f} (secrets or an old export file)")
         elif p.is_file() and p.stat().st_size < 2_000_000 and re.search(SECRET, p.read_text(errors="replace")):
             probs.append(f"{f} holds a key-shaped string")
-    ctx.verdict(probs, f"{len(ctx.branch_files())} changed files, no secrets", "remove the secret, rotate the key, keep keys in ~/.config only (rule 119)")
+    ctx.verdict(probs, f"{len(ctx.branch_files())} changed files, no secrets",
+                "remove the secret, rotate the key, keep keys in ~/.config only (rule 119); a real content file named like an export "
+                "goes in a content folder or in growth.json repo.no_secrets_ok_dirs")
 
 
 @check("repo.commit-identity", "118", what="every commit on the branch uses the repo's commit identity (growth.json commit_identity.email; else a noreply address)", needs="repo")
