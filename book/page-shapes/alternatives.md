@@ -1,7 +1,7 @@
 ---
 title: Page shape - alternatives (best X alternatives)
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -62,6 +62,11 @@ Example skeleton ("[rival] alternatives", a SaaS tool or a gym booking app):
 | 7 | Next step | A trial or a short route to the top pick | n/a |
 
 If we are one of the options, say so first, and rank by the reader's need, not by who we are.
+
+## The ending
+
+<!-- shape-ending: wrap-up=yes faq=yes -->
+The page ends with a wrap-up under its own heading (for example 'Next steps' or 'The bottom line'): the bottom line: which alternative fits which reader and the one next step, in 3 to 6 lines. It says what to do next; it is not a summary of every section. A FAQ is expected, and it holds only questions the page did not answer (take them from stage 5 and People also ask; a question that repeats a heading of the page is deleted, not reworded). If every question is answered in the sections, the brief says `FAQ: none - <why>`.
 
 ## Proof that works for this shape
 

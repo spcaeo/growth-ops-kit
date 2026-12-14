@@ -1,6 +1,6 @@
 ---
 title: Lessons
-version: 2.3.0
+version: 2.4.0
 updated: 2026-12-14
 license: CC BY 4.0
 ---
@@ -802,6 +802,14 @@ research (rule 27).
 **What went wrong.** A guide that ranked at about 9,000 words went through the research and rebuild and came back at 1,500 to 2,000 words, with most headings written as questions (14 Dec 2026, issue #132). Clients complained. Every push was toward less: rule 28 said a long page is too long, the reader check called a section that answers no question filler, the draft got one section per reader question, and the repeat checks are easiest to pass by cutting. Nothing compared the rebuilt draft with the live page or with the pages that win the search, so the rebuild lost the sections that earned the rankings.
 **The guard.** A rebuild must leave the page worth more than before, decided from the page's own data. `growth research depth-kept` (also run by `growth research reader`) fails a draft that drops a live section that earns searches or keeps it in name only (under half its words, a heading or an FAQ question alone), shrinks more than 20% below the live page and under the winning range of the top pages, or cuts anything without a real data reason in the brief's Cuts table (a number with its unit, a real section, an address or a named cause; a moved or rewritten section goes in the Moved table); it warns when most H2s are questions. Rule 28, the reader check and the outline challenge say "move, merge or deepen; cut only with a data reason", and a long page gets reading aids, not cuts.
 
+### 13.9 Checked is not current: sweep for changes
+**What went wrong.** A rules guide (a US texting-law checklist) cited the right statutes, passed every page check, an independent AI review and the gate, and said "checked Dec 9, 2026" (14 Dec 2026). A human editor found two real legal changes it had missed: a federal appeals court ruling from February 2026 (one circuit held the statute needs only "prior express consent", not written consent) and a state attorney general opinion from November 2026 that changed what a state text law covers. Stage 6 collected facts from saved primary texts, but nothing ever searched for what had CHANGED since those texts were read, so a page could cite the statute correctly and still be out of date. A guide like this is read by people deciding what they may send, so a wrong "checked" date costs trust and can cost the reader a claim.
+**The guard.** Stage 6b of deep research. `growth research sweep <page folder>` finds the rule sources the page relies on (citations, named laws, courts, regulators, places named beside a rule) and plans the searches for the last 24 months; `research/stage-6b-changes-sweep.md` records the searches, every change with its saved primary text, and where the draft handles it. `growth research reader` fails a rules page with no sweep, an unfinished or too-thin sweep, an unhandled change, or a page "checked" date later than the day the sweep ran. A page that states no rules is never failed by it.
+
+### 13.10 An editor's ten-minute read
+**What went wrong.** The same guide had five more faults an editor saw at once and no check looked for: the intro stated a law's year and a penalty with no source link nearby, two different "as of" dates in the intro, no conclusion and no FAQ, a 14-line checklist printed twice (a linked list, then the same lines in a copy box), and one piece of advice given in two sections. Each earlier check looked at a rule of the rulebook; none read the page the way an editor does. The page was also what 3.7.0 asked for (deep, nothing cut), so the faults were not cut-down depth: they were the page not being edited.
+**The guard.** `growth research editor <page folder>` (also run by `growth research reader`) checks the intro's facts for a source link, the page for one check date, lists and advice for repeats, and the ending and FAQ against the page's shape (every shape now says whether it needs a wrap-up and a FAQ). Each message says to move, merge or link, never to delete depth. Reviewers read with `kit/checklists/draft-review.md`, which ends with the question that found all of it: would a human editor flag this in ten minutes?
+
 ---
 
 ---
@@ -890,6 +898,7 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-14 | 2.4.0 | Added 13.9 (checked is not current: sweep for what changed in the rules a page states) and 13.10 (an editor's ten-minute read). |
 | 2026-12-14 | 2.3.0 | Added 13.8: rebuilt ranking pages shrank to a fraction of their words and read like an FAQ; a rebuild now keeps what the live page earns. |
 | 2026-12-10 | 2.2.0 | Added 13.7: page shapes, so a writer does not guess what each kind of page must hold, and the snags of two fast trials. |
 | 2026-12-10 | 2.1.0 | Added 13.6: research now starts from the reader's questions, in order, and a reader review runs before the owner sees a draft. |

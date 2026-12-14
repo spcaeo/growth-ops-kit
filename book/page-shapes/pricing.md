@@ -1,7 +1,7 @@
 ---
 title: Page shape - pricing (our pricing, or what X costs)
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -64,6 +64,11 @@ Example skeleton (a SaaS tool's own pricing page; a shop's page swaps "plan" for
 
 A price shown only by "contact us" still gets this page: say what the first call covers, the usual range if the
 owner allows it, and what drives the price.
+
+## The ending
+
+<!-- shape-ending: wrap-up=yes faq=yes -->
+The page ends with a wrap-up under its own heading (for example 'Next steps' or 'The bottom line'): how to pick a plan and the one next step, in 3 to 6 lines. It says what to do next; it is not a summary of every section. A FAQ is expected, and it holds only questions the page did not answer (take them from stage 5 and People also ask; a question that repeats a heading of the page is deleted, not reworded). If every question is answered in the sections, the brief says `FAQ: none - <why>`.
 
 ## Proof that works for this shape
 

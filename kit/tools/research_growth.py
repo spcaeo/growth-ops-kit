@@ -139,28 +139,119 @@ def draft_start(text: str) -> int:
     return depth.draft_details(text)["start"]
 
 
+LIVE_EXT = (".md", ".markdown", ".html", ".htm", ".txt")
+NOT_A_PAGE = re.compile(r"(?i)(?<![a-z])(?:review|notes?|what-changed|ledger|stamp|readme|changelog|log)(?![a-z])")   # the team's own working files, never the page
+LIVE_NAME = re.compile(r"(?i)(?:^|[^a-z])live(?:[^a-z]|$)")
+
+
+def _norm_addr(u: str) -> str:
+    """host + path of an address, lower case, no scheme, no www, no query, no trailing slash ('' for nothing)."""
+    u = (u or "").strip().strip("<>\"'` ")
+    m = re.match(r"(?i)^(?:https?://)?(?:www\.)?([^/?#\s]*)([^?#\s]*)", u)
+    if not m or not (m.group(1) or m.group(2)):
+        return ""
+    host, path = m.group(1).lower(), m.group(2).rstrip("/").lower()
+    return path if (u.startswith("/") or "." not in host) else host + path
+
+
+def page_address(folder) -> str:
+    """The page's own address from the draft's Page details 'Address (URL)' row (a full address or a path), else ''."""
+    f = Path(folder) / "page-draft.md"
+    if not f.is_file():
+        return ""
+    cell = depth.table_value("\n".join(f.read_text(errors="replace").splitlines()[:60]), "address", "url")
+    m = re.search(r"https?://[^\s)|]+|/[\w./%-]+", re.sub(r"[*`]", "", cell))
+    return m.group(0).rstrip(".,;") if m else ""
+
+
+def looks_like_a_kit_draft(name: str, text: str) -> bool:
+    """A draft the team made (a Page details table, a 'Made with | Growth Ops Kit' row or a 'Brief | [BRIEF.md]' row, or a draft file name) is never the live page."""
+    head = text[:6000]
+    return bool(re.match(r"(?i)^(?:page-draft|draft)", name) or re.search(r"(?i)-draft(?:[-_.]|$)", name) or re.search(r"(?im)^#{1,3}\s+page details\b", head)
+                or re.search(r"(?im)^\|\s*\**made with\**\s*\|[^\n]*growth ops kit", head) or re.search(r"(?im)^\|\s*\**brief\**\s*\|[^\n]*BRIEF\.md", head))
+
+
+def _source_of(text: str) -> tuple[str, bool]:
+    """(the address a saved page says it was read from, whether it came from the front matter). A `Source:` / `URL:` header line counts as the page's own
+    record; a `url:` inside a `---` front-matter block is only what a draft says about itself (the team writes that too)."""
+    lines = text.splitlines()[:30]
+    in_front = bool(lines) and lines[0].strip() == "---"
+    for i, l in enumerate(lines):
+        if i and in_front and l.strip() == "---":
+            in_front = False
+            continue
+        m = re.match(r"(?i)^\W*(?:source|url|source url|canonical)\s*:\s*(\S+)", l)
+        if m:
+            return m.group(1), in_front
+    return "", False
+
+
 def live_copy(folder) -> tuple[str, str] | None:
-    """(where it came from, the live page as markdown-like text), or None when no copy of the live page is in the folder."""
+    """(where it came from, the live page as markdown-like text), or None when no copy of the live page is in the folder.
+    A file counts as the live page only when it is not one of the team's own drafts or notes AND (its `Source:` header line is the page's own address, or its name
+    says live), else the page archive's before copy, else a file matched only by a front-matter `url:` (our own drafts carry one too, so it is reported as a guess), else
+    the one unlabelled page file when exactly one is left (older folders)."""
     folder = Path(folder)
+    own = _norm_addr(page_address(folder))
+    marked, guessed, plain = [], [], []
     for d in (folder / "research" / "old-version", folder / "old-version"):
-        files = [f for f in d.rglob("*") if f.is_file() and f.suffix.lower() in (".md", ".markdown", ".html", ".htm", ".txt")] if d.is_dir() else []
-        if files:
-            f = max(files, key=lambda p: p.stat().st_size)
+        for f in sorted(d.rglob("*")) if d.is_dir() else []:
+            if not f.is_file() or f.suffix.lower() not in LIVE_EXT:
+                continue
             raw = f.read_text(errors="replace")
-            text = html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
-            return f"research/old-version/{f.name}" if d.name == "old-version" and d.parent.name == "research" else f"old-version/{f.name}", text
-    return _archived(folder)
+            if looks_like_a_kit_draft(f.name, raw) or NOT_A_PAGE.search(f.stem):
+                continue
+            addr, front = _source_of(raw)
+            src = _norm_addr(addr)
+            rel = f"research/old-version/{f.relative_to(d)}" if d.name == "old-version" and d.parent.name == "research" else f"old-version/{f.relative_to(d)}"
+            same = bool(own and src and src == own)
+            (guessed if same and front and not LIVE_NAME.search(f.stem) else marked if same or LIVE_NAME.search(f.stem) else plain).append((f, rel, raw))
+    pick = lambda xs: max(xs, key=lambda x: x[0].stat().st_size)
+    for group in (marked,):
+        if group:
+            f, rel, raw = pick(group)
+            return rel, html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
+    arch = _archived(folder, page_address(folder))
+    if arch:
+        return arch
+    if guessed:                                                 # only a front-matter url says it is the page: our own draft carries one too, so say it is a guess
+        f, rel, raw = pick(guessed)
+        return rel + " (guessed from front matter url)", html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
+    if len(plain) == 1:
+        f, rel, raw = plain[0]
+        return rel + " (not marked as the live page: add a `Source: <the page address>` first line)", html_to_markdown(raw) if f.suffix.lower() in (".html", ".htm") else raw
+    return None
 
 
-def _archived(folder: Path) -> tuple[str, str] | None:
-    """The page archive's 'before' copy (growth page_archive capture <path> --stage before), found through the record's page path."""
+def _live_label(where: str) -> str:
+    """The live copy as the growth line names it; a file matched only by its front-matter url says so."""
+    path = where.split(" (")[0]
+    return (f"(guessed from front matter url: {path}; save the real live page with a Source: line to be sure)" if "(guessed from front matter url)" in where else path)
+
+
+NO_LIVE_COPY = ("no copy of the live page in research/old-version/ or in the page archive (growth research depth-kept compares the draft with it). For a rebuild, get one: "
+                "`growth page_archive capture <page path> --stage before` (saves the live page in archive/pages/), or save the live page in research/old-version/live-page.md with "
+                "its address as the first line (`Source: <the page address>`). For a new page this is fine. A file in old-version/ that is a draft of ours, or notes, is never read as the live page")
+NO_LIVE_COPY_NO_CRAWL = ("no copy of the live page in research/old-version/ or in the page archive (growth research depth-kept compares the draft with it). This project's growth.json says "
+                         "live_site_rule no-crawl, so `growth page_archive capture` refuses the live site. For a rebuild, save ONE copy of the live page (one fetch) to "
+                         "research/old-version/live-page.md, starting with `Source: <the page address>`. For a new page this is fine. A file in old-version/ that is a draft of ours, "
+                         "or notes, is never read as the live page")
+
+
+def no_live_copy_note(cfg: dict | None) -> str:
+    """How to get a live copy: on a no-crawl project the archive command is refused, so the note names the one saved copy instead."""
+    return NO_LIVE_COPY_NO_CRAWL if str((cfg or {}).get("live_site_rule") or "").startswith("no-crawl") else NO_LIVE_COPY
+
+
+def _archived(folder: Path, address: str = "") -> tuple[str, str] | None:
+    """The page archive's 'before' copy (growth page_archive capture <path> --stage before), found through the record's page path or the draft's address."""
     try:
         import paths
         from config import PROJECT
-        for rec in records(folder):
-            page = rec.get("page") or ""
-            if not page:
-                continue
+        pages = [rec.get("page") or "" for rec in records(folder)]
+        if address:
+            pages.append(re.sub(r"(?i)^https?://[^/]+", "", address) or "/")
+        for page in dict.fromkeys(x for x in pages if x):
             root = Path(PROJECT) / "archive" / "pages" / paths.snapshot_slug(page)
             shots = sorted(root.glob("*-before/page.html")) if root.is_dir() else []
             if shots:
@@ -630,14 +721,13 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                      "what each section tells the reader and keep a question only where people really ask it that way")
     live = live_copy(folder)
     if live is None:
-        line = f"growth: new page or no live copy in research/old-version/; draft {n(dwords)} words ({rng_txt}); {qline}"
+        line = f"growth: new page or no live copy (none found in research/old-version/ or the page archive); draft {n(dwords)} words ({rng_txt}); {qline}"
         if rng and dwords < rng[0]:
             warns.append(f"the draft has {n(dwords)} words, under the low end of the winning range ({n(rng[0])}-{n(rng[1])}, the top pages read in full): "
                          "go deeper on what the winners cover and this page can answer better, not shorter")
         elif not rng:
             notes.append("depth against the winning range is not judged: fewer than 3 top pages were read in full at stage 3")
-        notes.append("no copy of the live page in research/old-version/ (growth research depth-kept compares the draft with it): "
-                     "for a rebuild, keep the live page there; for a new page this is fine")
+        notes.append(no_live_copy_note(cfg))
         return problems, notes, warns, line
     where, ltext = live
     lwords = page_words(ltext)
@@ -798,7 +888,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     if not qs:
         notes.append("no searches for the live page in the research record or in stage 2: which live sections earn searches cannot be told, so none is protected "
                      "(growth research search <path> --key K fills the record from the page tracker)")
-    line = (f"growth: live {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
+    line = (f"growth: live copy {_live_label(where)} {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
             + (f", {gone_away} moved to another page" if gone_away else "")
             + (f" ({', '.join(x for x in (f'{to_read} to check by reading' if to_read else '', f'{name_only} in name only' if name_only else '') if x)})"
                if to_read or name_only else "") + "; "

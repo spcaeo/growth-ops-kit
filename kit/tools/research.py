@@ -24,6 +24,7 @@ page against it, and the measure step (growth measure) uses its baseline numbers
   growth research reader <page folder>                      check research/reader-map.md (and page-draft.md against it), the seed questions of the
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
+  growth research sweep|editor <page folder>                what changed recently in the rules the page states, and an editor's checks (research_fresh.py)
   growth research depth-kept <page folder>                  the draft against the live page and the winning range (nothing earning dropped, no cut without a data reason)
   growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
                                                             (reader-map.md, stage files) from the installed kit; nothing else changes
@@ -60,6 +61,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atomic  # noqa: E402
 import research_new  # noqa: E402
+from research_sections import HERO, MAX_ORDER_NOTES, _one_section, draft_sections, section_positions  # noqa: E402,F401  (the draft's H2 sections and the reader map's Section cells)
 
 SCHEMA = 1
 HOW_OK = ("raw", "browser")                 # a summary tool is never the source of a number (#43)
@@ -639,65 +641,6 @@ def reader_map_notes(folder) -> list[str]:
     return out
 
 
-def draft_sections(text: str) -> list[tuple[str, int]]:
-    """The H2 sections of page-draft.md: (heading, words). A leading Page details table, up to its --- line, is skipped."""
-    lines = text.splitlines()
-    start = 0
-    for n, l in enumerate(lines[:40]):
-        if re.match(r"(?i)^#{1,2}\s+page details", l):
-            start = n + 1                                           # at worst the heading itself is dropped, never counted as a section
-            for i in range(n + 1, min(len(lines), n + 60)):
-                if re.fullmatch(r"\s*---+\s*", lines[i]):
-                    start = i + 1
-                    break
-            break
-    out, head, words, fenced = [], None, 0, False
-    for l in lines[start:]:
-        if l.lstrip().startswith("```"):
-            fenced = not fenced
-        m = None if fenced else re.match(r"^##\s+(.*\S)\s*$", l)
-        if m and not l.startswith("###"):
-            if head is not None:
-                out.append((head, words))
-            head, words = m.group(1), 0
-        elif head is not None:
-            words += len(l.split())
-    if head is not None:
-        out.append((head, words))
-    return out
-
-
-HERO = ("hero", "intro", "top", "0")
-MAX_ORDER_NOTES = 5
-
-
-def _one_section(part: str, heads: list[str]) -> int | None:
-    """One section reference as a position: 0 = above the first H2 (hero), n = the n-th H2 (1-based). None if there is none."""
-    s = part.strip().strip("`").strip()
-    if not s:
-        return None
-    if s.lower() in HERO:
-        return 0
-    m = re.fullmatch(r"(?:section\s*)?#?(\d+)", s, re.I)
-    if m:
-        n = int(m.group(1))
-        return n if 1 <= n <= len(heads) else None
-    low = s.lower()
-    for i, h in enumerate(heads):
-        if low in h.lower() or (len(h) > 3 and h.lower() in low):
-            return i + 1
-    return None
-
-
-def section_positions(cell: str, heads: list[str]) -> list[int]:
-    """Every section a Section cell lists ('hero, 3', '2 + 5'); a heading that holds a comma is tried whole first."""
-    whole = _one_section(cell, heads)
-    if whole is not None and not re.fullmatch(r"[\d\s,;+&]+", cell.strip()):
-        return [whole]
-    found = [_one_section(p, heads) for p in re.split(r"[,;+&]|\band\b", cell, flags=re.I)]
-    return [n for n in found if n is not None]
-
-
 def reader_draft_report(folder) -> tuple[list[str], list[str], int, int]:
     """(problems, notes, questions, questions answered in the draft) of page-draft.md against the reader map."""
     folder = Path(folder)
@@ -749,10 +692,11 @@ def reader_check(folder) -> tuple[int, str]:
     p3, n3, depth_line = depth.depth_report(folder, stage5_status, _field)
     growth = __import__("research_growth")                  # the draft against the live page and the winning range, same growth.json as depth-kept (#132)
     p4, n4, w4, grow_line = growth.depth_kept_report(folder, growth.project_cfg(folder))
-    problems, notes = problems + p3 + p4, notes + n3 + n4
+    p5, n5, sweep_line = __import__("research_fresh").reader_extra(folder, cfg=growth.project_cfg(folder))      # the editor checks and the changes sweep (3.8.0)
+    problems, notes = problems + p3 + p4 + p5, notes + n3 + n4 + n5
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
-    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line]
+    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line + (f"; {sweep_line}" if sweep_line else "")]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
@@ -762,6 +706,8 @@ def reader_check(folder) -> tuple[int, str]:
 
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
+    if (sys.argv[1:] if argv is None else list(argv))[:1] in (["sweep"], ["editor"]):      # growth research sweep|editor <page folder> (3.8.0, research_fresh.py)
+        return __import__("research_fresh").main(sys.argv[1:] if argv is None else list(argv))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["init", "search", "paa", "ai", "fact", "none", "show", "check", "plan", "baseline", "sources", "reader", "outline", "stamp-version", "depth-kept"])
     ap.add_argument("path", nargs="?", default="")
@@ -955,12 +901,10 @@ def _command(a):
             row["raw_file"] = a.raw_file
             if a.raw_file and (PROJECT / a.raw_file).is_file():
                 row["raw_sha256"] = hashlib.sha256((PROJECT / a.raw_file).read_bytes()).hexdigest()
-            why = raw_problem(row, PROJECT)
-            if why:
+            if (why := raw_problem(row, PROJECT)):
                 sys.exit("refused: " + why)
         if a.replace >= 0:
-            why = research_new.replace_fact(rec, row, a.replace)
-            if why:
+            if (why := research_new.replace_fact(rec, row, a.replace)):
                 sys.exit("refused: " + why)
         else:
             rec["vendor_facts"].append(row)

@@ -1,7 +1,7 @@
 ---
 title: Page shape - integration page (X with Y)
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -62,6 +62,11 @@ Example skeleton ("[product] with [e-commerce platform]"; a clinic's booking too
 | 7 | Another way | Export, webhook, email, API; when it fits | Docs |
 | 8 | Support and security | Who helps, how data is kept | Terms, docs |
 | 9 | Start | One button | n/a |
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=optional -->
+No separate wrap-up: the closing section is the next step; no separate wrap-up is needed. A FAQ is optional, and when there is one it holds only questions the page did not answer (a question that repeats a heading of the page is deleted, not reworded).
 
 ## Proof that works for this shape
 

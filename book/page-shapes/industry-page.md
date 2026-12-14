@@ -1,7 +1,7 @@
 ---
 title: Page shape - industry landing page
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -65,6 +65,11 @@ Example skeleton ("for dental clinics", an appointment-reminder tool; a shoe sho
 
 Each industry page differs from every other industry page in its jobs, rules and tools, not only in a swapped noun. If
 two pages could swap the word "dentist" for "plumber" and still read the same, the page is thin.
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=optional -->
+No separate wrap-up: the closing section is the next step; no separate wrap-up is needed. A FAQ is optional, and when there is one it holds only questions the page did not answer (a question that repeats a heading of the page is deleted, not reworded).
 
 ## Proof that works for this shape
 
