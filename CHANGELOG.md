@@ -4,7 +4,7 @@ The kit and the book share one version number. Dates are written year-month-day.
 
 ## 3.7.0 - 2026-12-14
 
-Grow, never shrink, and every open issue closed. A rebuilt page can no longer lose the depth that earns its rankings, and all 30 open issues are fixed (#58, #69, #76, #81, #82, #83, #99 to #116, #119, #120, #123, #131, #132).
+Grow, never shrink, and every open issue closed. A rebuilt page can no longer lose the depth that earns its rankings, and all 29 open issues are fixed (#58, #69, #76, #81, #82, #83, #99 to #116, #119, #120, #123, #131, #132).
 
 (The owner, 14 Dec 2026: clients complained that a ranking page of 9,000 words comes back from the kit as 1,500 to 2,000 words that read like an FAQ. "The name says it's Growth kit and its goal has to be growing ... and not to shrink.")
 
