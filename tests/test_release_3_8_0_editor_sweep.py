@@ -153,7 +153,7 @@ NAMED = ["MCA court ruling 2026", "Texas SB 140 attorney general opinion 2026", 
 def sweep_file(folder, swept="2026-12-10", status="done", searches=3, filled=3, changes="", names=None):
     names = list(names or NAMED)
     names += [f"another search about the same rules {i}" for i in range(len(names) + 1, searches + 1)]
-    rows = "\n".join(f"| {i} | {names[i - 1]} | {'2026-12-09' if i <= filled else ''} | {'nothing new' if i <= filled else ''} |" for i in range(1, searches + 1))
+    rows = "\n".join(f"| {i} | {names[i - 1]} | {'2026-12-09' if i <= filled else ''} | {'nothing new found' if i <= filled else ''} |" for i in range(1, searches + 1))
     (folder / "research" / "stage-6b-changes-sweep.md").write_text(
         f"# Stage 6b. What changed recently\n\nKit: 3.8.0 (deep-research 0.6.0)\n\nSwept: {swept}\nWindow: 2024-12-14 to 2026-12-14\nStatus: {status}\n\n"
         f"## Searches\n\n| # | search | date run | what it found |\n|---|---|---|---|\n{rows}\n\n"
@@ -306,13 +306,13 @@ def test_a_sweep_with_a_change_whose_raw_file_is_missing_fails(tmp_path):
     sweep_file(folder, changes="| A circuit court ruling | 2026-02-10 | research/raw/ruling.txt | Section 2 | |")
     p = joined(report(folder)[0])
     assert "'A circuit court ruling'" in p and "no saved raw file under research/raw/" in p
-    (folder / "research" / "raw" / "ruling.txt").write_text("Source: https://example.test/ruling\n\nThe court held that prior express consent is enough.\n")
+    (folder / "research" / "raw" / "ruling.txt").write_text("Source: https://example.test/ruling\n\nThe court held that prior express consent is enough. " + "The opinion explains why in some detail. " * 12)
     assert not [x for x in report(folder)[0] if "ruling" in x]
 
 
 def test_a_change_must_say_where_the_draft_handles_it_or_why_not(tmp_path):
     folder = make(tmp_path, good_draft())
-    (folder / "research" / "raw" / "opinion.txt").write_text("Source: https://example.test/ag\n\nThe opinion text.\n")
+    (folder / "research" / "raw" / "opinion.txt").write_text("Source: https://example.test/ag\n\nThe opinion text. " + "The attorney general explains the reading in detail. " * 12)
     sweep_file(folder, changes="| A state opinion | 2026-11-03 | research/raw/opinion.txt | | |")
     assert "is not handled" in joined(report(folder)[0])
     sweep_file(folder, changes="| A state opinion | 2026-11-03 | research/raw/opinion.txt | State laws add rules | |")
@@ -362,7 +362,7 @@ def test_the_sweep_command_plans_and_saves_and_never_overwrites_a_filled_file(tm
     a = dt.date.today().year
     assert f"| 1 | MCA court ruling {a} | | |" in t and f"| 2 | MCA court ruling {a - 1} | | |" in t
     assert run("--save").returncode == 0                      # still empty: written again
-    f.write_text(t.replace("| 1 | MCA court ruling %d | | |" % a, "| 1 | MCA court ruling %d | 2026-12-09 | nothing new |" % a))
+    f.write_text(t.replace("| 1 | MCA court ruling %d | | |" % a, "| 1 | MCA court ruling %d | 2026-12-09 | nothing new found |" % a))
     again = run("--save")
     assert again.returncode == 2 and "refused" in again.stderr and "2026-12-09" in f.read_text()
     f.write_text(t.replace("Status: open", "Status: open\n\nA note I added."))                   # any change at all is kept

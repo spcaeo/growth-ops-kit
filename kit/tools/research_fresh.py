@@ -52,7 +52,6 @@ def window(today: dt.date) -> tuple[dt.date, dt.date]:
 def load(folder, cfg=None):
     """(body lines of the draft, the rules it relies on, the draft's H1). Raises FileNotFoundError when there is no draft."""
     text = (Path(folder) / "page-draft.md").read_text(errors="replace")
-    T.set_day_first(cfg)
     lines = T.body_lines(text)
     h1 = next((re.sub(r"^#\s+", "", l).strip() for l in text.splitlines() if re.match(r"^#\s+\S", l) and not re.match(r"(?i)^#\s+page details", l)), "")
     return lines, R.find_rules(lines, cfg), h1
@@ -177,7 +176,7 @@ def parse(path: Path, today: dt.date) -> dict:
     for c in rows:
         key = " ".join(sorted(set(re.findall(r"\w+", c[1].lower()))))
         found = c[3] if len(c) > 3 else ""
-        if key and key not in seen and cell_date(c[2], today) and not PLACEHOLDER.match(found):
+        if key and key not in seen and cell_date(c[2], today) and not PLACEHOLDER.match(found) and len(re.findall(r"\w+", found)) >= 3:
             seen.add(key)
             valid.append(c[1])
     return {"swept": swept, "swept_text": _field(text, "Swept"), "status": _field(text, "Status").lower(), "searches": rows, "valid": valid, "changes": changes,
@@ -191,6 +190,17 @@ def _names(search: str, subject: str) -> bool:
         return True
     ws = [x for x in re.findall(r"\w+", w) if x not in T.SMALL]
     return len(ws) >= 3 and sum(1 for x in ws if x in s) / len(ws) >= 0.6
+
+
+MIN_RAW_WORDS = 50
+
+
+def _words_in(p: Path) -> int:
+    """Words in a saved file, without its header lines: an empty or one-line file is not a primary text."""
+    try:
+        return len(re.findall(r"\w+", re.sub(r"(?im)^(?:source|read date|http status|url|title|read in full|saved)\b.*$", "", p.read_text(errors="replace"))))
+    except OSError:
+        return 0
 
 
 def uncovered(r: R.Rules, valid: list[str]) -> list[str]:
@@ -230,6 +240,11 @@ def _heading_hit(cell: str, heads: list[str], sections: int) -> bool:
 
 def sweep_report(folder, today: dt.date | None = None, cfg=None, rules: R.Rules | None = None, lines=None) -> tuple[list[str], list[str], str]:
     """(problems, notes, the depth line) of the changes sweep of a page folder. A page with no rule sources: no problem and 'not needed'."""
+    with T.day_first_for(cfg):
+        return _sweep_report(folder, today, cfg, rules, lines)
+
+
+def _sweep_report(folder, today, cfg, rules, lines):
     folder = Path(folder)
     today = today or dt.date.today()
     if lines is None:
@@ -264,10 +279,10 @@ def sweep_report(folder, today: dt.date | None = None, cfg=None, rules: R.Rules 
                         "search of its own (put its name in the search text)")
     for ch in sw["changes"]:
         name = ch[0][:60]
-        raws = [p for f in re.findall(r"[\w./*?-]+\.(?:md|txt|html|json|csv|pdf)\b", re.sub(r"\S+://\S+", " ", ch[2])) for p in depth._resolve(folder, f) if depth._in_raw(p)]
+        raws = [p for f in re.findall(r"[\w./*?-]+\.(?:md|txt|html|json|csv|pdf)\b", re.sub(r"\S+://\S+", " ", ch[2])) for p in depth._resolve(folder, f) if depth._in_raw(p) and _words_in(p) >= MIN_RAW_WORDS]
         if not raws:
             problems.append(f"{rel}: the change '{name}' has no saved raw file under research/raw/ (column 'primary text (raw file)' says '{ch[2][:50]}'): save the ruling, order or law "
-                            "in research/raw/ and name that file (the draft and the brief do not count)")
+                            f"as a file of at least {MIN_RAW_WORDS} words in research/raw/ and name that file (the draft and the brief do not count)")
         if not _heading_hit(ch[3], heads_all, len(heads)) and len(re.findall(r"\w+", ch[4])) < 2:
             problems.append(f"{rel}: the change '{name}' is not handled: name a real heading of the draft (or 'section N' of it) in 'handled in', or say in a sentence why it does not apply in 'or why not'")
     claims = T.date_claims(lines, today)

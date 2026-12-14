@@ -7,6 +7,7 @@ every line (heading, list item, table row, code, prose), sentences, word tokens 
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
 from dataclasses import dataclass, field
@@ -22,6 +23,18 @@ DATE_RES = (
     ("num", re.compile(r"(?<![\d/.])(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)\d\d)\b")),
 )
 DAY_FIRST = False                  # 12/09/2026 is 12 September when true; set from the project's market by set_day_first
+
+
+@contextlib.contextmanager
+def day_first_for(cfg):
+    """Read numeric dates the way this project's market writes them, and put the setting back afterwards (one folder's market never leaks into the next)."""
+    global DAY_FIRST
+    before = DAY_FIRST
+    set_day_first(cfg)
+    try:
+        yield
+    finally:
+        DAY_FIRST = before
 
 
 def set_day_first(cfg) -> None:
@@ -219,18 +232,36 @@ def all_dates(s: str, today: dt.date) -> list[tuple[int, int]]:
     return spans
 
 
-KEY = re.compile(r"(?i)\b(?:(?:last\s+)?(?:re-?)?(?:checked|reviewed|updated|verified|confirmed)|(?:current\s+)?as\s+of)\b")
+KEY = re.compile(r"(?i)\b(?:(?:last\s+)?(?:re-?)?(?:fact[\s-]?checked|checked|reviewed|updated|verified|confirmed)|(?:current\s+)?as\s+of)\b")
 AFTER = re.compile(r"[\s:,—–-]*(?:again\b[\s:,—–-]*)?(?:(?:(?:\w+\s+){0,3}?(?:on|in|at)|the|date)\b[\s:,—–-]*)?")
-SELF = re.compile(r"(?i)\b(?:this\s+(?:page|guide|article|post|checklist|list)|everything(?:\s+(?:here|on\s+this\s+page))?|(?:rules|facts|information)\s+(?:here|on\s+this\s+page)|up[\s-]to[\s-]date)\b")
-PASSIVE = re.compile(r"(?i)\b(?:was|were|is|are|been|be|being)\s+(?:\w+\s+)?$")
-FIRST_PERSON = re.compile(r"(?i)\b(?:we|i)\s+(?:(?:last|also|have|just|again)\s+)*$")
+PAGE = r"(?:this\s+(?:page|guide|article|post|checklist|list)|everything(?:\s+(?:here|on\s+this\s+page))?|all\s+(?:the\s+)?(?:rules|facts|information|laws|figures)(?:\s+(?:here|on\s+this\s+page))?|(?:the\s+)?(?:rules|facts|information|content|figures|numbers|laws|links|sources)\s+(?:here|on\s+this\s+page))"
+SELF = re.compile(r"(?i)\b(?:" + PAGE + r"|(?:information|content|facts|rules)\s+(?:here\s+)?(?:is\s+|are\s+)?(?:current|accurate|correct)\s+as\s+of|up[\s-]to[\s-]date)\b")
+BE = r"(?:was|were|is|are|has\s+been|have\s+been|been|be|being)\s+(?:\w+\s+)?"
+PASSIVE = re.compile(r"(?i)\b" + PAGE + r"\s+" + BE + r"$")                       # "this guide was ...", "the rules here were ..."
+GENERIC_PASSIVE = re.compile(r"(?i)\b(?:[A-Za-z]+\s+)?(?:rules|facts|laws|figures|numbers|links|sources)\s+" + BE + r"$")   # "the US rules were checked ..." (an editor's verb only)
+FIRST_PERSON = re.compile(r"(?i)\b(?:we|i|our\s+(?:team|editors?|staff|writers?|reviewers?)|the\s+editors?)\s+(?:(?:last|also|have|just|again)\s+)*$")
+EDITOR_VERB = re.compile(r"(?i)^(?:last\s+)?(?:re-?)?(?:fact[\s-]?checked|checked|reviewed|verified)$")
+CLAUSE = re.compile(r"[;]|,\s+(?:and|but|while|so)\s+|\s+(?:and|but)\s+(?=the\b|we\b|all\b)")
+
+
+def _clause(sent: str, pos: int) -> str:
+    """The part of a sentence between its clause breaks (; or ', and ') that holds position pos."""
+    start = 0
+    for m in CLAUSE.finditer(sent):
+        if m.end() <= pos:
+            start = m.end()
+        elif m.start() >= pos:
+            return sent[start:m.start()]
+    return sent[start:]
 
 
 def date_claims(lines: list[L], today: dt.date) -> list[dict]:
     """Every place the page's prose says when THE PAGE was checked. It counts only when it is about the page: a stand-alone stamp ("Checked
-    December 9, 2026.", "Last updated: Dec 3"), "we checked / the rules were checked <date>", or a sentence about this page or everything here
-    ("Everything here is as of December 3"). "The FCC confirmed on January 24, 2025" and "As of January 27, 2025, the rule says" date a rule, not the page.
-    A table (a dated "what changed" list), code and the Page details block are not read; a date after today is a rule's start, not a check."""
+    December 9, 2026.", "Fact-checked Dec 3", "Information current as of Dec. 9, 2026."), "we / our team checked <date>", a passive whose subject is the
+    page ("this guide was reviewed on ...", "the rules here were checked ..."), a checked/reviewed/verified passive on plain rules ("the US rules were
+    checked on ..."), or a clause about this page or everything here ("Everything here is as of December 3"). "The FCC confirmed on January 24, 2025", "The rule
+    was updated in April 2025" and "As of January 27, 2025, the rule says" date a rule, not the page. A table (a dated "what changed" list), code and the Page
+    details block are not read; a date after today is a rule's start, not a check."""
     out = []
     for x in lines:
         if x.kind not in ("prose", "list", "h2", "h3"):
@@ -239,16 +270,22 @@ def date_claims(lines: list[L], today: dt.date) -> list[dict]:
         for sent in sentences(plain):
             for m in KEY.finditer(sent):
                 a = AFTER.match(sent, m.end())
-                got = date_at(sent, a.end() if a else m.end(), today)
+                dpos = a.end() if a else m.end()
+                got = date_at(sent, dpos, today)
                 if not got or got[0] > today:
                     continue
                 before = sent[:m.start()]
-                standalone = not re.search(r"[A-Za-z]", before)             # the keyword opens the sentence: a stamp line
+                between = sent[m.end():dpos]
+                standalone = not re.search(r"[A-Za-z]", before)
+                clause = _clause(sent, m.start())
                 if re.search(r"(?i)as\s+of", m.group(0)):
-                    tail = sent[_end_of_date(sent, a.end() if a else m.end(), today):]
-                    ok = bool(SELF.search(sent)) or (standalone and len(re.findall(r"\w+", tail)) <= 1)
+                    tail = sent[_end_of_date(sent, dpos, today):]
+                    ok = bool(SELF.search(clause)) or (standalone and len(re.findall(r"\w+", tail)) <= 1)
+                elif re.search(r"(?i)\bby\s+(?!us\b|our\b|the\s+editors?\b)", between):
+                    ok = False                                          # "confirmed by the FCC on ...": somebody else did it
                 else:
-                    ok = standalone or bool(PASSIVE.search(before + " ")) or bool(FIRST_PERSON.search(before + " ")) or bool(SELF.search(sent))
+                    ok = (standalone or bool(PASSIVE.search(before + " ")) or bool(FIRST_PERSON.search(before + " ")) or bool(SELF.search(clause))
+                          or (bool(EDITOR_VERB.match(m.group(0))) and bool(GENERIC_PASSIVE.search(before + " "))))
                 if ok:
                     out.append({"line": x.n, "date": got[0], "text": sent[:110], "day": got[2]})
     return out

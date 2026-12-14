@@ -83,7 +83,7 @@ def test_an_amount_with_the_symbol_after_is_a_figure():
 
 
 # ---- 3. the sweep cannot be passed with almost no work -----------------------------------------------------------------------------------
-RAW = "Source: https://example.test/x\n\nThe text of the ruling.\n"
+RAW = "Source: https://example.test/x\n\nThe text of the ruling. " + "It explains the reading of the rule at some length. " * 12
 
 
 def with_change(tmp_path, cell_raw="research/raw/ruling.txt", handled="State laws add rules", why="", raw_file=True):
@@ -134,7 +134,7 @@ def test_the_same_search_twice_counts_once_and_an_empty_finding_does_not_count(t
     assert "2 distinct searches" in p and "needs 3" in p
     f = folder / "research" / "stage-6b-changes-sweep.md"
     sweep_file(folder)
-    f.write_text(f.read_text().replace("| 2026-12-09 | nothing new |", "| 2026-12-09 | |", 1))
+    f.write_text(f.read_text().replace("| 2026-12-09 | nothing new found |", "| 2026-12-09 | |", 1))
     assert "2 distinct searches" in joined(report(folder)[0])
 
 
@@ -142,7 +142,7 @@ def test_a_search_with_a_date_that_is_not_one_does_not_count(tmp_path):
     folder = make(tmp_path, good_draft())
     sweep_file(folder)
     f = folder / "research" / "stage-6b-changes-sweep.md"
-    f.write_text(f.read_text().replace("| 2026-12-09 | nothing new |", "| yes | nothing new |", 1))
+    f.write_text(f.read_text().replace("| 2026-12-09 | nothing new found |", "| yes | nothing new found |", 1))
     assert "2 distinct searches" in joined(report(folder)[0])
 
 
@@ -172,9 +172,10 @@ def test_two_tables_with_the_same_labels_and_different_numbers_are_not_a_repeat(
     assert lists(f"# T\n\n## One\n\n{t1}\n\n## Two\n\n{t2}\n") == []
 
 
-def test_a_table_repeated_whole_is_a_repeat():
+def test_a_table_repeated_whole_is_a_note_not_a_problem():
     t = "| Plan | Price |\n|---|---|\n" + "\n".join(f"| Plan {c} | ${10 + i} a month for the first seat |" for i, c in enumerate("ABCDEF"))
-    assert lists(f"# T\n\n## One\n\n{t}\n\n## Two\n\n{t}\n")
+    problems, notes = editor.repeated_lists_split(T.body_lines(f"# T\n\n## One\n\n{t}\n\n## Two\n\n{t}\n"))
+    assert problems == [] and len(notes) == 1
 
 
 def test_lists_of_short_labels_are_not_copied_text():
@@ -188,8 +189,11 @@ def test_a_list_next_to_a_copy_box_is_still_a_repeat():
 
 
 # ---- 5. the same advice twice -------------------------------------------------------------------------------------------------------------
+FILL = "## Background\n\n" + "A plain sentence about the background of this topic. " * 20 + "\n\n"          # a first section of its own, longer than a quick answer
+
+
 def advice(text):
-    return editor.repeated_advice(T.body_lines(text))
+    return editor.repeated_advice(T.body_lines(text.replace("# T\n\n", "# T\n\n" + FILL, 1)))
 
 
 def test_prose_that_repeats_a_limits_table_cell_is_not_advice_said_twice():

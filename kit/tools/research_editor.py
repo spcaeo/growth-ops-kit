@@ -24,11 +24,12 @@ import research_text as T
 MAX_SHOWN = 4
 THIN = 0.7                  # a list repeats another when this share of the shorter list's items match
 SAME_ITEM = 0.6             # token overlap that makes two list items the same
+SHORT_FIRST = 120            # a first H2 of at most this many words says the page again (a quick answer) and is not compared
 SAME_SENTENCE = 0.8         # token overlap that makes two sentences the same advice
 SOURCE_SECTIONS = re.compile(r"(?i)^\W*(sources?|references?|keep reading|read more|related\b.*|further reading|see also|more reading|learn more)\W*$")
 WRAP = re.compile(r"(?i)wrap-?\s?up|conclusion|summary|bottom line|next steps?|key takeaways?|in short|\bfinal\b|where to start|what to do next|get started|start here|how to start|your next|takeaways?|to sum up")
 FAQ = re.compile(r"(?i)\bfaqs?\b|frequently asked|questions and answers|common questions|^\W*q\s?(?:&|and)\s?a\W*$")
-SUMMARY_SECTIONS = re.compile(r"(?i)quick answer|at a glance|summary|tl;?\s?dr|key takeaways?|short answer|in short")      # a summary near the top says the page again on purpose
+SUMMARY_SECTIONS = re.compile(r"(?i)^\W*(?:the\s+)?(?:quick answers?|at a glance|(?:a\s+)?summary|tl;?\s?dr|key takeaways?|short answers?|in short|the short version|quick summary)\W*$")      # a summary near the top says the page again on purpose
 IMPERATIVE = set("""get keep send ask use add stop treat follow say tell name honor honour write check make set give put take read call pick choose sort confirm
 include avoid never always do don't dont start end limit store save log record train review test turn wait reply respond use""".split())
 CTA_LINK = re.compile(r"(?i)\]\([^)]*(?:sign-?up|trial|register|get-?started|start-free|demo|pricing)[^)]*\)")
@@ -170,8 +171,9 @@ def collect_lists(lines) -> list[dict]:
             if cur is None or cur["kind"] != "table" or cur.get("para") != x.para:
                 close()
                 cur = {"line": x.n, "items": [], "kind": "table", "sec": x.sec, "para": x.para}
-            row = " ".join(c for c in T.cells(x.text) if c)                      # the whole row: a column of labels (Price, Rating) is not a list
-            cur["items"].append((x.n, _norm_item(row), len(T.words(row))))
+            cs = [c for c in T.cells(x.text) if c]
+            row = " ".join(cs)                                                   # the whole row: a column of labels (Price, Rating) is not a list
+            cur["items"].append((x.n, _norm_item(row), len(T.words(row)), tuple((_norm_item(c), re.sub(r"\W+", " ", T.strip_md(c).lower()).strip()) for c in cs)))
         elif x.kind == "fence":
             if cur is not None and cur["kind"] != "box":
                 close()
@@ -179,6 +181,11 @@ def collect_lists(lines) -> list[dict]:
             close()
     close()
     return [l for l in out if len(l["items"]) >= 5 and sum(1 for i in l["items"] if i[2] <= 3) * 2 <= len(l["items"])]       # a list of short labels is not copied text
+
+
+def _same_cells(a: tuple, b: tuple) -> bool:
+    """Two table rows are the same only when every cell is: a feature table per vendor (same feature names, a different Yes or No) is not a repeat."""
+    return len(a) == len(b) and all(x[1] == y[1] or (len(x[0]) > 3 and len(y[0]) > 3 and _same_item(x[0], y[0])) for x, y in zip(a, b))
 
 
 def _same_item(a: frozenset, b: frozenset) -> bool:
@@ -190,19 +197,31 @@ def _same_item(a: frozenset, b: frozenset) -> bool:
     return len(small) >= 3 and len(a & b) / len(small) >= 0.85          # one is the other shortened (a copy box of the same lines)
 
 
-def repeated_lists(lines) -> list[str]:
+def repeated_lists_split(lines) -> tuple[list[str], list[str]]:
+    """(problems, notes). A problem: a list printed again as a copy box or code block, or as a table (the same help twice). A note: one list that mostly
+    repeats another list or another table in another section (a pricing page lists each plan's features in full; that is often right)."""
     ls = collect_lists(lines)
-    out = []
+    problems, notes = [], []
+    what = {"box": "the copy box", "table": "the table", "list": "the list"}
     for i in range(len(ls)):
         for j in range(i + 1, len(ls)):
             a, b = ls[i], ls[j]
             short, other = (a, b) if len(a["items"]) <= len(b["items"]) else (b, a)
-            hit = sum(1 for _, t, _ in short["items"] if any(_same_item(t, u) for _, u, _ in other["items"]))
-            if hit / len(short["items"]) >= THIN:
-                what = {"box": "the copy box", "table": "the table", "list": "the list"}
-                out.append(f"{what[b['kind']]} at line {b['line']} repeats {what[a['kind']]} at line {a['line']} ({hit} of {len(short['items'])} items say the same). "
-                           "Keep one: put the copy-and-paste help on that one list (a short note or a copy button under it) instead of printing it twice")
-    return out[:MAX_SHOWN]
+            tab = a["kind"] == b["kind"] == "table"
+            same = (lambda x, y: _same_cells(x[3], y[3])) if tab else (lambda x, y: _same_item(x[1], y[1]))
+            hit = sum(1 for x in short["items"] if any(same(x, y) for y in other["items"]))
+            if hit / len(short["items"]) < THIN:
+                continue
+            msg = f"{what[b['kind']]} at line {b['line']} repeats {what[a['kind']]} at line {a['line']} ({hit} of {len(short['items'])} items say the same)"
+            if a["kind"] == b["kind"] and a["kind"] in ("list", "table"):
+                notes.append(msg + ". Fine when each section needs its own full list (plans, vendors); if it is the same help twice, keep one and link to it")
+            else:
+                problems.append(msg + ". Keep one: put the copy-and-paste help on that one list (a short note or a copy button under it) instead of printing it twice")
+    return problems[:MAX_SHOWN], notes[:MAX_SHOWN]
+
+
+def repeated_lists(lines) -> list[str]:
+    return repeated_lists_split(lines)[0]
 
 
 # ---- 4. the same advice twice -----------------------------------------------------------------------------------------------
@@ -211,8 +230,9 @@ def _units(lines):
     cells below the first H2 (the intro and a quick-answer or summary section say the page again on purpose, so they are not compared); each clause after a colon or semicolon is a unit too ("The safe
     default needs no answer: get consent for every text."). An example text with a [placeholder] or in quotes is an example, not advice."""
     out = []
+    first_words = sum(len(x.text.split()) for x in lines if x.sec == 1 and x.kind in ("prose", "list", "table"))      # a short first section is a summary placed on top
     for x in lines:
-        if x.kind not in ("prose", "list", "table") or x.head or x.sec == 0 or SOURCE_SECTIONS.match(x.title or "x") or SUMMARY_SECTIONS.search(x.title):
+        if x.kind not in ("prose", "list", "table") or x.head or x.sec == 0 or SOURCE_SECTIONS.match(x.title or "x") or SUMMARY_SECTIONS.match(x.title) or (x.sec == 1 and first_words <= SHORT_FIRST):
             continue
         if x.kind == "table":
             parts = T.cells(x.text)
@@ -339,7 +359,11 @@ def editor_report(folder, today: dt.date | None = None, cfg=None, rules: bool | 
     if not draft.is_file():
         return [], []
     today = today or dt.date.today()
-    T.set_day_first(cfg)
+    with T.day_first_for(cfg):
+        return _editor_report(folder, draft, today, cfg, rules)
+
+
+def _editor_report(folder, draft, today, cfg, rules):
     text = draft.read_text(errors="replace")
     lines = T.body_lines(text)
     if rules is None:
@@ -350,7 +374,9 @@ def editor_report(folder, today: dt.date | None = None, cfg=None, rules: bool | 
     problems += p
     notes += n
     problems += one_date_problems(lines, today)
-    problems += repeated_lists(lines)
+    p, n = repeated_lists_split(lines)
+    problems += p
+    notes += n
     problems += repeated_advice(lines)
     p, n = ending_problems(folder, lines)
     return problems + p, notes + n

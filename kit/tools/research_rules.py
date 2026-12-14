@@ -22,16 +22,21 @@ import research_text as T
 
 CITATIONS = re.compile(
     r"\b\d{1,3}\s+(?:U\.?\s?S\.?\s?C\.?|C\.?\s?F\.?\s?R\.?)(?=[\s§.,;)]|$)|\bS\.?\s?C\.?\s+\d{4},\s*c\.|\b[A-Z][a-z]{1,5}\.\s+Stat\.|\bStat\.\s|§|"
-    r"\b\d+\s+O\.S\.|\bO\.S\.\s|\bCode\s+§|\bRegulation\s+\((?:EU|EC)\)|\bDirective\s+\d|\bBill\s+C-\d+|\b\d+\s+(?:FR|Fed\.?\s?Reg\.?)\s+\d+")
+    r"\b\d+\s+O\.S\.|\bO\.S\.\s|\bCode\s+§|\bRegulation\s+\((?:EU|EC)\)|\bDirective\s+\d|\bBill\s+C-\d+|\bRCW(?=\s+\d)|\b\d+\s+(?:FR|Fed\.?\s?Reg\.?)\s+\d+")
 BILL = re.compile(r"\b(?:SB|HB|AB|SF|HF)\s?\d{1,4}\b")      # a bare SB 200 may be a speaker: a bill only beside a state or a bill word
 BILL_CTX = re.compile(r"(?i)\b(?:bill|bills|act|legislature|legislative|senate|house|assembly|statute|law|laws|session|enacted|signed)\b")
 LAW_SUFFIX = r"(?:Act|Law|Rule|Regulation|Code|Directive|Statute|Ordinance|Legislation)"
 NOT_A_LAW = r"(?!\s+(?:[Oo]f\s+[Cc]onduct|[Ff]irms?\b|[Oo]ffices?\b|[Ss]chool|[Ee]nforcement|[Dd]egree|[Pp]ractice))"     # Law Firm, Code of Conduct
 LAW = re.compile(rf"((?:[A-Z][\w'’&.-]*\s+(?:(?:of|for|and|on|to|the|in)\s+)*){{1,7}}){LAW_SUFFIX}\b{NOT_A_LAW}(?:\s*\(([A-Z][A-Za-z-]{{2,9}})\))?")
 WEAK_SUFFIX = ("Code", "Rule", "Law")                                   # these end ordinary names too (QR Code, Away Message Rule): a law only with an acronym or a rule word beside it
-RULE_CTX = re.compile(r"(?i)\b(?:laws?|statutes?|regulations?|regulators?|regulatory|court|courts|comply|compliance|legal|legally|acts?|sections?|attorney|fines?|penalt\w+|enforce\w*|violat\w+)\b|§")
+GOV_CTX = re.compile(r"(?i)\b(?:statutes?|regulations?|regulators?|regulatory|court|courts|federal|government|governments|agency|commission|congress|legislature|legislation|senate|attorney general|department of|ruling|rulings|"
+                     r"enforce\w*|penalt\w+|fines?|fined)\b|§")      # a word of government: "comply" and "legal" alone also describe a company's own policy
+OWN = re.compile(r"(?i)\b(?:our|your|my|their|its|his|her|team|team's|company|company's|the team's)\s+(?:[\w'’-]+\s+){0,3}$")
+DOMAIN = {"telemarketing", "consumer", "protection", "privacy", "rights", "safety", "labor", "tax", "communications", "trade", "securities", "health", "data", "fair", "credit", "anti-spam",
+          "financial", "electronic", "children's", "wire", "commerce", "unfair", "deceptive", "debt", "collection", "reporting"}
 UI_VERBS = {"install", "click", "scan", "use", "set", "enter", "open", "add", "select", "tap", "choose", "press", "type", "copy", "paste", "download", "create", "edit", "apply",
-            "visit", "try", "find", "enable", "disable", "turn", "save", "submit", "update", "remove", "delete", "view", "write", "send", "ask", "check"}
+            "visit", "try", "find", "enable", "disable", "turn", "save", "submit", "update", "remove", "delete", "view", "write", "send", "ask", "check", "activate",
+            "configure", "manage", "define", "customize", "review", "see", "set up", "deactivate", "adjust", "change", "pick", "toggle"}
 LEAD_STOP = {"the", "a", "an", "this", "that", "these", "those", "our", "your", "each", "every", "any", "under", "following", "which", "what", "when", "if", "for",
              "in", "on", "of", "and", "or", "but", "see", "read", "check", "with", "by", "to", "from", "is", "are", "was", "does", "do", "no", "not", "one", "any", "all",
              "same", "other", "new", "old", "safe", "default", "federal", "state", "local", "first", "second", "good", "best", "opt-out", "consent", "quiet", "hours",
@@ -41,7 +46,7 @@ REGULATORS = ("FCC", "FTC", "CFPB", "SEC", "IRS", "HHS", "OCR", "DOJ", "CRTC", "
               "Court of Appeals", "Federal Register", "Commissioner")
 COURTS = ("Supreme Court", "appeals court", "Court of Appeals", "Attorney General")
 # "Circuit" alone is a breaker or a track: a court only as an ordinal circuit, a Circuit Court or an appeals court for a circuit
-CIRCUIT = re.compile(r"\b(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Federal|D\.C\.|\d{1,2}(?:st|nd|rd|th))\s+(?:Circuit|Cir\.)|\bCircuit Court\b")
+CIRCUIT = re.compile(r"\b(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Federal|D\.C\.|\d{1,2}(?:st|nd|rd|th))\s+(?:Circuit|Cir\.)|\bCircuit Court\b(?!\s+(?:Road|Rd|Street|St|Avenue|Ave|Drive|Dr|Lane|Ln|Boulevard|Blvd|Way|Plaza|Square|Parking)\b)")
 RULE_WORD = re.compile(r"(?i)\b(?:laws?|rules?|regulations?|statutes?|acts?|bills?|code|ruling|rulings|ruled|opinion|orders?|ordinances?|legislation|amendments?|"
                        r"penalt(?:y|ies)|fines?|fined|enforce\w*|requires?|required|requirements?|prohibit\w*|banned?|compliance|comply|consent|attorney general|court|statutory|legal)\b")
 STATES = ("Alabama Alaska Arizona Arkansas California Colorado Connecticut Delaware Florida Georgia Hawaii Idaho Illinois Indiana Iowa Kansas Kentucky Louisiana Maine Maryland "
@@ -148,12 +153,37 @@ class Rules:
         return "; ".join(bits)
 
 
-def _cites_in(s: str) -> list[str]:
-    """The rule citations in one sentence or table row; a bill number counts only beside a state or a bill word."""
-    out = [_cite(s, m) for m in CITATIONS.finditer(s)]
-    if BILL_CTX.search(s) or any(re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", s) for p in STATES + PLACES) or any(a in s for a in ABBREVIATED):
-        out += [_cite(s, m) for m in BILL.finditer(s)]
+def _cites_at(s: str) -> list[tuple[str, int]]:
+    """(the rule citation, where it starts) for each one in a sentence or table row; a bill number counts only beside a state, a place or a bill word."""
+    out = [(_cite(s, m), m.start()) for m in CITATIONS.finditer(s)]
+    if BILL_CTX.search(s) or any(_has(s, p) for p in STATES + PLACES) or any(a in s for a in ABBREVIATED):
+        out += [(_cite(s, m), m.start()) for m in BILL.finditer(s)]
     return out
+
+
+def _cites_in(s: str) -> list[str]:
+    return [c for c, _ in _cites_at(s)]
+
+
+# a citation that carries its own place: "Fla. Stat. 501.059" is Florida's, "15 O.S. 775C.4" Oklahoma's, "RCW 19.86" Washington's, "S.C. 2010, c. 23" Canada's
+CITE_PLACE = [(re.compile(rf"(?<![\w]){re.escape(ab)}(?=\s)"), full) for ab, full in ABBREVIATED.items()] + \
+             [(re.compile(r"\bO\.S\.|\bOkla\. Stat"), "Oklahoma"), (re.compile(r"\bRCW\b"), "Washington"), (re.compile(r"\bVa\.? Code\b"), "Virginia"),
+              (re.compile(r"\bS\.C\.\s+\d{4}\b|\bBill C-\d"), "Canada"), (re.compile(r"\bCal(?:ifornia)?\.? (?:Civ|Bus|Code|Penal)"), "California"),
+              (re.compile(r"\bTex(?:as)?\.? (?:Bus|Code|Civ)"), "Texas"), (re.compile(r"\bN\.?Y\.? (?:Gen|Gen\.)"), "New York")]
+
+
+def _cite_owner(cite: str) -> str:
+    for rx, place in CITE_PLACE:
+        if rx.search(cite):
+            return place
+    return ""
+
+
+def _pos(s: str, place: str) -> int:
+    """Where a place is named in a sentence (its name, or its abbreviation such as Fla.); -1 when it is not."""
+    names = [place] + [ab for ab, full in ABBREVIATED.items() if full == place] + ({"EU": ["EU"], "United Kingdom": ["UK"]}.get(place, []))
+    hits = [m.start() for nm in names for m in re.finditer(rf"(?<![\w-]){re.escape(nm)}(?![\w-])", s)]
+    return min(hits) if hits else -1
 
 
 def _has(s: str, g: str) -> bool:
@@ -178,10 +208,16 @@ def find_rules(lines, cfg=None) -> Rules:
             plain = [w for w in name.split() if not w.isupper()]
             if not name or (one and not (ac or name.isupper() or "-" in name)) or len(full) < 8:
                 continue                                        # "Privacy Act" alone is too likely a heading word; with an acronym or in capitals it is a law
-            if suffix in WEAK_SUFFIX and not ac:
+            cut = m.group(1).lower().find(name.lower())
+            before = s[:m.start()] + m.group(1)[:max(cut, 0)]                # everything in front of the name itself: "Please enable the ", "Our "
+            if OWN.search(before + " "):
+                continue                                        # "our Data Retention Rule", "your team's Away Message Rule": the company's own setting, not a law
+            ui = any(w.strip(",.:;()").lower() in UI_VERBS for w in before.split()[-4:])
+            known_long = suffix in ("Act", "Rule") and len(name.split()) >= 2 and not ui and any(w.lower() in DOMAIN for w in name.split())
+            if suffix in WEAK_SUFFIX and not ac and not known_long:
                 outside = s[:m.start()] + " " + s[m.end():]
-                if len(name.split()) < 2 or not plain or not (RULE_CTX.search(outside) or _cites_in(outside) or any(_has(outside, g) for g in REGULATORS)):
-                    continue                                    # QR Code, Away Message Rule, Two-Pizza Rule: no rule word in the sentence
+                if len(name.split()) < 2 or not plain or not (GOV_CTX.search(outside) or _cites_in(outside) or any(_has(outside, g) for g in REGULATORS)):
+                    continue                                    # QR Code, Away Message Rule, Two-Pizza Rule: no word of government in the sentence
             r.laws.setdefault(full, {"acronym": ac, "line": n})
             if ac:
                 r.laws[full]["acronym"] = ac
@@ -230,6 +266,9 @@ def _pair_regulators(r: Rules, units, lines) -> None:
             if found and (level != "section" or len(found) == 1):
                 r.law_regulator[v["acronym"] or key] = found[0]
                 break
+        else:
+            if len(r.regulators) == 1:                          # only one regulator is named on the whole page: it is the one
+                r.law_regulator[v["acronym"] or key] = next(iter(r.regulators))
 
 
 def _places(units, table_rows=frozenset(), r=None) -> OrderedDict:
@@ -248,12 +287,21 @@ def _places(units, table_rows=frozenset(), r=None) -> OrderedDict:
             here.append("EU")
         if re.search(r"\bUK\b", s):
             here.append("United Kingdom")
-        cites = _cites_in(s)
+        cites = _cites_at(s)
+        owners = {c: _cite_owner(c) for c, _ in cites}
+        for c, o in owners.items():
+            if o:
+                here.append(o)                                  # a citation that names its own place puts that place on the page
+        here = list(dict.fromkeys(here))
+        where = {p: _pos(s, p) for p in here}
         for p in here:
             out.setdefault(p, n)
             if r is not None:
-                known = r.place_cites.setdefault(p, [])
-                known += [c for c in cites if c not in known]
+                r.place_cites.setdefault(p, [])
+        for c, at in cites:
+            owner = owners[c] or (min((p for p in here if where[p] >= 0), key=lambda p: abs(where[p] - at), default=""))
+            if owner and r is not None and c not in r.place_cites[owner]:
+                r.place_cites[owner].append(c)                  # a citation goes to its own place, else the nearest place named in the sentence
     return out
 
 
