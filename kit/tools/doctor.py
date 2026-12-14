@@ -404,10 +404,19 @@ row("A15 Work is tracked in a task", None if _wp else True,
     "no unticked work: every changed file belongs to an open task, every done step has proof" if not _wp else _wp[0][:220],
     "growth tasks add \"<title>\" \"<owner's words>\" (a chat that is not page work: --type chat)")
 
-# The 16 steps are shown to a person as 4 stages (a bar each); a script, a pipe or --verbose gets every step, as before.
+# A16 the interactive-session lock is not stale (#76): a lock left by a session that is gone keeps every scheduled run read-only
+import session_lock as _slock
+_sl_probs = _slock.problems(PROJECT, CFG)
+_sl_dir = _slock.lock_dir(PROJECT, CFG)
+_sl_held = _slock.read(_sl_dir)
+row("A16 Interactive lock is not stale", None if _sl_probs else True,
+    _sl_probs[0] if _sl_probs else ("no interactive lock" if _sl_held is None else f"a live session holds it ({_slock.describe(_sl_held, _sl_dir)})"),
+    "growth session_lock clear (when its session is really gone); a scheduled run clears it by itself: growth session_lock check")
+
+# The steps are shown to a person as 4 stages (a bar each); a script, a pipe or --verbose gets every step, as before.
 STAGES = [("Your site", ("A1", "A2", "A2b", "A3", "A7", "A7b", "A11")),
           ("Access", ("A4", "A5", "A8")),
-          ("Agent setup", ("A6", "A9", "A10", "A12", "A13", "A15")),
+          ("Agent setup", ("A6", "A9", "A10", "A12", "A13", "A15", "A16")),
           ("Research browser", ("A14",))]
 # One plain sentence per step, said when that step is not done (the exact result and the fix line follow it).
 PLAIN = {
@@ -419,6 +428,7 @@ PLAIN = {
     "A10": "The safety guard for your agent is not installed.", "A11": "I do not know the preview address where pages are checked.",
     "A12": "The agent's hooks cannot find the kit on this computer.", "A13": "Some agent helpers (hooks, status bar, permissions) are missing.",
     "A14": "The research browser is not connected, or Google is not set to your target country.", "A15": "Some work is not tracked in a task.",
+    "A16": "A closed session left its lock behind, so scheduled runs stay read-only.",
 }
 
 

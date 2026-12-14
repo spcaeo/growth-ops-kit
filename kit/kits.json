@@ -26,7 +26,7 @@
     "core": {
       "purpose": "Bookkeeping: the project's one database, the work board, the task list, the journal, the pacer and the locks.",
       "group": "I bookkeeping, the store",
-      "tools": ["store", "board", "work", "pace", "lock", "unlock", "kits", "tasks", "journal", "workflow", "statusline", "aliases", "paths", "update"],
+      "tools": ["store", "board", "work", "pace", "lock", "unlock", "session_lock", "kits", "tasks", "journal", "workflow", "statusline", "aliases", "paths", "update"],
       "libraries": ["atomic", "config", "kit_version", "locales", "parallel", "playbook_lines"],
       "jobs": {}
     },
@@ -114,7 +114,7 @@
     "review": {
       "purpose": "The independent review on a different model from the builder, and the rule that a helper runs on the model its role calls for.",
       "group": "G review",
-      "tools": ["review", "agent_models"],
+      "tools": ["review", "agent_models", "wait_loops"],
       "libraries": [],
       "jobs": {
         "review": {"way": "parallel", "runner": "agent:review", "resource": "none", "stage": "review", "use_by_days": 30, "what": "the independent review of the built page: BLOCKING or NIT, accepted at 0 BLOCKING; a page sent back goes to the front of the builder's queue (ev.review counts for 30 days)"},
