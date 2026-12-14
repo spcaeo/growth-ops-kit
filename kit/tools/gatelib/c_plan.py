@@ -106,12 +106,24 @@ def _archive(ctx, stage):
     return d, runs, good
 
 
+def _empty_before(run) -> bool:
+    """The run holds only a meta.json that says new_page: true (growth page_archive on a page that is not live yet)."""
+    import json
+    try:
+        return json.loads((run / "meta.json").read_text()).get("new_page") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 @check("ev.archive-before", "36i", what="the live page was archived before any change ships: full-page images at 1366 and 390 plus its HTML", needs="project")
 def archive_before(ctx):
     if paths.key(ctx.need_path()) in {paths.key(p) for p in ctx.cfg.get("new_pages", [])}:
         ctx.ok("new page: nothing live to archive before (growth.json new_pages)")
         return
     d, runs, good = _archive(ctx, "before")
+    if not good and runs and _empty_before(runs[-1]):
+        ctx.ok(f"new page: {runs[-1].name} is a deliberate empty before (meta.json says new_page: true), nothing was live to archive")
+        return
     probs = [] if good else [f"no complete 'before' capture in {d.relative_to(ctx.project)}" + (f" ({runs[-1].name} is incomplete)" if runs else "")]
     ctx.verdict(probs, f"before: {good[-1].name if good else ''}",
                 f"growth page_archive capture {ctx.path} --stage before (rule 36i)")

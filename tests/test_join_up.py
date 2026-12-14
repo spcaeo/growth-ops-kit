@@ -339,3 +339,100 @@ def test_default_roles_builders_sonnet_reviewer_opus_log_work_haiku():
     assert ok("count log lines", "haiku") and not ok("count log lines", "opus")
     assert not ok("independent review", "opus", builders={"opus"})                # the reviewer must differ from the builders
     assert ok("independent review", "opus", builders={"sonnet"})
+
+
+# ---- #116: a page that does not exist yet has no before to capture ------------------------------------------------------------
+class _Boom:
+    def __enter__(self):
+        raise AssertionError("a browser was started")
+
+    def __exit__(self, *a):
+        return False
+
+
+def _archive_env(monkeypatch, tmp_path, cfg):
+    sys.path.insert(0, str(TOOLS))
+    import fetch_rule
+    import page_archive
+    monkeypatch.setattr(page_archive, "PROJECT", tmp_path)
+    monkeypatch.setattr(page_archive, "CFG", cfg)
+    seen = []
+    monkeypatch.setattr(fetch_rule, "assert_may_fetch", lambda url: seen.append(url))
+    return page_archive, seen
+
+
+def test_capture_before_of_a_new_page_makes_no_request_and_writes_a_deliberate_empty_before(monkeypatch, tmp_path, capsys):
+    page_archive, seen = _archive_env(monkeypatch, tmp_path, {"new_pages": ["/blog/planned-post/"]})
+    import playwright.sync_api
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: _Boom())
+    page_archive.capture("/blog/planned-post", "before", "https://shop.example")
+    assert seen == []                                                      # no fetch check, no browser: zero requests
+    runs = list((tmp_path / "archive" / "pages" / "blog__planned-post").glob("*-before"))
+    assert len(runs) == 1 and sorted(f.name for f in runs[0].iterdir()) == ["meta.json"]
+    meta = json.loads((runs[0] / "meta.json").read_text())
+    assert meta["stage"] == "before" and meta["new_page"] is True
+    assert "no live page yet" in capsys.readouterr().out
+    # the gate accepts that before, and a plain existing page without one still fails
+    from gatelib.core import CHECKS, Ctx, run_check
+    ctx = Ctx(project=tmp_path, path="/blog/planned-post", cfg={})
+    run_check(ctx, CHECKS["ev.archive-before"])
+    assert ctx.lines[0].level == "OK" and "deliberate empty before" in ctx.lines[0].what
+    ctx = Ctx(project=tmp_path, path="/blog/other", cfg={})
+    run_check(ctx, CHECKS["ev.archive-before"])
+    assert ctx.lines[0].level == "FAIL"
+
+
+def test_a_path_missing_from_the_inventory_is_new_but_an_after_capture_and_a_listed_page_are_fetched(monkeypatch, tmp_path):
+    page_archive, seen = _archive_env(monkeypatch, tmp_path, {})
+    assert page_archive.new_page_reason("/a", {}, tmp_path) == ""            # no inventory file: nothing to ask, fetch as before
+    (tmp_path / "inventory").mkdir()
+    (tmp_path / "inventory" / "inventory.json").write_text(json.dumps({"pages": [{"path": "/listed/", "status": "live"}]}))
+    assert "inventory" in page_archive.new_page_reason("/not-listed", {}, tmp_path)
+    assert page_archive.new_page_reason("/listed", {}, tmp_path) == ""
+    import playwright.sync_api
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: _Boom())
+    with pytest.raises(AssertionError, match="a browser was started"):         # stage after: always fetched
+        page_archive.capture("/not-listed", "after", "https://shop.example")
+    with pytest.raises(AssertionError, match="a browser was started"):         # --fetch overrides
+        page_archive.capture("/not-listed", "before", "https://shop.example", fetch=True)
+
+
+def test_a_404_is_never_saved_as_the_before_copy(monkeypatch, tmp_path, capsys):
+    page_archive, seen = _archive_env(monkeypatch, tmp_path, {})
+    calls = []
+
+    class Resp:
+        status = 404
+        headers = {}
+
+        def text(self):
+            return "not found"
+
+    class Page:
+        def goto(self, url, **kw):
+            calls.append(url)
+            return Resp()
+
+    class Ctx:
+        def route(self, *a): pass
+        def new_page(self): return Page()
+        def close(self): pass
+
+    class Browser:
+        def new_context(self, **kw): return Ctx()
+        def close(self): pass
+
+    class PW:
+        chromium = type("C", (), {"launch": staticmethod(lambda headless=True: Browser())})
+
+    class Manager:
+        def __enter__(self): return PW()
+        def __exit__(self, *a): return False
+
+    import playwright.sync_api
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: Manager())
+    page_archive.capture("/gone", "before", "https://shop.example")            # exits normally (exit 0)
+    assert calls == ["https://shop.example/gone"]                              # one request, then it stopped
+    run = next((tmp_path / "archive" / "pages" / "gone").glob("*-before"))
+    assert [f.name for f in run.iterdir()] == ["meta.json"] and json.loads((run / "meta.json").read_text())["new_page"] is True
+    assert "no live page yet" in capsys.readouterr().out
