@@ -316,11 +316,11 @@ def ignored(ctx, n):
 def exception(ctx, cid):
     """(state, why) for growth.json design_exceptions and check `cid` (approvals.exception_state):
     ("ok", why) the owner approved an entry that excuses it today; ("refused", why) an entry exists but does not count
-    (no owner approval, changed since, an evidence or process check, no 'until' within 30 days, expired, task done);
-    None when no entry names it."""
+    (no owner approval, changed since, an evidence or process check, no 'until' within 30 days, expired, task done, or this
+    page is not one of the entry's "routes"); None when no entry names it."""
     import approvals
     state, _e, why = approvals.exception_state(ctx.docs or (ctx.project / "docs"), ctx.cfg, cid, ctx.today,
-                                               lambda t: _task_done(ctx, t))
+                                               lambda t: _task_done(ctx, t), route=ctx.path or None)
     return None if state == "none" else (state, why)
 
 

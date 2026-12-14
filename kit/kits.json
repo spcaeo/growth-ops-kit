@@ -85,7 +85,7 @@
       "jobs": {
         "build": {"way": "page", "runner": "agent:build", "resource": "port", "stage": "build", "what": "build the page in a lane (growth lane open), gate after every fold; the job holds a preview port from the pool"},
         "cleanup": {"way": "page", "runner": "agent:build", "resource": "none", "stage": "cleanup", "what": "clear dead code and unused files BEFORE the evidence (any commit after the shots makes them stale)"},
-        "localize": {"way": "page", "runner": "agent:build", "resource": "none", "stage": "", "what": "write one language or country copy of a READY page (the job carries its locale, growth.json market.locales): its own folder prefix, lang, title, description, canonical and hreflang set (rule 162)",
+        "localize": {"way": "page", "runner": "agent:build", "resource": "none", "stage": "", "what": "write one language or country copy of a READY page (the job carries its locale, growth.json market.locales): its own folder prefix, lang, title, description, canonical and hreflang set, and its own body content where the reader's country changes the answer (prices and currency, laws and tax, examples, local tools, contact), researched with that locale's Google settings; then run intl.own-text (rule 162)",
                      "_why": "not in a page's line: board.add_page makes one localize job per non-primary locale of the project, and only when the project has 2 or more locales. It needs the page's primary copy READY (the original is final before it is copied). Stage is empty, so a page waiting only for its copies shows the stage 'localize'. A project with its own copy process can drop it (pipeline_overrides.drop)."}
       }
     },
@@ -97,7 +97,7 @@
       "jobs": {
         "ready": {"way": "single", "runner": "machine", "resource": "owner-preview", "stage": "ready", "what": "growth ready: the full gate, 0 FAIL, on the owner's one preview address (the job holds the owner-preview lock)",
                   "_why": "single and owner-preview together: the owner's address serves one page set at a time, so one READY job holds it; a batch of pages can still go through growth ready --batch inside that one turn. Re-checks of changed pages are new ready jobs (board.add_job)."},
-        "intl-check": {"way": "parallel", "runner": "machine", "resource": "none", "stage": "", "what": "the international gate checks (rule 162, intl.*) on the page: lang, hreflang, canonical, no automatic redirect, sitemap alternates, every copy present",
+        "intl-check": {"way": "parallel", "runner": "machine", "resource": "none", "stage": "", "what": "the international gate checks (rule 162, intl.*) on the page: lang, hreflang, canonical, no automatic redirect, sitemap alternates, every copy present, and each copy its own text",
                        "_why": "added by board.add_page after the localize jobs, and needs them all; only a project with 2 or more locales gets one. It reads the preview only (growth gate page --only intl.*), so it runs side by side with others."}
       }
     },

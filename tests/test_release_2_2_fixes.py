@@ -323,3 +323,42 @@ def test_a_fact_row_from_the_sites_own_saved_page_is_accepted(tmp_path):
     ctx2 = Ctx(project=p, path="/about/", key="about", html=html.replace("120", "130"), cfg={}, today=__import__("datetime").date.today())
     run_check(ctx2, CHECKS["ev.fact-sources"])
     assert ctx2.lines[0].level == "FAIL" and "130" in ctx2.lines[0].what
+
+
+# ---- #111: SCH-03 does not ask for a BreadcrumbList on the site root, and still does below it ----------------------------------
+SVC = ('{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Example"},{"@type":"SoftwareApplication","name":"Example App"},'
+       '{"@type":"FAQPage","mainEntity":[]}%s]}')
+CRUMB2 = ',{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.example.com/"},{"@type":"ListItem","position":2,"name":"Pricing"}]}'
+CRUMB1 = ',{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home"}]}'
+
+
+def money_html(canonical, extra=""):
+    return (f'<html><head><title>Example</title><link rel="canonical" href="{canonical}">'
+            f'<script type="application/ld+json">{SVC % extra}</script></head><body><main><h1>Example</h1></main></body></html>')
+
+
+def sch03(path, canonical, extra=""):
+    p, rep = page(path, money_html(canonical, extra))
+    c_schema.run_schema(p, "money")
+    return [r for r in rep.results if r.cid == "SCH-03"][0]
+
+
+def test_a_money_page_at_the_site_root_needs_no_breadcrumb_list():
+    r = sch03("/", ORIGIN + "/")
+    assert r.level == "OK" and "site root needs no BreadcrumbList" in r.msg
+    assert sch03("/?utm=x", ORIGIN + "/").level == "OK"          # the canonical root, reached with a query
+
+
+def test_a_money_page_below_the_root_still_needs_its_breadcrumb_list():
+    r = sch03("/pricing/", ORIGIN + "/pricing/")
+    assert r.level == "FAIL" and "BreadcrumbList" in r.msg
+    assert sch03("/pricing/", ORIGIN + "/pricing/", CRUMB2).level == "OK"
+
+
+def test_a_real_trail_on_the_root_is_still_checked_and_a_one_step_trail_is_not_required():
+    p, rep = page("/", money_html(ORIGIN + "/", CRUMB2))
+    c_schema.run_schema(p, "money")
+    assert level(rep, "SCH-07") != ["SKIP"]                       # a 2-step trail is validated, not skipped
+    p, rep = page("/", money_html(ORIGIN + "/", CRUMB1))
+    c_schema.run_schema(p, "money")
+    assert level(rep, "SCH-07") == ["SKIP"] and level(rep, "SCH-03") == ["OK"]
