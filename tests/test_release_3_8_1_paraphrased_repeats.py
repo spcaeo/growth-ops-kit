@@ -362,3 +362,18 @@ def test_the_book_and_checklist_mention_the_new_check():
     assert "in other words" in (ROOT / "book" / "playbooks" / "deep-research.md").read_text()
     assert "in any words" in (ROOT / "kit" / "checklists" / "draft-review.md").read_text()
     assert (ROOT / "kit" / "VERSION").read_text().strip() >= "3.8.1"
+
+
+def test_a_summary_heading_that_goes_on_after_its_first_words_is_still_a_summary():
+    body = ("## How the text gets sent\n\nYour control system keeps the alarm rules, the priorities and the call order it already uses, and the delivery tool only turns each alarm email into a text.")
+    for head in ("The Quick Answer: Purpose Decides the Rules", "At a glance: who sends what", "Summary of the setup", "Key takeaways for operators", "TL;DR - the short version"):
+        text = page(f"## {head}\n\n| Part | Job |\n|---|---|\n| Control system | Keeps the alarm rules, the priorities and the call order |\n\nYour control system keeps the alarm rules, the priorities and the call order; the delivery tool only turns each alarm email into a text.",
+                    body, FILLER[0], FILLER[1], FILLER[2], lead=False)
+        assert not read(text)[0] and not [x for x in read(text)[1] if "two sections" in x], head
+    # the same text under a plain body heading is a repeat
+    text = page("## Setup details\n\nYour control system keeps the alarm rules, the priorities and the call order; the delivery tool only turns each alarm email into a text.", body, FILLER[0], FILLER[1], FILLER[2])
+    assert read(text)[0] or read(text)[1]
+    # a FAQ answer may still never repeat a summary
+    faq = page("## The Quick Answer: Purpose Decides\n\nYour control system keeps the alarm rules, the priorities and the call order; the delivery tool only turns each alarm email into a text.",
+               FILLER[0], FILLER[1], FILLER[2], "## Frequently asked questions\n\n### Who decides which alarm is urgent?\n\nThe control system decides, since it keeps the alarm rules, the priorities and the call order. The delivery tool only turns the alarm email into a text.", lead=False)
+    assert any("FAQ answer" in x for x in read(faq)[0])
