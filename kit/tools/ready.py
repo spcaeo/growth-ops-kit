@@ -226,6 +226,9 @@ def status(path, entry=None, now=None, repo=None):
     e = entry if entry is not None else ledger().get(path.rstrip("/") or "/")
     if not e:
         return ""
+    stored = e.get("repo")      # a page checked with --repo: its commit is that worktree's, so compare with that worktree
+    if stored and Path(stored).is_dir():
+        repo, now = Path(stored), None
     repo = repo or preview_repo()
     now = now or head(repo)
     if e.get("commit") == now:
@@ -383,7 +386,7 @@ def main():
     base = (a.url or CFG.get("preview_url") or "").rstrip("/")
     if not base:
         sys.exit("growth.json has no preview_url: set the one address the owner sees previews on (or pass --url)")
-    if not re.match(r"https?://[^/\s]+$", base):
+    if a.url and not re.match(r"https?://[^/\s]+$", base):
         sys.exit(f"--url {a.url}: give the preview's address with its scheme and port, like http://127.0.0.1:3701 (no path)")
     if a.url and repo is not None and not a.repo and _hostport(a.url) != _hostport(CFG.get("preview_url")):
         sys.exit(f"--url {a.url} is not the project's preview_url, so growth.json preview_repo is not the worktree that serves it: "
@@ -417,6 +420,8 @@ def main():
              "type": a.type, "key": a.key, "secs": round(time.time() - t0)}
     if fp0:
         entry["fp"] = fp0
+    if repo is not None and repo != preview_repo():
+        entry["repo"] = str(repo)       # url_guard asks "is it READY?" later, without --repo: it must look in this worktree
     records.verdicts_update(PROJECT, "ready", lambda x: x.update({path: entry}))
     if path in failed():
         records.verdicts_update(PROJECT, "ready-failed", lambda x: x.pop(path, None) and None)

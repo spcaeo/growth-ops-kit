@@ -374,27 +374,51 @@ def test_capture_before_of_a_new_page_makes_no_request_and_writes_a_deliberate_e
     assert "no live page yet" in capsys.readouterr().out
     # the gate accepts that before, and a plain existing page without one still fails
     from gatelib.core import CHECKS, Ctx, run_check
-    ctx = Ctx(project=tmp_path, path="/blog/planned-post", cfg={})
+    ctx = Ctx(project=tmp_path, path="/blog/planned-post", cfg={"new_pages": ["/blog/planned-post/"]})
     run_check(ctx, CHECKS["ev.archive-before"])
-    assert ctx.lines[0].level == "OK" and "deliberate empty before" in ctx.lines[0].what
+    assert ctx.lines[0].level == "OK" and "new_pages" in ctx.lines[0].what
     ctx = Ctx(project=tmp_path, path="/blog/other", cfg={})
     run_check(ctx, CHECKS["ev.archive-before"])
     assert ctx.lines[0].level == "FAIL"
 
 
-def test_a_path_missing_from_the_inventory_is_new_but_an_after_capture_and_a_listed_page_are_fetched(monkeypatch, tmp_path):
+def test_a_path_missing_from_the_inventory_is_still_fetched_only_new_pages_skip_the_fetch(monkeypatch, tmp_path):
     page_archive, seen = _archive_env(monkeypatch, tmp_path, {})
     assert page_archive.new_page_reason("/a", {}, tmp_path) == ""            # no inventory file: nothing to ask, fetch as before
     (tmp_path / "inventory").mkdir()
     (tmp_path / "inventory" / "inventory.json").write_text(json.dumps({"pages": [{"path": "/listed/", "status": "live"}]}))
-    assert "inventory" in page_archive.new_page_reason("/not-listed", {}, tmp_path)
+    assert page_archive.new_page_reason("/not-listed", {}, tmp_path) == ""        # the inventory comes from the sitemap: a noindex or orphan live page is not in it
     assert page_archive.new_page_reason("/listed", {}, tmp_path) == ""
+    assert "new_pages" in page_archive.new_page_reason("/not-listed", {"new_pages": ["/not-listed/"]}, tmp_path)
     import playwright.sync_api
     monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: _Boom())
+    with pytest.raises(AssertionError, match="a browser was started"):         # stage before, not in the inventory, not in new_pages: fetched
+        page_archive.capture("/not-listed", "before", "https://shop.example")
     with pytest.raises(AssertionError, match="a browser was started"):         # stage after: always fetched
         page_archive.capture("/not-listed", "after", "https://shop.example")
     with pytest.raises(AssertionError, match="a browser was started"):         # --fetch overrides
         page_archive.capture("/not-listed", "before", "https://shop.example", fetch=True)
+
+
+def test_the_gate_accepts_an_empty_before_only_for_new_pages_or_a_404(tmp_path):
+    from gatelib.core import CHECKS, Ctx, run_check
+
+    def empty(slug, meta):
+        d = tmp_path / "archive" / "pages" / slug / "2026-12-01-before"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps(meta))
+
+    empty("blog__orphan", {"stage": "before", "new_page": True, "why": "the inventory has no such page"})     # an old skip: no 404 behind it
+    empty("blog__gone", {"stage": "before", "new_page": True, "status": 404, "why": "the live address answered 404"})
+    ctx = Ctx(project=tmp_path, path="/blog/orphan", cfg={})
+    run_check(ctx, CHECKS["ev.archive-before"])
+    assert ctx.lines[0].level == "FAIL"
+    ctx = Ctx(project=tmp_path, path="/blog/gone", cfg={})
+    run_check(ctx, CHECKS["ev.archive-before"])
+    assert ctx.lines[0].level == "OK"
+    ctx = Ctx(project=tmp_path, path="/blog/orphan", cfg={"new_pages": ["/blog/orphan/"]})
+    run_check(ctx, CHECKS["ev.archive-before"])
+    assert ctx.lines[0].level == "OK"
 
 
 def test_a_404_is_never_saved_as_the_before_copy(monkeypatch, tmp_path, capsys):

@@ -11,10 +11,10 @@ live on the website, because I speak in many SEO talks and this is important for
 Each capture writes archive/pages/<slug>/<YYYY-MM-DD>-<stage>/:
   desktop-1366.png and mobile-390.png (one full-page image each), page.html (the HTML served), meta.json.
 
-A page that does not exist yet has no "before": when the path is in growth.json new_pages, or inventory/inventory.json
-lists no such page, `--stage before` makes no request at all and writes only meta.json {"stage": "before", "new_page": true}, so
+A page that does not exist yet has no "before": when the path is in growth.json new_pages, `--stage before` makes no request at all and writes only meta.json {"stage": "before", "new_page": true}, so
 a later check sees a deliberate empty before. If the live page answers 404 anyway, nothing is saved as the before copy
-(only the same meta.json) and the command exits 0 with "no live page yet". The gate (ev.archive-before) accepts that meta.json.
+(only the same meta.json) and the command exits 0 with "no live page yet". The gate (ev.archive-before) accepts that meta.json only for a path in new_pages or when status is 404. A page missing from the
+inventory (built from the sitemap) is still fetched.
 
 The live site is read by a headless browser with every analytics and tag request blocked (Google tag, GA4, Clarity,
 Vercel insights, ad pixels), so the capture is never counted as a visit. Motion is reduced and the page is scrolled
@@ -53,18 +53,12 @@ def folder(path, stage, day=None):
 
 
 def new_page_reason(path, cfg=None, project=None) -> str:
-    """Why the path is a page that does not exist yet (growth.json new_pages, or not in the inventory), else ''."""
+    """Why the path is a page that does not exist yet: it is in growth.json new_pages, else ''.
+    A path that is only missing from the inventory is NOT new: the inventory comes from the sitemap, so a noindex, orphan
+    or recently added live page is missing from it. Such a page is fetched; a real 404 is handled when it answers."""
     cfg = CFG if cfg is None else cfg
-    key = paths.key(path)
-    if key in {paths.key(p) for p in (cfg or {}).get("new_pages", [])}:
+    if paths.key(path) in {paths.key(p) for p in (cfg or {}).get("new_pages", [])}:
         return "it is listed in growth.json new_pages"
-    inv = (project or PROJECT) / "inventory" / "inventory.json"
-    try:
-        rows = json.loads(inv.read_text()).get("pages")
-    except (OSError, ValueError, AttributeError):
-        return ""                              # no inventory to ask: the page is fetched as before
-    if isinstance(rows, list) and rows and not any(paths.key(str(r.get("path", ""))) == key for r in rows if isinstance(r, dict)):
-        return "the inventory has no such page"
     return ""
 
 
@@ -139,7 +133,7 @@ def main():
     ap.add_argument("cmd", choices=["capture", "list"])
     ap.add_argument("path")
     ap.add_argument("--stage", choices=["before", "after"])
-    ap.add_argument("--fetch", action="store_true", help="capture the live address even when the page looks new (new_pages, not in the inventory)")
+    ap.add_argument("--fetch", action="store_true", help="capture the live address even when the page is listed in new_pages")
     ap.add_argument("--base", default=SITE_URL, help="site address (default: the live site from growth.json)")
     a = ap.parse_args()
     if a.cmd == "capture":

@@ -319,3 +319,48 @@ def test_ready_refuses_a_worktree_with_uncommitted_or_untracked_changes(ready_ru
     git(repo, "checkout", "page.txt")
     (repo / "new.txt").write_text("untracked\n")
     assert ready_run(*args) == 1 and "new.txt" in capsys.readouterr().out
+
+
+def _repo_with_commit(path, text):
+    path.mkdir()
+    git(path, "init", "-q")
+    (path / "page.txt").write_text(text)
+    git(path, "add", "-A")
+    git(path, "commit", "-qm", "c")
+
+
+def test_a_page_checked_with_url_and_repo_is_ready_for_url_guard_too(ready_run, tmp_path, monkeypatch, capsys):
+    """#101: ready --url --repo stores the commit of that worktree; url_guard asks without --repo and must look in the same worktree."""
+    import ready
+    preview, wt = tmp_path / "preview-wt", tmp_path / "page-wt"
+    _repo_with_commit(preview, "preview\n")
+    _repo_with_commit(wt, "the page worktree\n")
+    assert ready.head(preview) != ready.head(wt)
+    monkeypatch.setattr(ready, "preview_repo", lambda: preview)
+    monkeypatch.setattr(ready, "served_path_problem", lambda url, path: None)
+    assert ready_run("/x", "--type", "post", "--key", "x", "--url", "http://127.0.0.1:3701", "--repo", str(wt), preview="http://127.0.0.1:3700") == 0
+    assert capsys.readouterr().out.startswith("READY /x")
+    entry = ready.ledger()["/x"]
+    assert entry["repo"] == str(wt.resolve()) and entry["url"].startswith("http://127.0.0.1:3701")
+    assert ready.is_ready("/x")                       # url_guard's call: no repo given, the entry's own worktree is compared
+    (wt / "page.txt").write_text("changed\n")
+    git(wt, "commit", "-qam", "again")
+    assert not ready.is_ready("/x")                   # the page's worktree moved on: no longer READY
+
+
+def test_an_old_ledger_entry_with_no_repo_still_compares_with_the_preview_repo(rdy, tmp_path, monkeypatch):
+    import ready
+    preview = tmp_path / "preview-wt"
+    _repo_with_commit(preview, "preview\n")
+    monkeypatch.setattr(ready, "preview_repo", lambda: preview)
+    assert ready.status("/x", {"commit": ready.head(preview)}) == "same commit"
+    assert ready.status("/x", {"commit": "0000000"}) == ""
+
+
+def test_a_preview_url_with_a_path_in_growth_json_is_still_accepted_without_url(ready_run, monkeypatch, capsys):
+    """Only a typed --url must be an address with no path; growth.json preview_url worked with a path before."""
+    import ready
+    monkeypatch.setattr(ready, "served_path_problem", lambda url, path: None)
+    assert ready_run("/x", "--type", "post", "--key", "x", preview="https://preview.example.com/site") == 0
+    assert capsys.readouterr().out.startswith("READY /x")
+    assert "scheme" in ready_run("/x", "--type", "post", "--key", "x", "--url", "https://preview.example.com/site", preview="https://preview.example.com/site")

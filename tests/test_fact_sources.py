@@ -130,6 +130,20 @@ def test_number_words_are_read_as_digits_whole_words_only():
     assert fact_sources.numbers_in("up to 10 and ten") == {"10"}
 
 
+def test_compound_number_words_give_no_number_at_all():
+    for t in ("one hundred requests", "ten-thousand requests", "up to ten thousand requests", "two million users", "three billion",
+              "half a dozen eggs", "ten dozen eggs", "the twenty-first century", "his thirty-second birthday", "the ten-ninth"):
+        assert fact_sources.numbers_in(t) == set(), t
+    assert fact_sources.numbers_in("ten requests") == {"10"} and fact_sources.numbers_in("twenty-four hours") == {"24"}
+    assert fact_sources.numbers_in("a dozen eggs") == {"12"}
+
+
+def test_a_quote_with_ten_thousand_does_not_cover_the_stat_10(tmp_path):
+    html = page("A call returns at most 10 replies.")
+    bad = go(tmp_path, html, [fact(fact="replies", value="ten", shown_as="ten", quote="Will return up to ten thousand requests a day")])
+    assert bad.level == "FAIL" and "'10 replies'" in bad.what
+
+
 def test_a_quote_that_says_ten_covers_the_stat_10_and_often_does_not(tmp_path):
     html = page("A call for one ticket returns at most 10 replies.")
     ok = go(tmp_path, html, [fact(fact="replies", value="ten", shown_as="ten", quote="Will return up to ten conversations sorted by created_at")])

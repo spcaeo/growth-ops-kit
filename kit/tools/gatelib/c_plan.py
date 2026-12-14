@@ -107,10 +107,12 @@ def _archive(ctx, stage):
 
 
 def _empty_before(run) -> bool:
-    """The run holds only a meta.json that says new_page: true (growth page_archive on a page that is not live yet)."""
+    """The run holds only a meta.json that says new_page: true and that the live fetch answered 404 (a page that is not live yet).
+    A page that is merely absent from the inventory is not accepted: it has to be captured."""
     import json
     try:
-        return json.loads((run / "meta.json").read_text()).get("new_page") is True
+        m = json.loads((run / "meta.json").read_text())
+        return m.get("new_page") is True and m.get("status") == 404
     except (OSError, ValueError, AttributeError):
         return False
 
@@ -122,7 +124,7 @@ def archive_before(ctx):
         return
     d, runs, good = _archive(ctx, "before")
     if not good and runs and _empty_before(runs[-1]):
-        ctx.ok(f"new page: {runs[-1].name} is a deliberate empty before (meta.json says new_page: true), nothing was live to archive")
+        ctx.ok(f"new page: {runs[-1].name} is a deliberate empty before (meta.json says new_page: true and the live address answered 404), nothing was live to archive")
         return
     probs = [] if good else [f"no complete 'before' capture in {d.relative_to(ctx.project)}" + (f" ({runs[-1].name} is incomplete)" if runs else "")]
     ctx.verdict(probs, f"before: {good[-1].name if good else ''}",

@@ -199,7 +199,11 @@ WORD_NUMBERS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
 # "twenty-four" is 24 (a tens word, a hyphen or space, a ones word): read as one number, never as 20 and 4 (#123)
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _ONES = {k: v for k, v in WORD_NUMBERS.items() if 1 <= v <= 9}
-WORD_NUM = re.compile(r"(?<![\w-])(?:(" + "|".join(_TENS) + r")[- ](" + "|".join(_ONES) + r")|a dozen|(" + "|".join(WORD_NUMBERS) + r"))(?!\w|-(?:" + "|".join(_ONES) + r")\w)", re.I)
+# Compound forms give no number at all (#123): "one hundred", "ten-thousand", "half a dozen" and "twenty-first" are not 1, 10, 12 or 20.
+_SCALE = r"(?:hundred|thousand|million|billion|trillion|dozen)s?"
+_ORDINAL = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)"
+WORD_NUM = re.compile(r"(?<![\w-])(?:(" + "|".join(_TENS) + r")[- ](" + "|".join(_ONES) + r")|(?<!half )a dozen|(" + "|".join(WORD_NUMBERS) + r"))"
+                      r"(?!\w|-(?:" + "|".join(_ONES) + r")\w|[- ]" + _SCALE + r"\b|-" + _ORDINAL + r"\b)", re.I)
 
 
 def words_to_numbers(text: str) -> set[str]:
