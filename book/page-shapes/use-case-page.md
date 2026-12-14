@@ -1,7 +1,7 @@
 ---
 title: Page shape - use-case landing page
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -65,6 +65,11 @@ when an order has shipped"):
 | 7 | What it does not do | Plain list; say how the reader gets it done | The facts file |
 | 8 | What to tell your boss or IT | A short list they can forward | n/a |
 | 9 | Start | One button, the time to first result, what happens next | n/a |
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=optional -->
+No separate wrap-up: the closing section is the next step; no separate wrap-up is needed. A FAQ is optional, and when there is one it holds only questions the page did not answer (a question that repeats a heading of the page is deleted, not reworded).
 
 ## Proof that works for this shape
 

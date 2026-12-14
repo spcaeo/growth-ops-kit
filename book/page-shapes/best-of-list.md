@@ -1,7 +1,7 @@
 ---
 title: Page shape - best-of list (best X for Y)
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -63,6 +63,11 @@ Example skeleton ("best running shoes for flat feet", a shoe shop):
 | 8 | Next step | One kind of ask, for the top pick or the category page (repeated by the sticky bar, rules 32 and 35) | n/a |
 
 Rank by the reader's need. Where we sell one of the picks, say so before the list.
+
+## The ending
+
+<!-- shape-ending: wrap-up=yes faq=optional -->
+The page ends with a wrap-up under its own heading (for example 'Next steps' or 'The bottom line'): how to choose from the list and the one next step, in 3 to 6 lines. It says what to do next; it is not a summary of every section. A FAQ is optional, and when there is one it holds only questions the page did not answer (a question that repeats a heading of the page is deleted, not reworded).
 
 ## Proof that works for this shape
 

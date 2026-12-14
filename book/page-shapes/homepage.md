@@ -1,7 +1,7 @@
 ---
 title: Page shape - homepage
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -62,6 +62,11 @@ Example skeleton (Brightline Lawn Care, a local service; a SaaS homepage swaps t
 | 9 | Start | The one conversion again | n/a |
 
 The home is a map. It points to the pages that go deep; it does not copy them.
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=optional -->
+No separate wrap-up: the closing section is the next step; no separate wrap-up is needed. A FAQ is optional, and when there is one it holds only questions the page did not answer (a question that repeats a heading of the page is deleted, not reworded).
 
 ## Proof that works for this shape
 

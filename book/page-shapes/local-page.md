@@ -1,7 +1,7 @@
 ---
 title: Page shape - local or location page
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -66,6 +66,11 @@ Example skeleton ("emergency dentist in [place]"; a shoe shop's version is "[bra
 
 Each place page needs something only true for that place: a photo of the front, the parking, the local team,
 the local reviews, a local fact. Without one, do not build the page.
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=yes -->
+No separate wrap-up: the closing section is how to book or visit; no separate wrap-up is needed. A FAQ is expected, and it holds only questions the page did not answer (take them from stage 5 and People also ask; a question that repeats a heading of the page is deleted, not reworded). If every question is answered in the sections, the brief says `FAQ: none - <why>`.
 
 ## Proof that works for this shape
 

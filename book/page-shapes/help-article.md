@@ -1,7 +1,7 @@
 ---
 title: Page shape - help or docs article
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -60,6 +60,11 @@ Example skeleton ("add a staff user", a SaaS tool; "change your delivery address
 | 6 | Undo | How to reverse | Real steps |
 | 7 | Related | Two or three links to the next likely task | n/a |
 | 8 | Still stuck | The one support route | n/a |
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=no -->
+No separate wrap-up: the last step is the end; add no wrap-up. This page has no FAQ.
 
 ## Proof that works for this shape
 

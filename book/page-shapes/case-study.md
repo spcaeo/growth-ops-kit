@@ -1,7 +1,7 @@
 ---
 title: Page shape - case study
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -59,6 +59,11 @@ Example skeleton (a dental clinic that reduced missed visits with reminders; a s
 | 6 | What was hard | One honest snag and how it was fixed | Their words |
 | 7 | In their words | A quote the customer approved | Written permission |
 | 8 | What to do next | One step for a similar business | n/a |
+
+## The ending
+
+<!-- shape-ending: wrap-up=yes faq=no -->
+The page ends with a wrap-up under its own heading (for example 'Next steps' or 'The bottom line'): what the result means for the next reader and the one next step, in 3 to 6 lines. It says what to do next; it is not a summary of every section. This page has no FAQ.
 
 ## Proof that works for this shape
 

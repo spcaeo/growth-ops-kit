@@ -1,16 +1,24 @@
 ---
 title: Playbook - deep research before any page is written
-version: 0.5.0
-updated: 2026-12-10
+version: 0.6.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
 # Playbook: deep research before any page is written
 
-**Version 0.5.0 (trial) · 10 Dec 2026.** Tried on five real pages (an industry landing page, a blog guide, a use-case
+**Version 0.6.0 (trial) · 14 Dec 2026.** Tried on five real pages (an industry landing page, a blog guide, a use-case
 landing page, then a use-case page and a rules guide done fast with 3.5.0), and reviewed three times. It becomes 1.0.0
 when the scorecard below passes on three page types.
 Until then, treat each stage as required, and add what each trial teaches to "Traps we already fell into".
+
+0.6.0 adds **a fresh look and an editor's eye** (kit 3.8.0, a trial on one rules guide). A rules guide cited the right statute, passed every
+check, an independent review and the gate, and a human editor then found six faults in ten minutes: an opening fact with no source link, two different
+"checked" dates, no wrap-up and no FAQ, the same 14-line checklist printed twice, one piece of advice given in two sections, and two real legal changes
+(an appeals court ruling and a state attorney general opinion) that the page missed while it said "checked Dec 9". So: a new **stage 6b** searches for what
+changed in the last 24 months in every rule the page states (`growth research sweep`), the editor's five checks run in `growth research reader`
+(`growth research editor`), each page shape says whether it needs a wrap-up and a FAQ, and reviewers read the draft with `kit/checklists/draft-review.md`.
+See lessons 13.9 and 13.10 in the book.
 
 0.5.0 makes the method **fit any site and any kind of page** with **page shapes** ([book/page-shapes/](../page-shapes/README.md)).
 Until now every page got the same research and the writer had to guess what a comparison page, a pricing page or a local
@@ -101,7 +109,7 @@ The task steps (copied by `growth tasks add ... --playbook deep-research`):
 5. Stage 4. Search numbers
 6. Stage 5. Real people (buyers or doers first; 5+ sources; never skipped; places chosen by site kind)
 7. Stage 5b. The reader map seeded from the shape's questions (each kept with evidence or dropped with a reason) and `growth research reader`
-8. Stage 6. Facts for each section
+8. Stage 6. Facts for each section, and stage 6b for a page that states rules (what changed in the last 24 months: `growth research sweep`)
 9. Stage 7. Honest fit check and outline challenge
 10. Stage 8. The brief, section by section, in the reader's order and the shape's skeleton
 11. Stage 9. The updated page draft, written from the brief, checked, scored
@@ -122,6 +130,7 @@ agent or one browser tab each, inside the project's limits on agents and browser
 | 5 Real people | nothing | all of 1 to 4 |
 | 5b Reader map | 1, 3 (the shape) and 5 | 2, 4 and 6 |
 | 6 Facts per section | the must-haves and gaps from stage 3 | facts already known to be needed can start at once |
+| 6b What changed recently (rules pages only) | the rules the draft or the brief names (stage 6) | 7 |
 | 7 Fit check and outline challenge | 1, 3, 5b and 6 | nothing |
 | 8 Brief | 1 to 7, with 5b | nothing |
 | 9 Draft, then the reader review | 8 (it starts the moment the brief is written; no yes needed) | nothing |
@@ -292,6 +301,26 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
   pitch changes; the fit check needs this.
 - Reuse facts checked earlier (point to the raw file); list every check still open.
 
+### Stage 6b. What changed recently (rules pages)
+**When it applies:** the page states laws, regulations, a regulator's rules or a platform's rules (the draft cites a statute or a regulation, names a law, a
+court, a regulator or an attorney general, or says what a state or country requires). A page that states no rules (a tour of a product, a how-to with no law
+in it) skips this stage; `growth research sweep` says "no rule sources found: no sweep needed" and the reader check leaves it alone. Stage 6 reads the primary
+text of each rule; it never searched for what CHANGED after that text was read. A page can cite the statute correctly and still be out of date (a court has since
+said it needs less than the page claims; a state attorney general has since changed what a state law covers).
+- **Plan it:** `growth research sweep <page folder>` lists the rule sources it finds in the draft (statute and regulation citations, named laws and their
+  acronyms, courts and regulators, places named beside a rule; `growth.json` `research.rule_markers` adds your own words) and prints the search plan for the last
+  **24 months**: for each law a court ruling this year and last year, an appeals court ruling, the regulator's order, a new rule and one news search; for each place
+  its attorney general's opinion and its amendments. `--save` writes `research/stage-6b-changes-sweep.md` (it never overwrites a file with rows filled in unless
+  `--force`). It makes no web calls: you run the searches.
+- **Run it:** write the day each search ran and what it found. For every change in the window (a court ruling, an order, an attorney general opinion, a new or
+  amended law) save its **primary text** in `research/raw/` and add a row to the "Changes found" table: the change, its date, the raw file, **where the draft handles it**
+  (a section heading) or **why it does not apply**. Then set `Swept:` to the day you finished and `Status: done`.
+- **The date rule:** the page's own check date ("as of", "checked", "updated", "reviewed") is **never later than `Swept:`**. Sweep again or change the date.
+  `Swept:` older than 30 days is a note: sweep again before publishing.
+- **The check:** `growth research reader` fails a rules page with no sweep file (an old folder made before 3.8.0 is swept the same way), with `Swept:` or `Status`
+  not done, with fewer dated searches than one per law and one per place named with a rule (at least 3), or with a change that has no saved primary text or no home
+  in the draft. It prints `changes sweep: done <date>, N searches, M changes` on the depth line.
+
 ### Stage 7. Honest fit check
 - A table: reader need | what the product does today (does / partly / does not) | what the page says.
 - Never delete a reader need because the product does not meet it: say how the reader gets it done (another kind of
@@ -325,6 +354,7 @@ For every section of the planned page:
 - the must-haves it covers (stage 3) and the gap it wins on;
 - the facts it uses, each with its raw file (stage 6);
 - keep / move / merge / deepen / add against the current page, **with the reader reason**, not "has a source"; a cut needs a data reason (below);
+- **the ending, per the shape:** the brief names the wrap-up (3 to 6 lines of what to do next, not a summary of every section) and the FAQ plan from the shape's `shape-ending` block: a FAQ holds only questions the page did not answer, or the brief says `FAQ: none - <why>`;
 - the heading as a plain statement that answers the reader's question (a question only where people really ask it that way);
 - the length the content needs (no fixed word target): the brief states **the target depth from the data**: the live page's words, the winning range from stage 3 and the shape. A long page gets reading aids (a contents list, jump links, a short summary at the top of each long section), never cuts to a length.
 - **A "Moved" table** in the brief (`## Moved`, columns `live section | draft section`): every live section that now sits under a new heading, merged into another section or split across several (join them with `+`). The draft section must exist and hold the live section's content: a row to a section that holds one line of its keywords is not believed. A section rewritten in new words under a new heading is often found without a row (by its own words), but the row makes it certain. A section that now lives on another page gets that page's address in the draft column (`/heat-pump-rebates/`).
@@ -364,7 +394,9 @@ redone from the changed brief.
   "Reader-review checklist"** in hand (each of its lines answered yes or no). They return:
   questions answered, N of M; answers that come out of order; missing questions; sections that serve no question
   (filler, with their words); whether the next step fits the stage; and a verdict. Fix what they find, then show the
-  owner. Also run `growth research reader <page folder>`; it checks the same mapping by count.
+  owner. Also run `growth research reader <page folder>`; it checks the same mapping by count. **The reviewer reads with
+  `kit/checklists/draft-review.md`** (an editor's eye: every opening fact sourced, one date, no list or advice said twice, the ending and FAQ per the
+  shape, the changes sweep done) and answers "would a human editor flag this in ten minutes?" before the owner sees the draft.
 - The independent review and the usual release steps of the page's own playbook follow; **publishing and any live
   change wait for the owner's yes**. This playbook ends at the draft.
 
@@ -471,7 +503,9 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 - The brief has no section without a reader question, and no reader need from stage 7 is missing.
 - Stage 3 names the shape with its evidence, `research/reader-map.md` has a `Shape:` line, every seeded shape question is kept with evidence (marked "seed N" in the question cell of its row, or "seeds 9, 12"; or worded as the seed) or listed as dropped, and the brief's "Page to make" table names the shape and links its file.
 - `research/reader-map.md` exists, has at least 8 questions in the reader's order, and `growth research reader <page folder>` passes.
-- The reader review answered every line of the shape's checklist.
+- The reader review answered every line of the shape's checklist and of `kit/checklists/draft-review.md`.
+- **A rules page was swept, checked by `growth research reader <page folder>`** (stage 6b; it prints `changes sweep: done 2026-12-09, 12 searches, 2 changes`, or `not needed` for a page that states no rules): `research/stage-6b-changes-sweep.md` has a `Swept:` day, `Status: done`, a dated search for each law and each place named with a rule (at least 3), a saved primary text for each change, where the draft handles it or why not, and the page's own check date is not later than `Swept:`.
+- **An editor's read, checked by `growth research editor <page folder>`** (also run by `growth research reader`): the intro's years, money figures and percentages have a source link in their sentence or paragraph (a problem on a rules page, a note otherwise); the page says one check date; no list repeats another (a linked list and the same lines again in a copy box); no sentence of advice is given in two sections; the page has the wrap-up and the FAQ its shape asks for (`FAQ: none - <why>` in the brief when every question is answered in the sections); no FAQ question repeats a heading.
 - Stage 5 was done (at least 5 sources from 2 kinds of places), and the reader review ran before the owner saw the draft.
 - **Growth, checked by `growth research depth-kept <page folder>`** (also run by `growth research reader`; it prints `growth: live 9,020 words -> draft 8,400 (winning range 6,500-11,000); 14 of 14 earning sections kept; 2 cuts with reasons; 3 of 18 headings are questions`): every live section that earns searches (impressions in the research record or stage 2) is in the draft, moved, merged, split or rewritten is fine (found by its heading, its searches, 40% of its own words, or a row of the brief's Moved table), and keeps at least half of its words there: a heading or an FAQ question alone is "kept in name only" and fails, unless a Cuts row gives a data reason for the shorter version (never under a quarter of the live words, never a count the record contradicts). The page's topic words (the title's, and those in most headings) do not match one heading to another, and a draft section counts only for the part that really holds the live section's text, however it was found (a kept heading over generic filler, or over text copied from another section, is name only; a rewrite in new sentences that keeps the topic's own words counts); a merged section gives each live section what it needs and passes the rest on, so an honest merge keeps both; a section rewritten in new words that the check cannot match with certainty (some of the live section's own words, at the live length or more) is shown as a "check by reading" warning and counted as kept, and the reader review confirms it covers the live section and is not padding (shorter than the live section, it still fails); the draft is not both more than 20% shorter than the live page and under the low end of the winning range; every other live section left out is in the brief's Cuts table with a data reason; more than half of the H2s as questions is a warning (an FAQ's own questions and a help article do not count). A short-by-nature shape (definition, help article, local page, pricing, homepage) is judged by the winning range only; a new page (no live copy) is judged by the winning range and shape, as a warning.
 - **Depth, checked by `growth research reader <page folder>`** (it prints `depth: stage 5 N sources / K kinds; top pages read in full X of Y; core search in title: yes|no`): (1) the stage 5 file links at least 5 saved raw sources from at least 2 kinds of places (forum or Q&A, reviews, community thread, support or sales email, People also ask, search volumes), a problem when its Status is done, a note when partial; a linked file that is not a source (header says HTTP 4xx or 5xx, a log of tries, a "not found" page, a script shell) is left out of the count and named in a note; (2) the stage 3 file lists every top result in a numbered table (`rank | full address | raw file`) and each page is saved in its own raw file (link it in the table row or as a markdown link; once the table links the pages, a combined notes or outlines file that is only named in a sentence is left out and named in a note; one combined file counts toward the total as its numbered `## 1. Page` blocks, but never as a full read: outlines, notes and summaries are not page text; a file whose header has no single Source address is one page, not read in full; a stage 3 file that cannot be counted is a problem); a page saved in its own file (header with one Source address, then the text) counts as read in full at 300 words of body text (120 for a local or help page, 150 for pricing or a homepage, 200 for a definition) or when its header says `Read in full: yes (N words)` (`growth research outline` writes it for a short page it read whole); more than half thin is a problem, one thin page gets the note "read in full?"; (3) the core search from the brief's "Page to make" table (the row holds ONE search; variants written `a / b` count as one search: any of them may be on the page; "or", "vs", "and" and a comma are part of the phrase and must all be there) is in the draft's title (H1) or SEO title, and in the meta description or the first 100 words of the page text (the H1 and the other headings do not count as opening words; word order kept, small words and a plural "s" ignored).
@@ -523,7 +557,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 ## Done when
 
 The page folder has only `BRIEF.md` and `page-draft.md` on top, and `research/` holds the stage files (stages 1 to 7, with the reader map as stage 5b, each with its raw files), the stage 3 file names the page's shape and the brief's "Page to make" table links it, the task's steps are ticked with their outputs, and `PROGRESS.md`
-says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). The depth checks of `growth research reader` pass (stage 5: 5 sources from 2 kinds; the top pages read in full; the core search in the title and in the meta description or the opening words). Stage 9 is done too: the draft is written from the brief, passes
+says every stage is done (stage 5 done or partial; any other stage done or blocked, with the reason). The depth checks of `growth research reader` pass (stage 5: 5 sources from 2 kinds; the top pages read in full; the core search in the title and in the meta description or the opening words), and so do its editor checks; a page that states rules also has its changes sweep done (stage 6b). Stage 9 is done too: the draft is written from the brief, passes
 the project's page checks, passes the reader review, and is scored on level 2 of the scorecard beside the old
 version, and the **project's** `research/lessons.md` (not the page's) has a line for each review. The owner has the brief and the draft together. Nothing is published: the page's own playbook takes it from
 there, and publishing waits for the owner's yes.

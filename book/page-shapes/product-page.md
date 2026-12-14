@@ -1,7 +1,7 @@
 ---
 title: Page shape - product or feature landing page
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -65,6 +65,11 @@ Example skeleton ("[feature] for [product]", a SaaS tool):
 | 9 | Next step | The one conversion, with a reason line | n/a |
 
 The page's own interactive element (a calculator, a configurator, a size guide) goes where the reader decides.
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=yes -->
+No separate wrap-up: the closing call is the page's last section; no separate wrap-up is needed. A FAQ is expected, and it holds only questions the page did not answer (take them from stage 5 and People also ask; a question that repeats a heading of the page is deleted, not reworded). If every question is answered in the sections, the brief says `FAQ: none - <why>`.
 
 ## Proof that works for this shape
 

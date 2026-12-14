@@ -1,7 +1,7 @@
 ---
 title: Page shape - topic hub
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -61,6 +61,11 @@ Example skeleton (topic: "lawn care", Brightline Lawn Care; a clinic's hub is "g
 
 Each link is used once. A hub covers each sub-topic in a few lines and links to the page that owns it; it does not
 repeat what those pages say.
+
+## The ending
+
+<!-- shape-ending: wrap-up=no faq=no -->
+No separate wrap-up: the page ends with its list of children; add neither a wrap-up nor a FAQ. This page has no FAQ.
 
 ## Proof that works for this shape
 

@@ -1,13 +1,13 @@
 ---
 title: Page shapes
-version: 1.0.0
-updated: 2026-12-10
+version: 1.1.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
 # Page shapes
 
-**Version 1.0.0 · 10 Dec 2026 · licence CC BY 4.0**
+**Version 1.1.0 · 14 Dec 2026 · licence CC BY 4.0**
 
 A **shape** is a kind of page with its own job, reader and skeleton: a guide, a comparison, a pricing page, a local
 page. Google shows a different shape for different searches, and each shape must hold different things. A writer who
@@ -68,13 +68,17 @@ Every file has the same sections, in this order:
    block between the two marker lines named `shape-questions` (an HTML comment pair). The kit's reader check reads this
    block. These questions **seed** the reader map. Research must prove or drop each one with evidence.
 4. **Sections that answer them, in order:** a worked skeleton: each section, what it must contain, the proof that works.
-5. **Proof that works for this shape.**
-6. **The next step that fits** (by buying stage) and what not to ask for.
-7. **Traps:** lessons that repeat across pages (an FAQ that repeats sections, legal rules from forums, filler written for
+5. **The ending:** whether the page ends with a wrap-up under its own heading (3 to 6 lines: what to do next, not a summary of every
+   section) and whether it has a FAQ (only questions the page did not answer), in a block `<!-- shape-ending: wrap-up=yes|no faq=yes|optional|no -->`.
+   `growth research editor` reads this block: `wrap-up=yes` and no wrap-up heading is a problem, `faq=yes` and no FAQ is a problem unless the
+   brief says `FAQ: none - <why>`, and a FAQ question that repeats a heading of the page is a problem.
+6. **Proof that works for this shape.**
+7. **The next step that fits** (by buying stage) and what not to ask for.
+8. **Traps:** lessons that repeat across pages (an FAQ that repeats sections, legal rules from forums, filler written for
    search engines, the YAML block on top of a draft, claiming what the product does not do, comparison tables without a
    read date, unfair rival rows, a sourced answer labelled as a proven question).
-8. **By site kind:** one line each for SaaS, e-commerce, local service, B2B services, publisher and marketplace.
-9. **Reader-review checklist:** 5 to 8 yes or no lines the stage 9 reader review must answer.
+9. **By site kind:** one line each for SaaS, e-commerce, local service, B2B services, publisher and marketplace.
+10. **Reader-review checklist:** 5 to 8 yes or no lines the stage 9 reader review must answer.
 
 Examples use generic businesses (a dental clinic, a shoe shop, a SaaS tool, a law firm, and the book's Brightline Lawn
 Care). Questions use placeholders: [product], [category], [place], [job], [rival].
@@ -88,7 +92,7 @@ records it. The "By site kind" part of a shape file says where the shape changes
 
 ## Adding a shape
 
-Copy an existing file and keep the nine sections and the question block. Add a row to the table above. Add it to the
+Copy an existing file and keep the ten sections and the question block. Add a row to the table above. Add it to the
 test's list if the kit has one. A shape earns a file when at least two real pages needed it and no existing shape
 fitted. Add what each run teaches to the shape's "Traps", with the date.
 
@@ -98,3 +102,4 @@ fitted. Add what each run teaches to the shape's "Traps", with the date.
 |---|---|---|
 | 2026-12-10 | 1.0.0 | First version: fifteen shapes (the fourteen page kinds and the topic hub), made with the 3.6.0 release. |
 | 2026-12-10 | 1.0.1 | Review fixes: "one kind of ask" matches rules 32 and 35; local page adds LocalBusiness data and review markup rules; health, legal and money pages get an expert check; neutral examples. |
+| 2026-12-14 | 1.1.0 | New "The ending" part with a machine-readable `shape-ending` block in every shape: whether the page needs a wrap-up and a FAQ (kit 3.8.0, `growth research editor`). |

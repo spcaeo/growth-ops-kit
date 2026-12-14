@@ -74,7 +74,7 @@ def test_shape_files_name_no_client_or_person():
 
 
 def test_the_playbook_names_the_shape_in_stages_3_5b_8_and_9():
-    assert "version: 0.5.0" in PB
+    assert re.search(r"(?m)^version: 0\.(?:[5-9]|\d\d)\.\d+$", PB)      # 0.5.0 or later (the playbook moves on with later releases)
     sec = {m.group(1): m.group(0) for m in re.finditer(r"(?ms)^### (Stage \w+)\..*?(?=^### |^## )", PB)}
     for stage in ("Stage 3", "Stage 5b", "Stage 8", "Stage 9"):
         assert "shape" in sec[stage].lower(), stage
