@@ -100,3 +100,53 @@ def test_growth_research_fact_refuses_a_banned_source(tmp_path):
     assert r.returncode != 0 and "not a source" in r.stderr
     assert json.loads((p / "research" / "pm-record.json").read_text())["vendor_facts"] == []
     assert cli(p, *args, "--source-url", "https://acme.example.com/p").returncode == 0
+
+
+# ---- #109: code samples and widget counters are no claims ------------------------------------------------------------------------
+WIDGETS = ('<html><body><main><p>Acme cuts review time by 45% for most teams.</p>'
+           '<pre><code>WHERE CreatedDate &gt; 2024-01-01T00:00:00Z AND Score &gt; 2024</code></pre>'
+           '<p>Press <kbd>Ctrl 1999</kbd> to open it, or run <code>limit=500 items</code>.</p>'
+           '<div aria-live="polite"><p>Showing 15 of 15 messages</p></div>'
+           '<div data-count="1"><p>1,200 messages found</p></div></main></body></html>')
+
+
+def test_numbers_in_code_and_live_counters_are_not_claims_and_the_real_statistic_still_is(tmp_path):
+    cfg = {"research": {"counter_attributes": ["data-count"]}}
+    ln = go(tmp_path, WIDGETS, [fact()], cfg=cfg)
+    assert ln.level == "FAIL" and "1 of 1 stat" in ln.what and "'45%'" in ln.what
+    for gone in ("2024", "1999", "500", "15 of 15", "15 messages", "1,200"):
+        assert gone not in ln.what, gone
+    assert go(tmp_path, WIDGETS, [row()], cfg=cfg).level == "OK"              # the one real statistic is sourced: all clear
+    ln = go(tmp_path, WIDGETS, [row()])                                       # no counter attribute named in growth.json: that widget counts
+    assert ln.level == "FAIL" and "1,200 messages" in ln.what and "15 of 15" not in ln.what
+
+
+# ---- #123: a number the vendor writes as a word covers the stat in digits ------------------------------------------------------------
+def test_number_words_are_read_as_digits_whole_words_only():
+    assert fact_sources.numbers_in("Will return up to ten conversations, sorted by created_at") == {"10"}
+    assert fact_sources.numbers_in("a dozen eggs, TEN items, a ten-year plan") == {"12", "10"}
+    assert fact_sources.numbers_in("often a tenant pays attention to the tenth") == set()
+    assert fact_sources.numbers_in("twenty-four hours") == {"24"}               # 24, never 20
+    assert fact_sources.numbers_in("up to 10 and ten") == {"10"}
+
+
+def test_compound_number_words_give_no_number_at_all():
+    for t in ("one hundred requests", "ten-thousand requests", "up to ten thousand requests", "two million users", "three billion",
+              "half a dozen eggs", "ten dozen eggs", "the twenty-first century", "his thirty-second birthday", "the ten-ninth"):
+        assert fact_sources.numbers_in(t) == set(), t
+    assert fact_sources.numbers_in("ten requests") == {"10"} and fact_sources.numbers_in("twenty-four hours") == {"24"}
+    assert fact_sources.numbers_in("a dozen eggs") == {"12"}
+
+
+def test_a_quote_with_ten_thousand_does_not_cover_the_stat_10(tmp_path):
+    html = page("A call returns at most 10 replies.")
+    bad = go(tmp_path, html, [fact(fact="replies", value="ten", shown_as="ten", quote="Will return up to ten thousand requests a day")])
+    assert bad.level == "FAIL" and "'10 replies'" in bad.what
+
+
+def test_a_quote_that_says_ten_covers_the_stat_10_and_often_does_not(tmp_path):
+    html = page("A call for one ticket returns at most 10 replies.")
+    ok = go(tmp_path, html, [fact(fact="replies", value="ten", shown_as="ten", quote="Will return up to ten conversations sorted by created_at")])
+    assert ok.level == "OK", ok.what
+    bad = go(tmp_path, html, [fact(fact="replies", value="often", shown_as="often", quote="This is often used by a tenant")])
+    assert bad.level == "FAIL" and "'10 replies'" in bad.what

@@ -345,10 +345,21 @@ def snapshot(ctx):
         ctx.fail("no page snapshot", f"growth page_snapshot {ctx.path} (book/02-owner-rules.md 'Snapshot every page we touch')")
 
 
-def step_order(s):
-    """(number, letter, list position) from a step's label 'Step 16a. ...'; a step with no label keeps its place."""
-    m = re.match(r"\s*(?:Playbook |Pipeline |Part )?step\s*(\d+)([a-z]?)", s.get("what", ""), re.I)
-    return (int(m.group(1)), m.group(2), s.get("n", 0)) if m else (s.get("n", 0), "", s.get("n", 0))
+STEP_LABEL = re.compile(r"\s*(?:Playbook |Pipeline |Part )?step\s*(\d+)([a-z]?)", re.I)
+
+
+def order_steps(steps):
+    """The steps in the order they are meant to be done. ONE rule (#105): a step labelled 'Step 16a. ...' sits where its label
+    says ('Step 16a' after 'Step 16', whatever its place in the list); a step with any other label ('Plan.', 'Checks.')
+    sits straight after the labelled step that comes before it in the list, so its list position is never compared with a
+    step number. An unlabelled step before every labelled one comes first."""
+    keyed, last = [], (-1, "")
+    for s in sorted(steps, key=lambda x: x.get("n", 0)):
+        m = STEP_LABEL.match(s.get("what", ""))
+        if m:
+            last = (int(m.group(1)), m.group(2).lower())
+        keyed.append(((*last, s.get("n", 0)), s))
+    return [s for _, s in sorted(keyed, key=lambda k: k[0])]
 
 
 @check("ev.task-steps", "0", ALL, "the page's task in docs/tasks.json lists the playbook steps; none skipped", needs="project")
@@ -382,7 +393,7 @@ def task_steps(ctx):
     after = re.compile(r"(?i)release|index|re-read|measure|day 7|golden rule|check-in 2|check in 2")
     # judge order by the step's own label ("Step 16a" comes after "Step 16"), not by where it sits in the list:
     # steps can only be appended, so a step added later would otherwise make every earlier step look skipped
-    steps = sorted(steps, key=step_order)
+    steps = order_steps(steps)
     last_done = max((i for i, s in enumerate(steps) if s.get("status") == "done"), default=-1)
     stale = [s for s in steps[:max(last_done, 0)] if s.get("status") == "todo" and not after.search(s.get("what", ""))]   # none done yet: nothing is stale
     probs += [f"{task['id']} step {s.get('n')} still todo while later steps are done: {s.get('what', '')[:60]}" for s in stale]

@@ -5,10 +5,16 @@ live on the website, because I speak in many SEO talks and this is important for
 
   growth page_archive capture <path> --stage before   # the live page before any change ships
   growth page_archive capture <path> --stage after    # the live page after release
+  growth page_archive capture <path> --stage before --fetch   # fetch anyway, though the page looks new (see below)
   growth page_archive list <path>                      # what is archived for a page
 
 Each capture writes archive/pages/<slug>/<YYYY-MM-DD>-<stage>/:
   desktop-1366.png and mobile-390.png (one full-page image each), page.html (the HTML served), meta.json.
+
+A page that does not exist yet has no "before": when the path is in growth.json new_pages, `--stage before` makes no request at all and writes only meta.json {"stage": "before", "new_page": true}, so
+a later check sees a deliberate empty before. If the live page answers 404 anyway, nothing is saved as the before copy
+(only the same meta.json) and the command exits 0 with "no live page yet". The gate (ev.archive-before) accepts that meta.json only for a path in new_pages or when status is 404. A page missing from the
+inventory (built from the sitemap) is still fetched.
 
 The live site is read by a headless browser with every analytics and tag request blocked (Google tag, GA4, Clarity,
 Vercel insights, ad pixels), so the capture is never counted as a visit. Motion is reduced and the page is scrolled
@@ -27,7 +33,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_rule  # noqa: E402
 import paths  # noqa: E402
-from config import PROJECT, SITE_URL, TZ  # noqa: E402
+from config import CFG, PROJECT, SITE_URL, TZ  # noqa: E402
 
 BLOCK = re.compile(
     r"googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net|googleadservices\.com|"
@@ -46,8 +52,36 @@ def folder(path, stage, day=None):
     return PROJECT / "archive" / "pages" / slug_of(path) / f"{day}-{stage}"
 
 
-def capture(path, stage, base):
+def new_page_reason(path, cfg=None, project=None) -> str:
+    """Why the path is a page that does not exist yet: it is in growth.json new_pages, else ''.
+    A path that is only missing from the inventory is NOT new: the inventory comes from the sitemap, so a noindex, orphan
+    or recently added live page is missing from it. Such a page is fetched; a real 404 is handled when it answers."""
+    cfg = CFG if cfg is None else cfg
+    if paths.key(path) in {paths.key(p) for p in (cfg or {}).get("new_pages", [])}:
+        return "it is listed in growth.json new_pages"
+    return ""
+
+
+def empty_before(path, url, why, status=None):
+    """meta.json only: a deliberate empty 'before' of a page that is not live yet. No image, no HTML."""
+    out = folder(path, "before")
+    if (out / "page.html").exists():
+        print(f"{out.relative_to(PROJECT)} already holds a real capture of this page: left as it is")
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"url": url, "stage": "before", "new_page": True, "why": why, "captured": dt.datetime.now(TZ).isoformat(timespec="seconds")}
+    if status is not None:
+        meta["status"] = status
+    (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+    print(f"no live page yet ({why}): nothing fetched or saved as the before copy; wrote {out.relative_to(PROJECT)}/meta.json (new_page: true)")
+
+
+def capture(path, stage, base, cfg=None, fetch=False):
     url = base.rstrip("/") + "/" + path.lstrip("/")
+    why = "" if (stage != "before" or fetch) else new_page_reason(path, cfg)
+    if why:
+        empty_before(path, url, why)
+        return
     fetch_rule.assert_may_fetch(url)         # growth.json live_site_rule: no-crawl keeps every tool off the live host
     from playwright.sync_api import sync_playwright
     out = folder(path, stage)
@@ -63,6 +97,9 @@ def capture(path, stage, base):
                           if BLOCK.search(r.request.url) else r.continue_())
                 page = ctx.new_page()
                 resp = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if stage == "before" and resp and resp.status == 404:
+                    empty_before(path, url, "the live address answered 404", 404)
+                    return
                 meta.setdefault("status", resp.status if resp else None)
                 if resp and name.startswith("desktop"):
                     (out / "page.html").write_text(resp.text())
@@ -96,12 +133,13 @@ def main():
     ap.add_argument("cmd", choices=["capture", "list"])
     ap.add_argument("path")
     ap.add_argument("--stage", choices=["before", "after"])
+    ap.add_argument("--fetch", action="store_true", help="capture the live address even when the page is listed in new_pages")
     ap.add_argument("--base", default=SITE_URL, help="site address (default: the live site from growth.json)")
     a = ap.parse_args()
     if a.cmd == "capture":
         if not a.stage:
             sys.exit("--stage before|after is required")
-        capture(a.path, a.stage, a.base)
+        capture(a.path, a.stage, a.base, fetch=a.fetch)
     else:
         d = PROJECT / "archive" / "pages" / slug_of(a.path)
         for f in sorted(d.glob("*")) if d.exists() else []:
