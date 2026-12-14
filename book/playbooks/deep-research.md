@@ -310,15 +310,15 @@ said it needs less than the page claims; a state attorney general has since chan
 - **Plan it:** `growth research sweep <page folder>` lists the rule sources it finds in the draft (statute and regulation citations, named laws and their
   acronyms, courts and regulators, places named beside a rule; `growth.json` `research.rule_markers` adds your own words) and prints the search plan for the last
   **24 months**: for each law a court ruling this year and last year, an appeals court ruling, the regulator's order, a new rule and one news search; for each place
-  its attorney general's opinion and its amendments. `--save` writes `research/stage-6b-changes-sweep.md` (it never overwrites a file with rows filled in unless
-  `--force`). It makes no web calls: you run the searches.
+  four searches for the place's own law as the page cites it (for example "Texas SB 140 attorney general opinion 2026", "SB 140 amendment 2026"), the topic, and new laws on the topic. `--save` writes `research/stage-6b-changes-sweep.md` (it never overwrites a file that differs from a fresh template in any
+  way unless `--force`). It makes no web calls: you run the searches.
 - **Run it:** write the day each search ran and what it found. For every change in the window (a court ruling, an order, an attorney general opinion, a new or
-  amended law) save its **primary text** in `research/raw/` and add a row to the "Changes found" table: the change, its date, the raw file, **where the draft handles it**
-  (a section heading) or **why it does not apply**. Then set `Swept:` to the day you finished and `Status: done`.
+  amended law) save its **primary text** as a file in `research/raw/` (the draft and the brief never count) and add a row to the "Changes found" table: the change, its date, the raw file, **where the draft handles it**
+  (a real heading of the draft, or `section N`) or **why it does not apply** (a sentence). Then set `Swept:` to the day you finished and `Status: done`.
 - **The date rule:** the page's own check date ("as of", "checked", "updated", "reviewed") is **never later than `Swept:`**. Sweep again or change the date.
   `Swept:` older than 30 days is a note: sweep again before publishing.
 - **The check:** `growth research reader` fails a rules page with no sweep file (an old folder made before 3.8.0 is swept the same way), with `Swept:` or `Status`
-  not done, with fewer dated searches than one per law and one per place named with a rule (at least 3), or with a change that has no saved primary text or no home
+  not done, with fewer distinct searches (a valid day and a written finding) than one per law and one per place named with a rule (at least 3), with a law or place no search names, or with a change that has no saved raw file or no home
   in the draft. It prints `changes sweep: done <date>, N searches, M changes` on the depth line.
 
 ### Stage 7. Honest fit check
