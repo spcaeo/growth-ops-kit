@@ -7,11 +7,13 @@ win, kept in the project's ICP.md (flow stage A, step A2c), and reused by every 
                                     inventory and the site's own built pages. Local files only: no paid call, no network.
                                     Writes ICP.md when it has no profile yet; otherwise docs/icp-draft.md (never over the owner's file).
   growth icp show                   each profile, whether the owner confirmed it, and its evidence rows
-  growth icp confirm <n|name> --by "owner, 2026-12-14"   record that the owner said this profile is right
+  growth icp confirm <n|name>       check the profile exists and print the command the OWNER runs in their own terminal:
+                                    growth approve icp <n>. An agent cannot confirm a profile: only the owner's signed approval
+                                    (docs/approvals.jsonl, hashed over the profile's wording and evidence) counts, and an edit voids it.
   growth icp check                  what growth doctor A2c says (exit 1 while no profile is owner-confirmed)
 
 ICP.md holds one "## Profile <n>: <name>" block per customer type (who they are, what they buy, how they do it today, the
-trigger, worries, evidence rows, "Confirmed by"), then the "Good fit", "Not a fit (do not target)" and "People who already
+trigger, worries, evidence rows, "Confirmed by", a note that `growth approve icp` fills in), then the "Good fit", "Not a fit (do not target)" and "People who already
 know us" lists. A money page's dossier says which profile it serves ("Profile: <name>").
 """
 from __future__ import annotations
@@ -50,8 +52,9 @@ def _table(block: str) -> list[list[str]]:
 
 
 def parse(text: str) -> dict:
-    """{"profiles": [{"n", "name", "fields": {label: wording}, "evidence": [(fact, source)], "confirmed": "owner, <date>" or ""}],
-    "good_fit": [...], "not_fit": [...], "know_us": [...]} from ICP.md. Placeholders count as empty."""
+    """{"profiles": [{"n", "name", "fields": {label: wording}, "evidence": [(fact, source)], "claimed": the "Confirmed by" row
+    as written, "confirmed": ""}], "good_fit": [...], "not_fit": [...], "know_us": [...]} from ICP.md. Placeholders count as
+    empty. The row is only a claim: `load` fills "confirmed" from the owner's signed approval (growth approve icp)."""
     out = {"profiles": [], "good_fit": [], "not_fit": [], "know_us": []}
     heads = list(PROFILE_HEAD.finditer(text or ""))
     for i, m in enumerate(heads):
@@ -59,18 +62,18 @@ def parse(text: str) -> dict:
         nxt = re.search(r"(?m)^##\s+(?!Profile\b)", text[m.end():end])
         block = text[m.end(): m.end() + nxt.start() if nxt else end]
         name = PLACEHOLDER.sub("", m.group(2)).strip(" \"'")
-        fields, evidence, confirmed = {}, [], ""
+        fields, evidence, claimed = {}, [], ""
         for cells in _table(block):
             if len(cells) < 2 or cells[0].lower() in ("field", "evidence"):
                 continue
             if cells[0].lower().startswith("confirmed by"):
                 mm = OWNER.match(cells[1])
-                confirmed = f"owner, {mm.group(1)}" if mm else ""
+                claimed = f"owner, {mm.group(1)}" if mm else ""
             elif cells[0] in FIELDS or any(cells[0].lower().startswith(f.lower().split(" (")[0]) for f in FIELDS):
                 fields[cells[0]] = "" if blank(cells[1]) else cells[1]
             elif not blank(cells[0]) and not blank(cells[1]):
                 evidence.append((cells[0], cells[1]))
-        out["profiles"].append({"n": int(m.group(1)), "name": name, "fields": fields, "evidence": evidence, "confirmed": confirmed})
+        out["profiles"].append({"n": int(m.group(1)), "name": name, "fields": fields, "evidence": evidence, "claimed": claimed, "confirmed": ""})
     for key, rx in LISTS.items():
         sec = re.search(rf"(?ims)^##\s+[^\n]*{rx}[^\n]*\n(.*?)(?=^##\s|\Z)", text or "")
         if sec:
@@ -80,11 +83,56 @@ def parse(text: str) -> dict:
 
 
 def load(project) -> dict | None:
+    """ICP.md parsed, with each profile's "confirmed" set only when the owner's signed approval for its current wording and
+    evidence is in the log ("approval": ok | missing | changed | tampered | delegation_off). The row in the file is not trusted."""
     f = Path(project) / FILE
     try:
-        return parse(f.read_text(errors="replace"))
+        doc = parse(f.read_text(errors="replace"))
     except OSError:
         return None
+    import approvals
+    for p in doc["profiles"]:
+        state, info = approvals.status(Path(project) / "docs", "icp", str(p["n"]), approvals.icp_content(p)) if p["name"] else ("missing", None)
+        p["approval"], p["approval_info"] = state, info
+        if state == "ok":
+            p["confirmed"] = f"{'owner' if info.get('mode') != 'delegated' else 'owner, in chat'}, {str(info.get('at'))[:10]} ({info.get('id')})"
+    return doc
+
+
+def find_profile(project, which: str) -> dict:
+    """The profile with this number or name (case does not matter). ValueError when there is none."""
+    doc = load(project)
+    if doc is None:
+        raise ValueError(f"no {FILE} yet: growth icp draft")
+    want = which.strip().lower()
+    pick = next((p for p in real_profiles(doc) if str(p["n"]) == want or p["name"].lower() == want), None)
+    if pick is None:
+        raise ValueError(f"no profile '{which}' in {FILE} (profiles: {', '.join(str(p['n']) + ' ' + p['name'] for p in real_profiles(doc)) or 'none'})")
+    return pick
+
+
+def show_profile(p: dict) -> str:
+    """The profile as the owner sees it in the approval screen."""
+    lines = [f"Profile {p['n']}: {p['name']}", *(f"  {k}: {v or '(empty)'}" for k, v in p["fields"].items()), "  Evidence:"]
+    return "\n".join(lines + [f"    - {a} ({b})" for a, b in p["evidence"]] if p["evidence"] else lines + ["    (none yet)"])
+
+
+def mark_row(project, n: int, text: str) -> None:
+    """After the owner's approval: write it into the profile's "Confirmed by" row, so the file shows it. The row is a note for
+    people; doctor reads the signed log, and the row is not part of what the owner approved."""
+    f = Path(project) / FILE
+    body = f.read_text()
+    heads = list(PROFILE_HEAD.finditer(body))
+    pick = next((m for m in heads if int(m.group(1)) == n), None)
+    if pick is None:
+        return
+    end = next((m.start() for m in heads if m.start() > pick.start()), len(body))
+    block = body[pick.end():end]
+    row = f"| Confirmed by | {text} |"
+    new, k = re.subn(r"(?m)^\|\s*Confirmed by\s*\|.*\|\s*$", row, block, count=1)
+    if not k:
+        new = block.rstrip("\n") + "\n\n" + row + "\n\n"
+    f.write_text(body[:pick.end()] + new + body[end:])
 
 
 def real_profiles(doc: dict) -> list[dict]:
@@ -109,13 +157,18 @@ def finished_onboarding(project) -> bool:
 
 def status(project) -> tuple[str, str]:
     """(state, what) for growth doctor A2c: "ok", "warn" (counts as done, with the reason) or "fail".
-    A project that finished onboarding before this step existed gets "warn" instead of "fail", so an upgrade never blocks it."""
+    A profile counts only with the owner's signed approval of its current wording (growth approve icp <n>); a "Confirmed by"
+    row typed into ICP.md is a claim, not a confirmation. A project that finished onboarding before this step existed gets
+    "warn" instead of "fail", so an upgrade never blocks it."""
     doc = load(project)
     profs = real_profiles(doc) if doc else []
     conf = [p for p in profs if p["confirmed"]]
     if not conf:
         what = (f"{FILE} has {len(profs)} profile(s), none confirmed by the owner" if profs else
                 f"no customer profile yet ({FILE} missing)" if doc is None else f"{FILE} has no filled profile")
+        why = _not_approved(profs)
+        if why:
+            what += f" ({why})"
         if finished_onboarding(project):
             return "warn", what + " (this project finished onboarding before step A2c existed: page work goes on; add the profiles soon)"
         return "fail", what
@@ -124,10 +177,28 @@ def status(project) -> tuple[str, str]:
         notes.append("the 'Not a fit (do not target)' list is empty")
     unconfirmed = [p for p in profs if not p["confirmed"]]
     base = f"{len(conf)} of {len(profs)} profile(s) confirmed by the owner" + (f" ({', '.join(p['name'] for p in unconfirmed)} not yet)" if unconfirmed else "")
+    why = _not_approved(unconfirmed)
+    if why:
+        notes.append(why)
     return ("warn", base + "; " + "; ".join(notes)) if notes else ("ok", base)
 
 
-FIX = 'growth icp draft, fill ICP.md with the owner, then growth icp confirm <n> --by "owner, <date>" for each profile the owner says is right'
+def _not_approved(profs: list[dict]) -> str:
+    """Why profiles with no valid approval are not confirmed: a claimed row, an edit after approval, a log that cannot be trusted."""
+    bits = []
+    for p in profs:
+        if p.get("approval") == "tampered":
+            return "the approvals log cannot be trusted; the owner checks it with growth approve verify"
+        if p.get("approval") == "changed":
+            bits.append(f"profile {p['n']} changed after the owner approved it")
+        elif p.get("approval") == "delegation_off":
+            bits.append(f"profile {p['n']} was approved under a delegation that is now off")
+        elif p.get("claimed"):
+            bits.append(f"profile {p['n']} says '{p['claimed']}' in {FILE}, but that row is only a claim: no signed approval")
+    return "; ".join(bits) + ("; the owner approves it in their own terminal: growth approve icp <n>" if bits else "")
+
+
+FIX = 'growth icp draft, fill ICP.md with the owner, then the OWNER runs growth approve icp <n> in their own terminal for each profile that is right'
 
 
 # ---- draft (local data only) -------------------------------------------------------------------------------------------
@@ -234,7 +305,7 @@ def draft_text(project, cfg: dict) -> tuple[str, int]:
     today = dt.date.today().isoformat()
     L = [f"---\ntitle: Customer profiles (ICP)\nupdated: {today}\n---\n", "# Customer profiles (ICP)\n",
          f"**Draft from `growth icp draft` on {today}, from local files only.** Check every line with the owner, add real quotes with links, "
-         "then record each profile the owner confirms: `growth icp confirm <n> --by \"owner, <date>\"`. A money page starts its buyer research "
+         "then the owner approves each profile that is right, in their own terminal: `growth approve icp <n>`. A money page starts its buyer research "
          "here (money-page playbook Part 1 B) and says which profile it serves (`Profile: <name>` in its dossier).\n"]
     for i, name in enumerate(names_ or ["<fill in: a short name for this customer type>"], start=1):
         short = re.split(r"[:;(]| - | — ", name)[0].strip().rstrip(".,") if names_ else name
@@ -276,24 +347,27 @@ def draft(project, cfg: dict, force: bool = False) -> tuple[Path, int]:
     return target, n
 
 
-def confirm(project, which: str, by: str) -> str:
-    """Write "Confirmed by | owner, <date>" into the profile's block. Returns the profile's name."""
-    if not OWNER.match(by or ""):
-        raise ValueError('say who confirmed it and when, in the form --by "owner, 2026-12-14"')
-    f = Path(project) / FILE
-    text = f.read_text()
-    heads = list(PROFILE_HEAD.finditer(text))
-    pick = next((m for m in heads if m.group(1) == which or m.group(2).strip().lower() == which.strip().lower()), None)
-    if pick is None:
-        raise ValueError(f"no profile '{which}' in {FILE} (profiles: {', '.join(m.group(1) + ' ' + m.group(2) for m in heads) or 'none'})")
-    end = next((m.start() for m in heads if m.start() > pick.start()), len(text))
-    block = text[pick.end():end]
-    row = f"| Confirmed by | {by.strip()} |"
-    new, k = re.subn(r"(?m)^\|\s*Confirmed by\s*\|.*\|\s*$", row, block, count=1)
-    if not k:
-        new = block.rstrip("\n") + "\n\n" + row + "\n\n"
-    f.write_text(text[:pick.end()] + new + text[end:])
-    return pick.group(2).strip()
+def confirm(project, which: str, by: str = "") -> dict:
+    """The helper behind `growth icp confirm`: check the profile exists and say what the owner runs. It records nothing: a
+    confirmation is the owner's signed approval (growth approve icp), which an agent cannot make. A `by` that is given must
+    still be a real date that is not in the future. Returns the profile."""
+    if by:
+        problem = claim_problem(by)
+        if problem:
+            raise ValueError(problem)
+    return find_profile(project, which)
+
+
+def claim_problem(by: str) -> str:
+    """Why a "owner, <date>" claim is no good (not in that form, not a real date, in the future), or ""."""
+    m = OWNER.match(by or "")
+    if not m:
+        return 'say who and when in the form "owner, 2026-12-14"'
+    try:
+        day = dt.date.fromisoformat(m.group(1))
+    except ValueError:
+        return f"{m.group(1)} is not a real date"
+    return f"{day} is in the future" if day > dt.date.today() else ""
 
 
 # ---- the money-page check ----------------------------------------------------------------------------------------------
@@ -305,12 +379,20 @@ def served(text: str, doc: dict) -> tuple[str, str]:
     m = SERVES.search(text or "")
     if not m:
         return "", "names no customer profile (add a line 'Profile: <name>' from ICP.md)"
-    said = re.sub(r"[*_`]", "", m.group(1)).strip().lower()
+    said = re.sub(r"[*_`]", "", m.group(1)).strip(" .").lower()
+    profs = real_profiles(doc)
+    # 1. a profile by its exact name or number: "Small businesses" is the profile even when a not-fit line starts with the same words
+    for p in profs:
+        if said in (p["name"].lower(), str(p["n"]), f"profile {p['n']}"):
+            return p["name"], ""
+    # 2. a not-fit entry, compared whole (or its name before the first colon or dash), never as a part of a longer phrase
     for nf in (doc or {}).get("not_fit", []):
-        if nf and (nf.lower() in said or said in nf.lower()):
+        whole = nf.strip(" .").lower()
+        if said and said in (whole, re.split(r"\s*(?::|\s-\s|\s\u2014\s)", whole, maxsplit=1)[0].strip()):
             return "", f"serves '{m.group(1).strip()}', which ICP.md lists as not a fit (do not target)"
-    for p in real_profiles(doc):
-        if p["name"].lower() in said or said in p["name"].lower() or said.startswith(str(p["n"])) or f"profile {p['n']}" in said:
+    # 3. a looser match on a profile (its name inside the line, or "Profile 2 ...")
+    for p in profs:
+        if p["name"].lower() in said or re.match(rf"{p['n']}\b", said) or f"profile {p['n']}" in said:
             return p["name"], ""
     return "", f"names '{m.group(1).strip()}', which is not a profile in ICP.md ({', '.join(names(doc)) or 'none yet'})"
 
@@ -322,9 +404,9 @@ def main(argv=None) -> int:
     p = sub.add_parser("draft", help="draft the profiles from local data only")
     p.add_argument("--force", action="store_true", help="replace ICP.md even when it holds profiles (the old file is kept as ICP.md.bak)")
     sub.add_parser("show", help="each profile, confirmed or not, with its evidence")
-    p = sub.add_parser("confirm", help="record the owner's yes for one profile")
+    p = sub.add_parser("confirm", help="print the command the owner runs to confirm one profile (an agent cannot confirm it)")
     p.add_argument("profile", help="the profile's number or name")
-    p.add_argument("--by", required=True, help='who said yes and when: "owner, 2026-12-14"')
+    p.add_argument("--by", default="", help="not used: only the owner's signed approval counts")
     sub.add_parser("check", help="what growth doctor A2c says")
     a = ap.parse_args(argv)
     from config import CFG, PROJECT
@@ -334,14 +416,16 @@ def main(argv=None) -> int:
         print(f"Wrote {rel}: {n} profile(s) drafted from local files (BRAND.md, docs/brand-scan.json, saved search data, the built pages)."
               + ("" if n else " Nothing named a customer type: fill the profiles with the owner.")
               + (f" {FILE} already holds profiles, so the draft went to {rel}: copy what is right." if rel.as_posix() == DRAFT else ""))
-        print('Next: go through each profile with the owner, then growth icp confirm <n> --by "owner, <date>".')
+        print("Next: go through each profile with the owner; the owner then runs growth approve icp <n> in their own terminal for each one that is right.")
         return 0
     if a.cmd == "confirm":
         try:
-            name = confirm(PROJECT, a.profile, a.by)
+            p = confirm(PROJECT, a.profile, a.by)
         except (ValueError, OSError) as e:
             sys.exit(f"Not changed: {e}")
-        print(f"Profile '{name}' confirmed ({a.by.strip()}).")
+        print(f"Profile {p['n']} '{p['name']}' is {'already confirmed by the owner' if p['confirmed'] else 'NOT confirmed yet'}.")
+        if not p["confirmed"]:
+            print(f"Only the owner can confirm it. The owner runs, in their own terminal:  growth approve icp {p['n']}")
         return 0
     doc = load(PROJECT)
     if a.cmd == "show":

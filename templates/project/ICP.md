@@ -11,8 +11,9 @@ It describes each type of customer the business should win, once, so every money
 instead of from zero. `growth icp draft` writes a first draft from what the project already holds (BRAND.md, the brand
 scan, saved search data, the site's own pages); it uses local files only and never pays for a call.
 
-The owner confirms each profile: `growth icp confirm <n> --by "owner, <date>"`. `growth doctor` A2c stays open until
-at least one profile is confirmed, and warns about a profile with no evidence row.
+The owner confirms each profile in their own terminal: `growth approve icp <n>`. The signed approval counts, not a line
+in this file, and a change to the profile afterwards voids it. `growth doctor` A2c stays open until at least one profile
+is confirmed, and warns about a profile with no evidence row.
 
 Every money page's dossier says which profile it serves, in one line: `Profile: <name>` (money-page playbook Part 1 B).
 A page never aims at anyone in "Not a fit".
@@ -41,7 +42,7 @@ Evidence (product facts, search data, real quotes with links):
   - How they do it today: the tool or the mess they use now (spreadsheets, invoices by hand, a competitor)
   - What makes them switch now: the event that makes them look this week (a busy season, a lost payment, a new rule)
   - Worries and objections: what makes them hesitate (price, the time to switch, losing data)
-  - Confirmed by: "owner, 2026-12-14" once the owner says this profile is right (growth icp confirm writes it)
+  - Confirmed by: filled in by `growth approve icp <n>` once the owner says this profile is right (typing it here does not count)
   - Evidence: one row per fact, each with its source: a product fact (a page path), search data (the query and its
     impressions), a real quote (with its link). A profile with no evidence row is a guess.
   Copy the whole "## Profile" block for each other customer type, numbered 2, 3 ...

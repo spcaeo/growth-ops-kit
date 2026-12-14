@@ -28,7 +28,9 @@ def test_ask_card_counts_only_the_card_not_links_with_the_class_ask():
     assert line(html, "post.ask-card").level == "OK"
     kit_parts = {"conversion_path": "/contact", "cta": {"contact_path": "/contact"}, "house_components": True}   # a kit house component: required only on opt-in (#58)
     assert line(page("<div class='ask-card'></div><div class='next-step'></div>"), "post.ask-card", kit_parts).level == "FAIL"
-    assert line(page("<div class='ask-card'></div><div class='next-step'></div>"), "post.ask-card").level == "WARN"
+    two = page("<div class='ask-card'></div><div class='next-step'></div>")
+    assert line(two, "post.ask-card", {**kit_parts, "house_components": False}).level == "WARN"     # its own design: a recommendation
+    assert line(two, "post.ask-card").level == "FAIL"                                              # not decided yet: required, as before
 
 
 FORM = "<form method='get' action='{a}'><input type='email' name='e'><button>Go</button></form>"

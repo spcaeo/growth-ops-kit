@@ -92,14 +92,27 @@ def select(root, selector):
 
 # ---- concepts -------------------------------------------------------------------------------------------------------
 def design_json(ctx) -> dict:
-    """The project's design.json (written by `growth design learn` and `growth design confirm`), or {}."""
+    """The project's design.json (written by `growth design learn` and `growth design confirm`), or {}. What the gate reads
+    from it (its map and the site's own names) is only the part the OWNER approved (growth approve design): a design.json
+    nobody approved, or edited after approval, reads as empty and ctx.cache["design_unapproved"] says why (printed by the
+    gate). A site map written by hand in growth.json "design" needs no approval."""
     if "design_json" not in ctx.cache:
         d = {}
         try:
             d = json.loads((ctx.project / "design.json").read_text()) if ctx.project else {}
         except (OSError, ValueError, TypeError):
             pass
-        ctx.cache["design_json"] = d if isinstance(d, dict) else {}
+        d = d if isinstance(d, dict) else {}
+        if d.get("map") or d.get("features"):
+            import approvals
+            docs = getattr(ctx, "docs", None) or ctx.project / "docs"
+            state, info = approvals.status(docs, "design", "design", approvals.design_content(d))
+            if state != "ok":
+                ctx.cache["design_unapproved"] = (
+                    "design.json holds a learned design the owner has not approved, so the gate ignores it and reads only meaning and growth.json: "
+                    + approvals.explain(state, info, "design.json", "growth approve design"))
+                d = {}
+        ctx.cache["design_json"] = d
     return ctx.cache["design_json"]
 
 

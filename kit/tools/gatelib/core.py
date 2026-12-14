@@ -629,15 +629,22 @@ def run_check(ctx: Ctx, c: Check):
             for ln in fails:
                 ln.what += f" (design exception not used: {exc[1]})"
     # The kit's own house components (the numbered FAQ box, the ask cards, the full house-feature set) are recommendations
-    # on a site with its own design: their FAIL prints as a WARN with the how-to, unless the project builds with the kit's
-    # component library (growth.json house_components: true). A line saying the check could not run stays a FAIL (#58).
-    if c.cid in HOUSE_COMPONENTS and ctx.cfg.get("house_components") is not True:
+    # on a site that says it has its own design (growth.json house_components: false): their FAIL prints as a WARN with the
+    # how-to. true = built with the kit's component library: required. Not set = not decided yet: they stay required, as
+    # before, and doctor A7c asks for the answer. A line saying the check could not run stays a FAIL, and so does rule 161's
+    # own line (a feature dropped with no reason in features_dropped): that is never a matter of design (#58).
+    if c.cid in HOUSE_COMPONENTS:
         import approvals
+        hc = ctx.cfg.get("house_components")
         for ln in ctx.lines[n:]:
-            if ln.level == "FAIL" and not ln.what.startswith(approvals.NEVER_EXCUSED_LINES):
+            if ln.level != "FAIL" or ln.what.startswith(approvals.NEVER_EXCUSED_LINES) or ln.what.startswith("rule 161:"):
+                continue
+            if hc is False:
                 ln.level = "WARN"
                 ln.what = f"kit house component, a recommendation on this site: {ln.what}"
                 ln.fix = (ln.fix + "; " if ln.fix else "") + "growth.json house_components: true makes it required"
+            elif not isinstance(hc, bool):
+                ln.fix = (ln.fix + "; " if ln.fix else "") + "growth.json house_components: say true (the site uses the kit's components) or false (its own design)"
     ctx._cur = None
 
 

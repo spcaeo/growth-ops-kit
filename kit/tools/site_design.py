@@ -8,16 +8,19 @@
         site's own names for the house features (its call dialog, exit offer and sticky bar classes, the fold its reveals
         start at). Writes the proposal to docs/design-proposal.json; --shots adds one screenshot per concept in
         docs/design-shots/ when a headless browser is available. --write saves the proposals to design.json at once
-        (unconfirmed; the old way).
-  growth design confirm --by "owner, 2026-12-14" [--only cover_image,byline] [--drop read_next] [--set byline=a.who]
-        the owner looked at each concept (the sample text and the screenshot) and says it is right: the proposal goes into
-        design.json with who confirmed it. --set corrects one selector by hand; --drop leaves a concept out.
+        (not approved: the gate ignores them until the owner approves).
+  growth design confirm [--only cover_image,byline] [--drop read_next] [--set byline=a.who]
+        puts the proposal (all of it, or --only these concepts and site names; --set corrects one selector by hand; --drop
+        leaves one out) into design.json. It does NOT confirm anything: the gate reads design.json's map and site names only
+        after the owner approves exactly this content, in their own terminal: growth approve design. An edit afterwards
+        voids the approval. Until then only meaning and growth.json apply.
   growth design calibrate --base <preview URL> --page /blog/a/ [--page ...] [--type post]
         runs the gate on pages the owner marks as known-good. A detector that FAILs there missed the design, not the page:
         it is listed as SUSPECT with the pages it failed on (map the concept in design.json, or file a kit issue). The
         result is kept in design.json "calibrated".
   growth design status
-        what growth doctor A7c says: learned, confirmed by the owner, calibrated with no suspect detector.
+        what growth doctor A7c says: learned, approved by the owner, calibrated with no suspect detector, and growth.json
+        house_components set to true or false.
 
 Local previews only: a host that is the site's real address (growth.json site_url) is refused.
 """
@@ -263,10 +266,31 @@ def read_json(f: Path) -> dict:
         return {}
 
 
-def confirm(project, by: str, only=(), drop=(), sets=None) -> dict:
-    """Move the owner-confirmed proposal into design.json, with who confirmed it. Returns the new design.json."""
-    if not OWNER.match(by or ""):
-        raise ValueError('say who confirmed it and when, in the form --by "owner, 2026-12-14"')
+def approval(project) -> tuple[str, dict | str | None]:
+    """The owner's signed approval of design.json's current map and site names: ("ok", entry) | ("missing", None) |
+    ("changed", entry) | ("tampered", problem) | ("delegation_off", entry). Nothing learned is read by the gate without it."""
+    import approvals
+    d = read_json(Path(project) / "design.json")
+    return approvals.status(Path(project) / "docs", "design", "design", approvals.design_content(d))
+
+
+def show_design(d: dict) -> str:
+    """The learned design as the owner sees it on the approval screen."""
+    m, f = d.get("map") or {}, d.get("features") or {}
+    lines = [f"Parts the gate finds with the site's own selector ({len(m)}):"] + [f"  {k}: {v}" for k, v in sorted(m.items())]
+    lines += [f"The site's own names for the house features ({len(f)}):"] + [f"  {k}: {json.dumps(v)}" for k, v in sorted(f.items())]
+    return "\n".join(lines + ([] if m or f else ["(nothing: every part was found by meaning)"]))
+
+
+def confirm(project, by: str = "", only=(), drop=(), sets=None) -> dict:
+    """Move the proposal into design.json (all of it, or only the named concepts and site names). It confirms nothing: the
+    gate reads the map and names only once the owner approves this exact content (growth approve design). A `by` that is
+    given must still be a real date that is not in the future. Returns the new design.json."""
+    if by:
+        import icp
+        problem = icp.claim_problem(by)
+        if problem:
+            raise ValueError(problem)
     project = Path(project)
     prop = read_json(project / PROPOSAL)
     if not prop.get("concepts"):
@@ -274,7 +298,7 @@ def confirm(project, by: str, only=(), drop=(), sets=None) -> dict:
     concepts, sets = prop["concepts"], dict(sets or {})
     unknown = [c for c in [*only, *drop, *sets] if c not in concepts and c not in (prop.get("features") or {})]
     if unknown:
-        raise ValueError(f"unknown concept(s): {', '.join(unknown)} (known: {', '.join(concepts)})")
+        raise ValueError(f"unknown concept(s): {', '.join(unknown)} (known: {', '.join([*concepts, *(prop.get('features') or {})])})")
     chosen = [c for c in (only or [c for c, e in concepts.items() if e["by"] != "missing"]) if c not in drop and c in concepts]
     d = read_json(project / "design.json")
     m = d.setdefault("map", {})
@@ -286,13 +310,15 @@ def confirm(project, by: str, only=(), drop=(), sets=None) -> dict:
         chosen.append(c)
     for c in drop:
         m.pop(c, None)
-    feats = {k: v for k, v in (prop.get("features") or {}).items() if k not in drop}
+    feats = {k: v for k, v in (prop.get("features") or {}).items() if k not in drop and (not only or k in only)}
     if feats:
         d.setdefault("features", {}).update(feats)
     d["_about"] = ("Concept -> CSS selector for parts the gate cannot find by meaning, and the site's own names for the house "
-                   "features. Written by growth design learn and confirm; confirmed by the owner.")
+                   "features. Written by growth design learn and confirm. The gate reads the map and names only after the owner "
+                   "approves exactly this content (growth approve design); an edit voids that.")
     d["learned"] = {"on": prop.get("made", ""), "pages": prop.get("pages", [])}
-    d["confirmed"] = {"by": by.strip(), "concepts": sorted(set(chosen)), "features": sorted(feats), "pages": prop.get("pages", [])}
+    d["proposed"] = {"concepts": sorted(set(chosen)), "features": sorted(feats), "pages": prop.get("pages", [])}
+    d.pop("confirmed", None)
     d.pop("calibrated", None)                # a changed map must be calibrated again
     (project / "design.json").write_text(json.dumps(d, indent=1, sort_keys=True) + "\n")
     return d
@@ -318,25 +344,49 @@ def record_calibration(project, pages, ptype, bad, today) -> None:
 
 # ---- doctor A7c --------------------------------------------------------------------------------------------------------
 FIX = ("growth design learn --base <preview> --page / --page <a post> --page <a money page> --shots; show the owner each concept "
-       f"({PROPOSAL}, {SHOTS}/); growth design confirm --by \"owner, <date>\"; then growth design calibrate --base <preview> "
-       "--page ... on 3 to 5 known-good pages")
+       f"({PROPOSAL}, {SHOTS}/); growth design confirm (puts it in design.json); the OWNER runs growth approve design in their own "
+       "terminal; then growth design calibrate --base <preview> --page ... on 3 to 5 known-good pages; "
+       "growth.json house_components: true or false")
+HOUSE_NOTE = ("growth.json house_components is not set: say true (the site uses the kit's components) or false (its own design). "
+              "Until then the kit's house components stay required (FAIL)")
+
+
+def house_components_note(project) -> str:
+    """HOUSE_NOTE when growth.json does not say true or false for house_components (not decided yet), else ""."""
+    try:
+        v = json.loads((Path(project) / "growth.json").read_text()).get("house_components")
+    except (OSError, ValueError, AttributeError):
+        return ""                     # no readable growth.json: doctor A2 says so
+    return "" if isinstance(v, bool) else HOUSE_NOTE
 
 
 def status(project) -> tuple[str, str]:
-    """("ok" | "todo" | "warn", what) for growth doctor A7c. A project that finished onboarding before this step existed gets
-    "warn" instead of "todo", so an upgrade never blocks its page work."""
+    """("ok" | "todo" | "warn", what) for growth doctor A7c. The design counts as confirmed only with the owner's signed approval
+    of design.json's current content (growth approve design); the growth.json house_components answer must be given. A project
+    that finished onboarding before this step existed gets "warn" instead of "todo", so an upgrade never blocks its page work."""
     d = read_json(Path(project) / "design.json")
-    conf, cal = d.get("confirmed") or {}, d.get("calibrated")
-    if not conf:
-        st, what = "todo", "the site's design is not learned and confirmed by the owner yet (design.json)"
+    cal = d.get("calibrated")
+    state, info = approval(project)
+    note = house_components_note(project)
+    if state != "ok":
+        import approvals
+        if not d.get("learned"):
+            st, what = "todo", "the site's design is not learned and approved by the owner yet (design.json)"
+        else:
+            st, what = "todo", approvals.explain(state, info, "design.json (the learned design)", "growth approve design")
     elif not isinstance(cal, dict):
-        st, what = "todo", f"design confirmed ({conf.get('by', '')}), not calibrated on known-good pages yet"
+        st, what = "todo", f"design approved by the owner ({info.get('id')}), not calibrated on known-good pages yet"
     elif cal.get("suspects"):
         st, what = "todo", (f"calibration on {cal.get('on')}: {len(cal['suspects'])} detector(s) SUSPECT on known-good pages "
                             f"({', '.join(cal['suspects'][:5])}): map the concept, or file a kit issue, then calibrate again")
-    else:
-        return "ok", (f"design confirmed ({conf.get('by', '')}) and calibrated on {len(cal.get('pages') or [])} known-good page(s) "
+    elif not note:
+        return "ok", (f"design approved by the owner ({info.get('id')}) and calibrated on {len(cal.get('pages') or [])} known-good page(s) "
                       f"on {cal.get('on')}: no suspect detector")
+    else:
+        st, what = "todo", f"design approved and calibrated; {note}"
+        note = ""
+    if note:
+        what += f"; {note}"
     try:
         from icp import finished_onboarding
         if finished_onboarding(project):
@@ -355,7 +405,7 @@ def main(argv=None):
     ap.add_argument("--type", default="post", choices=["money", "hub", "post", "core"])
     ap.add_argument("--write", action="store_true", help="learn: save the proposals to design.json at once (unconfirmed)")
     ap.add_argument("--shots", action="store_true", help="learn: one screenshot per concept, when a headless browser is available")
-    ap.add_argument("--by", default="", help='confirm: "owner, <date>"')
+    ap.add_argument("--by", default="", help="confirm: not used (only the owner's signed approval counts); a date given must be real and not in the future")
     ap.add_argument("--only", default="", help="confirm: only these concepts (comma list)")
     ap.add_argument("--drop", default="", help="confirm: leave these concepts out (comma list)")
     ap.add_argument("--set", action="append", default=[], help="confirm: concept=selector, a correction by hand")
@@ -372,8 +422,10 @@ def main(argv=None):
             d = confirm(PROJECT, a.by, [c for c in a.only.split(",") if c], [c for c in a.drop.split(",") if c], sets)
         except ValueError as e:
             sys.exit(f"Not changed: {e}")
-        print(f"design.json: {len(d['confirmed']['concepts'])} concept(s) and {len(d['confirmed']['features'])} feature name(s) confirmed "
-              f"({d['confirmed']['by']}). Next: growth design calibrate --base <preview> --page ... on 3 to 5 known-good pages")
+        pr = d["proposed"]
+        print(f"design.json: {len(pr['concepts'])} concept(s) and {len(pr['features'])} site name(s) written, NOT confirmed yet.\n"
+              "Only the owner can confirm them. The owner runs, in their own terminal:  growth approve design\n"
+              "The gate ignores what was learned until then. After that: growth design calibrate --base <preview> --page ... on 3 to 5 known-good pages")
         return 0
     if not a.base:
         sys.exit("Give --base <the local preview address>.")
@@ -404,18 +456,21 @@ def main(argv=None):
             print(f"{len(shots)} screenshot(s) in {SHOTS}/" if shots else "No screenshots: no headless browser here. The owner checks the sample text instead.")
         (PROJECT / PROPOSAL).parent.mkdir(parents=True, exist_ok=True)
         (PROJECT / PROPOSAL).write_text(json.dumps(doc, indent=1) + "\n")
-        print(f"Wrote {PROPOSAL}. Show the owner each concept (its sample text and screenshot), then: growth design confirm --by \"owner, <date>\"")
+        print(f"Wrote {PROPOSAL}. Show the owner each concept (its sample text and screenshot), then: growth design confirm; the owner runs growth approve design")
         if a.write:
             f = PROJECT / "design.json"
             old = read_json(f)
             old.setdefault("map", {}).update(prop)
             if names:
                 old.setdefault("features", {}).update(names)
-            old["_about"] = "Concept -> CSS selector for parts the gate cannot find by meaning. Written by growth design learn; confirmed by the owner."
+            old["_about"] = "Concept -> CSS selector for parts the gate cannot find by meaning. Written by growth design learn; the gate ignores it until the owner approves it (growth approve design)."
             old["learned"] = {"on": today, "pages": pages}
             f.write_text(json.dumps(old, indent=1) + "\n")
-            print(f"wrote {f.name}: {len(prop)} selectors")
+            print(f"wrote {f.name}: {len(prop)} selectors (not approved: the gate ignores them until the owner runs growth approve design)")
         return 0
+    if approval(PROJECT)[0] != "ok":
+        print("Note: design.json is not approved by the owner (growth approve design), so the gate reads only meaning and growth.json here: "
+              "a SUSPECT below may be a part the learned map would find.")
     results = {}
     for p in pages:
         r = subprocess.run([sys.executable, str(KIT_DIR / "tools" / "gate.py"), "page", p, "--url", base + p, "--type", a.type,

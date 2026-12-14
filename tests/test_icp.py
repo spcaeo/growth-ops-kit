@@ -74,6 +74,13 @@ def write(proj, text):
     (proj / "ICP.md").write_text(text)
 
 
+def owner_approves(proj, which):
+    """The owner's yes in their own terminal (growth approve icp <n>): a test stands in for it through the library the command uses."""
+    import approvals
+    p = icp.find_profile(proj, str(which))
+    return approvals.record(proj / "docs", "icp", str(p["n"]), approvals.icp_content(p), f"profile {p['n']}")
+
+
 # ---- the template and the parse ------------------------------------------------------------------------------------------
 def test_the_template_is_copied_and_holds_no_profile_yet(proj):
     assert (proj / "ICP.md").is_file()
@@ -88,9 +95,9 @@ def test_the_template_is_copied_and_holds_no_profile_yet(proj):
 def test_profiles_their_confirmation_evidence_and_lists_are_read():
     doc = icp.parse(GOOD)
     one, two = doc["profiles"]
-    assert one["name"] == "Small lawn crews" and one["confirmed"] == "owner, 2026-12-10" and one["evidence"] == [("Recurring billing for small service businesses", "/features/recurring")]
+    assert one["name"] == "Small lawn crews" and one["claimed"] == "owner, 2026-12-10" and one["confirmed"] == "" and one["evidence"] == [("Recurring billing for small service businesses", "/features/recurring")]
     assert one["fields"]["Worries and objections"].startswith("Moving every customer")
-    assert two["name"] == "Property managers" and two["confirmed"] == "" and two["evidence"] == []
+    assert two["name"] == "Property managers" and two["claimed"] == "" and two["evidence"] == []
     assert doc["not_fit"] == ["Enterprise utilities: they need custom billing systems"] and doc["know_us"] == []
 
 
@@ -104,13 +111,53 @@ def test_a2c_fails_until_a_profile_is_owner_confirmed(proj):
     assert icp.status(proj)[0] == "fail"                              # only the owner confirms
 
 
+def test_a_confirmed_by_row_typed_into_icp_md_is_only_a_claim(proj):
+    """Any agent can write "owner, <date>" into the file, with any date. Only the owner's signed approval confirms a profile."""
+    for row in ("owner, 2026-12-10", "owner, 2099-99-99", "owner, 2099-01-01"):
+        write(proj, GOOD.replace("owner, 2026-12-10", row))
+        st, what = icp.status(proj)
+        assert st == "fail" and "none confirmed" in what and "only a claim" in what, (row, what)
+        assert icp.load(proj)["profiles"][0]["confirmed"] == ""
+
+
+def test_the_owners_signed_approval_confirms_and_an_edit_voids_it(proj):
+    write(proj, GOOD)
+    assert icp.status(proj)[0] == "fail"
+    e = owner_approves(proj, 1)
+    p = icp.load(proj)["profiles"][0]
+    assert p["confirmed"] == f"owner, {e['at'][:10]} ({e['id']})" and icp.load(proj)["profiles"][1]["confirmed"] == ""
+    assert icp.status(proj)[0] == "warn" and "1 of 2 profile(s) confirmed" in icp.status(proj)[1]     # the other profile has no evidence: a warn
+    write(proj, GOOD.replace("Paper invoices and a spreadsheet", "A shoebox of receipts"))              # an edit after the yes
+    st, what = icp.status(proj)
+    assert st == "fail" and "profile 1 changed after the owner approved it" in what
+    assert icp.load(proj)["profiles"][0]["approval"] == "changed"
+    write(proj, GOOD.replace("Recurring billing for small service businesses", "Recurring billing"))     # the evidence is part of what was approved
+    assert icp.load(proj)["profiles"][0]["confirmed"] == ""
+    write(proj, GOOD)
+    assert icp.load(proj)["profiles"][0]["confirmed"]                                                   # back to what the owner saw: valid again
+    write(proj, GOOD.replace("Property managers", "Property managers and landlords").replace("owner, 2026-12-10", "x"))
+    assert icp.load(proj)["profiles"][0]["confirmed"]                                                   # the Confirmed by row is not part of the hash
+
+
+def test_a_forged_approvals_log_confirms_nothing(proj):
+    write(proj, GOOD)
+    owner_approves(proj, 1)
+    log = proj / "docs" / "approvals.jsonl"
+    entry = json.loads(log.read_text())
+    entry["ref"] = "2"                                                  # an agent edits the signed line to point at profile 2
+    log.write_text(json.dumps(entry) + "\n")
+    assert all(not p["confirmed"] for p in icp.load(proj)["profiles"])
+    assert "cannot be trusted" in icp.status(proj)[1]
+
+
 def test_a2c_warns_for_a_profile_with_no_evidence_and_an_empty_not_a_fit_list(proj):
     write(proj, GOOD)
+    owner_approves(proj, 1)
     st, what = icp.status(proj)
     assert st == "warn" and "profile 2 (Property managers) has no evidence row" in what and "1 of 2 profile(s) confirmed" in what
     only_one = GOOD.split("## Profile 2")[0] + "## Good fit\n\n- x\n\n## Not a fit (do not target)\n\n- Enterprise utilities\n"
     write(proj, only_one)
-    assert icp.status(proj) == ("ok", "1 of 1 profile(s) confirmed by the owner")
+    assert icp.status(proj)[0] == "ok" and icp.status(proj)[1] == "1 of 1 profile(s) confirmed by the owner"
     write(proj, only_one.replace("- Enterprise utilities\n", "- <fill in>\n"))
     assert icp.status(proj)[0] == "warn" and "Not a fit" in icp.status(proj)[1]
 
@@ -132,6 +179,9 @@ def test_doctor_prints_a2c_and_a_warn_counts_as_done(proj, tmp_path):
     line = next(l for l in out.splitlines() if "A2c Customer profiles" in l)
     assert line.startswith("FAIL") and "growth icp draft" in out
     write(proj, GOOD)
+    out = growth(tmp_path, "doctor", "--verbose", cwd=proj).stdout
+    assert next(l for l in out.splitlines() if "A2c Customer profiles" in l).startswith("FAIL")      # the row in the file is only a claim
+    owner_approves(proj, 1)
     out = growth(tmp_path, "doctor", "--verbose", cwd=proj).stdout
     assert next(l for l in out.splitlines() if "A2c Customer profiles" in l).startswith("WARN")
     step = next(s for s in json.loads((proj / "docs" / "tasks.json").read_text())["tasks"][0]["steps"] if s["what"].startswith("A2c"))
@@ -209,17 +259,32 @@ def test_draft_never_overwrites_the_owners_profiles(proj, tmp_path):
     assert (proj / "ICP.md.bak").read_text() == GOOD and "Small lawn crews" in (proj / "ICP.md").read_text()
 
 
-def test_confirm_records_the_owner_and_refuses_anything_else(proj, tmp_path):
-    write(proj, GOOD)
+def test_icp_confirm_only_prints_the_command_the_owner_runs(proj, tmp_path):
+    write(proj, GOOD.replace("owner, 2026-12-10", "<fill in>"))
     assert growth(tmp_path, "icp", "confirm", "2", "--by", "the agent", cwd=proj).returncode != 0
-    assert growth(tmp_path, "icp", "confirm", "9", "--by", "owner, 2026-12-14", cwd=proj).returncode != 0
+    assert growth(tmp_path, "icp", "confirm", "2", "--by", "owner, 2099-01-01", cwd=proj).returncode != 0         # not a date that has come
+    assert growth(tmp_path, "icp", "confirm", "2", "--by", "owner, 2026-13-45", cwd=proj).returncode != 0         # not a real date
+    assert growth(tmp_path, "icp", "confirm", "9", cwd=proj).returncode != 0
     r = growth(tmp_path, "icp", "confirm", "Property managers", "--by", "owner, 2026-12-14", cwd=proj)
-    assert r.returncode == 0 and "Property managers" in r.stdout
-    assert icp.load(proj)["profiles"][1]["confirmed"] == "owner, 2026-12-14" and icp.load(proj)["profiles"][0]["confirmed"] == "owner, 2026-12-10"
+    assert r.returncode == 0 and "NOT confirmed yet" in r.stdout and "growth approve icp 2" in r.stdout
+    assert icp.load(proj)["profiles"][1]["confirmed"] == "" and "owner, 2026-12-14" not in (proj / "ICP.md").read_text()
+    assert icp.status(proj)[0] == "fail"                                                                         # an agent finishes nothing
+
+
+def test_the_owner_approves_a_profile_in_a_terminal_and_an_agent_cannot(proj, tmp_path):
+    from wizard_helpers import owner_approve
+    write(proj, GOOD.replace("owner, 2026-12-10", "<fill in>"))
+    r = growth(tmp_path, "approve", "icp", "1", cwd=proj)
+    assert r.returncode != 0 and "own terminal" in (r.stdout + r.stderr) and icp.status(proj)[0] == "fail"
+    rc, out = owner_approve(tmp_path, "icp", "Small lawn crews", cwd=proj)
+    assert rc == 0 and "approved: A" in out and "Paper invoices and a spreadsheet" in out, out
+    p = icp.load(proj)["profiles"][0]
+    assert p["confirmed"].startswith("owner, ") and f"approval {p['approval_info']['id']}" in (proj / "ICP.md").read_text()   # the file shows it
+    assert icp.status(proj)[0] == "warn" and "1 of 2" in icp.status(proj)[1]
     show = growth(tmp_path, "icp", "show", cwd=proj).stdout
-    assert "2. Property managers: confirmed (owner, 2026-12-14), 0 evidence row(s)" in show
-    chk = growth(tmp_path, "icp", "check", cwd=proj)
-    assert chk.returncode == 0 and chk.stdout.startswith("WARN")
+    assert "1. Small lawn crews: confirmed (owner, " in show and "2. Property managers: NOT confirmed" in show
+    rc, out = owner_approve(tmp_path, "icp", "9", cwd=proj)
+    assert rc != 0 and "no profile '9'" in out
 
 
 # ---- the money page names its profile ------------------------------------------------------------------------------------
@@ -230,6 +295,20 @@ def test_a_dossier_names_a_profile_never_a_not_a_fit_one():
     assert "names no customer profile" in icp.served("no line here", doc)[1]
     assert "not a fit" in icp.served("Profile: enterprise utilities", doc)[1]
     assert "not a profile in ICP.md" in icp.served("Profile: Dentists", doc)[1]
+
+
+def test_a_profile_is_matched_before_a_not_a_fit_line_and_the_not_a_fit_line_whole():
+    """A profile named "Small businesses" is not "listed as not a fit" because a not-a-fit line starts with the same words (#115)."""
+    text = GOOD.replace("Small lawn crews", "Small businesses").replace("- Enterprise utilities: they need custom billing systems",
+                                                                          "- Small businesses that bill once a year: too few invoices")
+    doc = icp.parse(text)
+    assert icp.served("Profile: Small businesses", doc) == ("Small businesses", "")
+    assert icp.served("Profile: 1", doc) == ("Small businesses", "")
+    assert icp.served("Profile: small businesses.", doc) == ("Small businesses", "")
+    assert icp.served("Profile: Small businesses that bill once a year", doc)[1].endswith("lists as not a fit (do not target)")
+    assert "not a fit" in icp.served("Profile: Small businesses that bill once a year: too few invoices", doc)[1]
+    assert icp.served("Profile: Small businesses that bill monthly", doc)[0] == "Small businesses"       # a profile with more words still reaches it
+    assert "not a profile in ICP.md" in icp.served("Profile: Small", doc)[1]          # a part of a not-fit line is not a match
 
 
 def gate_line(project, html="<html><body><main><h1>x</h1></main></body></html>"):

@@ -95,11 +95,16 @@ buttons on emails, phones and shown URLs (131), the one Organization node (150),
 technical SEO check (36d).
 
 **On a site with its own design (#58).** The gate finds each part of a page by meaning first (landmarks, schema.org,
-`<time>`), then by the site's own names, learned by `growth design learn` and confirmed by the owner into `design.json`
-(step A7c). The kit's own components (the numbered FAQ box, the ask cards, and the full house-feature set of rule 156)
-are recommendations on such a site: their checks print WARN with the how-to. A project built with the kit's component
-library sets `house_components: true` in growth.json, and then they FAIL when missing. The checks of meaning (alt text,
-the FAQ equal to its structured data, the updated date, the one booking path, a table's source line) FAIL on every site.
+`<time>`), then by the site's own names, learned by `growth design learn` and approved by the owner into `design.json`
+(step A7c; the gate ignores a learned design the owner has not approved, `growth approve design`). The kit's own
+components (the numbered FAQ box, the ask cards, and the full house-feature set of rule 156) are recommendations on a
+site with its own design: set `house_components: false` in growth.json and their checks print WARN with the how-to. A
+project built with the kit's component library sets `house_components: true`, and then they FAIL when missing. The key
+is asked once, at step A7c: while it says neither, they stay required (FAIL) and `growth doctor` A7c stays open. The
+checks of meaning (alt text, the FAQ equal to its structured data, the updated date, the one booking path, a table's
+source line) FAIL on every site. So does rule 161's own part: a house feature switched off with no reason in
+`features_dropped` FAILs whatever `house_components` says, because dropping a feature silently is what the rule
+forbids; a site with its own design keeps the feature under its own names, or gives the reason.
 
 **Money page** (a service page, the home page, pricing, the booking page)
 - [ ] First screen answers the question in one quotable 40 to 60 word passage (18, 36b); split hero at desktop (147)

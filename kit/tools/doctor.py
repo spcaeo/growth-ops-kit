@@ -189,7 +189,7 @@ row("A2b Brand kit", True if _bk_ok else None, _bk_note,
 # A2c customer profiles (#115): FAIL while no profile in ICP.md is confirmed by the owner. WARN (counts as done) for a
 # profile with no evidence row or an empty "Not a fit" list, and for a project that finished onboarding before this step
 # existed (an upgrade never blocks page work; the line says what to run).
-_A2C_FIX = 'growth icp draft, fill ICP.md with the owner, then growth icp confirm <n> --by "owner, <date>"'
+_A2C_FIX = 'growth icp draft, fill ICP.md with the owner, then the OWNER runs growth approve icp <n> in their own terminal for each profile that is right'
 try:
     import icp as _icp
     _a2c, _a2c_what = _icp.status(PROJECT)
