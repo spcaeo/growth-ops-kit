@@ -93,6 +93,13 @@ MEASURE_JS = r"""
     const kids = [...e.children].filter(k => !isSvg(k) && shown(k) && flow(k));
     if (e.closest(args.exempt)) continue;
     const inline = k => cs(k).display.startsWith('inline') && !['IMG', 'SVG', 'PICTURE', 'VIDEO'].includes(k.tagName.toUpperCase());
+    // A box is drawn: a background, a shadow, or a border on three sides or more. One border side is a separator or an accent.
+    const drawn = k => { const t = cs(k);
+      return ['Top', 'Right', 'Bottom', 'Left'].filter(x => parseFloat(t['border' + x + 'Width']) > 0 && t['border' + x + 'Style'] !== 'none').length >= 3
+             || t.boxShadow !== 'none' || t.backgroundImage !== 'none' || (t.backgroundColor !== 'rgba(0, 0, 0, 0)' && t.backgroundColor !== 'transparent'); };
+    // An inline text row (a post's author / date / read-time line, a list of words): every child is a line of text with no box of
+    // its own. Wrapped to two rows it is still one line of text, not a card grid (#81).
+    const textRow = kids.length >= 2 && kids.every(k => !drawn(k) && (inline(k) || R(k).height <= 40));
     if (kids.length === 2 && !kids.some(inline) && !kids.some(k => k.matches(args.exempt) || cs(k).position === 'sticky' || k.querySelector('.toc, nav'))) {
       const [a, b] = kids.map(k => R(k));
       if (a.width >= 200 && b.width >= 200 && Math.abs(a.top - b.top) <= 60 && (a.right <= b.left + 1 || b.right <= a.left + 1))
@@ -102,8 +109,9 @@ MEASURE_JS = r"""
     const fk = foldOf(e);
     const boxed = k => { const t = cs(k); return parseFloat(t.borderTopWidth) > 0 || parseFloat(t.borderLeftWidth) > 0 || t.boxShadow !== 'none'
                          || (t.backgroundColor !== 'rgba(0, 0, 0, 0)' && t.backgroundColor !== 'transparent') || t.backgroundImage !== 'none'; };
-    // only a row of drawn pills: nav, breadcrumb and plain-text meta rows (author . date) have no box to orphan
-    if (fk >= 0 && fk <= 1 && kids.length >= 4 && kids.some(boxed) && !e.closest('nav, [aria-label*=readcrumb i], [class*=breadcrumb]') && cs(e).display.includes('flex') && cs(e).flexWrap !== 'nowrap') {
+    // only a row of drawn pills: nav, breadcrumb and plain-text meta rows (author . date, with or without a border between the items)
+    // have no box to orphan
+    if (fk >= 0 && fk <= 1 && kids.length >= 4 && kids.some(drawn) && !e.closest('nav, [aria-label*=readcrumb i], [class*=breadcrumb]') && cs(e).display.includes('flex') && cs(e).flexWrap !== 'nowrap') {
       const pr = R(e), small = kids.every(k => { const q = R(k); return q.height <= 64 && q.width <= 0.6 * pr.width + 1; });
       if (small) {
         const rs = kids.map(k => R(k)).sort((p, q) => p.top - q.top || p.left - q.left), lines = [];
@@ -119,6 +127,7 @@ MEASURE_JS = r"""
     // child draws a box (border, background or shadow). Real grids (display:grid) are always measured.
     const isFlexWrap = s.display.includes('flex') && s.flexWrap !== 'nowrap';
     if (isFlexWrap && !s.display.includes('grid') && !kids.some(boxed)) continue;
+    if (textRow) continue;
     // Cards are alike: most children share one tag and first class. A layout grid of unlike parts (a hero's heading,
     // picture and answer box) is not a card grid (2.6.2).
     const sig = k => k.tagName + '.' + ((k.classList && k.classList[0]) || '');
