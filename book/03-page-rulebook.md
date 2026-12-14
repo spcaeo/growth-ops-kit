@@ -96,7 +96,10 @@ technical SEO check (36d).
 
 **On a site with its own design (#58).** The gate finds each part of a page by meaning first (landmarks, schema.org,
 `<time>`), then by the site's own names, learned by `growth design learn` and approved by the owner into `design.json`
-(step A7c; the gate ignores a learned design the owner has not approved, `growth approve design`). The kit's own
+(step A7c; the gate ignores a learned design the owner has not approved, `growth approve design`). `growth.json` is the owner's
+own settings, so a map written there by hand is read without a signature; a learned map needs the owner's signature. A
+`design.json` from an older kit (only a `map`) keeps being read as before: doctor A7c shows a WARN, and the owner can sign it with
+`growth approve design`. The kit's own
 components (the numbered FAQ box, the ask cards, and the full house-feature set of rule 156) are recommendations on a
 site with its own design: set `house_components: false` in growth.json and their checks print WARN with the how-to. A
 project built with the kit's component library sets `house_components: true`, and then they FAIL when missing. The key

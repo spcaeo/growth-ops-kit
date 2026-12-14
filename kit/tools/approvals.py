@@ -23,7 +23,9 @@ Chat mode (growth.json approvals.mode "chat", the default for new projects since
 fuckings such permissions ... i am alredy saying you to do here"): nothing is typed in a terminal. The owner says yes in
 the conversation; the lead records it with --delegated (any kind, browser and region included), and the kit records the
 research browser and Google region itself once it has checked them. The line keeps the owner's words, the chain and
-the signature, so the log still shows who said what and when.
+the signature, so the log still shows who said what and when. For a customer profile and the learned design the lead
+adds the owner's own words from the chat: `growth approve icp 1 --delegated --said "<what the owner wrote>"` (at least 8
+characters; refused without them). The words are kept in the log line and doctor shows them.
 
 Terminal mode (approvals.mode "terminal", the 2.x behaviour): each approval is typed by a person in a real terminal: the command shows what is approved and a 4-digit code, and runs
 only when `approve <code>` is typed back. The generated agent permissions deny this command. The log line records what
@@ -358,6 +360,18 @@ def design_content(d: dict) -> dict:
     return {"map": (d or {}).get("map") or {}, "features": (d or {}).get("features") or {}}
 
 
+def design_is_legacy(d: dict) -> bool:
+    """A design.json from kit 3.2 to 3.6: a hand-written or `design learn --write` map and nothing else (no "learned" or
+    "proposed" note and no site names, which only the 3.7 learn flow writes). It predates the approval system."""
+    return isinstance(d, dict) and bool(d.get("map")) and not d.get("features") and not d.get("learned") and not d.get("proposed")
+
+
+def said_note(info) -> str:
+    """For a log line: the owner's own words when an agent recorded the yes in chat ("" otherwise)."""
+    said = str((info or {}).get("said") or "").strip()
+    return f' (said in chat: "{said[:120]}")' if said else ""
+
+
 def journal_entries(project) -> dict:
     """The journal's entries folded by id (the base line of each, not its later updates)."""
     out = {}
@@ -414,8 +428,10 @@ def approve(docs, kind: str, ref: str, content, summary: str, show: str = "", tt
     ensure_key()
     d = getattr(t, "delegated", None)
     if d:
-        e = record(docs, kind, ref, content, summary, by=delegated_by(d), via="delegated",
-                   extra={"mode": "delegated", "owner_words": str(d.get("owner_words") or ""), "since": str(d.get("since") or "")})
+        extra = {"mode": "delegated", "owner_words": str(d.get("owner_words") or ""), "since": str(d.get("since") or "")}
+        if d.get("said"):
+            extra["said"] = str(d["said"])        # the owner's own words for this one yes (icp and design)
+        e = record(docs, kind, ref, content, summary, by=delegated_by(d), via="delegated", extra=extra)
         t.write(f"approved (delegated): {e['id']}\n")
         return e
     e = record(docs, kind, ref, content, summary, via=f"terminal {getattr(t, 'name', 'tty')}")
@@ -547,7 +563,7 @@ def main(argv=None, tty=None) -> int:
         raise SystemExit(f"growth approve {what} is never delegated: the owner types it in their own terminal "
                          "(the research browser, Google region and any go-live or release act stay with the owner)")
     flags = {}
-    for flag in ("--reason", "--name", "--seen"):
+    for flag in ("--reason", "--name", "--seen", "--said"):
         if flag in rest:
             i = rest.index(flag)
             flags[flag] = " ".join(rest[i + 1:i + 2]).strip()
@@ -565,6 +581,12 @@ def main(argv=None, tty=None) -> int:
         if not d:
             raise SystemExit("--delegated is off: the owner has not delegated local approvals (growth.json approvals.delegate_local). "
                              "The owner approves it in their own terminal.")
+        if what in ("icp", "design"):
+            said = flags.get("--said", "")
+            if len(said) < 8:
+                raise SystemExit(f"growth approve {what} --delegated needs the owner's own words from the chat: "
+                                 f'--said "<what the owner wrote>" (at least 8 characters). Ask the owner in the conversation first.')
+            d = {**d, "said": said}
         tty = Delegated(d)
     if what in ("list", "verify"):
         entries, probs = verify(docs)
@@ -649,11 +671,11 @@ def main(argv=None, tty=None) -> int:
             print(f"profile {p['n']} ({p['name']}) is already approved as it stands; nothing added")
             return 0
         e = approve(docs, "icp", str(p["n"]), icp_content(p), f"customer profile {p['n']}: {p['name']}", icp.show_profile(p), tty)
-        icp.mark_row(project, p["n"], f"owner, {str(e['at'])[:10]} (approval {e['id']})")
+        icp.mark_row(project, p["n"], f"owner{', in chat' if delegated else ''}, {str(e['at'])[:10]} (approval {e['id']})")
     elif what == "design":
         import site_design
         d = site_design.read_json(project / "design.json")
-        if not d.get("learned"):
+        if not (d.get("learned") or design_is_legacy(d)):
             raise SystemExit("nothing to approve yet: growth design learn --base <preview>, then growth design confirm")
         c = design_content(d)
         if status(docs, "design", "design", c)[0] == "ok":
