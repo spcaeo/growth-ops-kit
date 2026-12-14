@@ -138,9 +138,24 @@ def _get_bytes(url: str) -> bytes:
         return r.read(MAX_ASSET + 1)
 
 
-def learn(project, cfg: dict, base: str, explicit=None, max_pages: int = 5, today: str = "", snapshots=None) -> dict:
+def logo_svg_text(snaps, base: str, cfg: dict, fetch_bytes=None) -> str:
+    """The text of the header logo when it is an SVG file on this site (its colours weigh in the primary colour), else ""."""
+    cand = next((s["logo"] for s in snaps if s.get("logo")), None) or {}
+    src = cand.get("src") or ""
+    local = on_base(src, base, cfg) if src.startswith("http") else ""
+    if not local or Path(urlsplit(local).path).suffix.lower() != ".svg":
+        return ""
+    try:
+        fetch_rule.assert_may_fetch(local, cfg)
+        data = (fetch_bytes or _get_bytes)(local)
+    except Exception:  # noqa: BLE001  a logo that cannot be read only leaves its colours out
+        return ""
+    return data[:MAX_ASSET].decode("utf-8", errors="replace") if data else ""
+
+
+def learn(project, cfg: dict, base: str, explicit=None, max_pages: int = 5, today: str = "", snapshots=None, fetch_bytes=None) -> dict:
     """Read the site and write brand/brand.generated.json and brand/brand.json (never the overrides). `snapshots` lets a test pass
-    recorded data instead of opening a browser. Returns the generated brand."""
+    recorded data instead of opening a browser; `fetch_bytes` reads a file of the preview (the logo). Returns the generated brand."""
     base = base.rstrip("/")
     fetch_rule.assert_may_fetch(base + "/", cfg)
     if snapshots is None:
@@ -156,15 +171,15 @@ def learn(project, cfg: dict, base: str, explicit=None, max_pages: int = 5, toda
         brand_md = (proj / "BRAND.md").read_text(errors="replace")
     except OSError:
         brand_md = ""
-    gen = extract.build_generated(snapshots, scan, brand_md, cfg, base, today)
+    gen = extract.build_generated(snapshots, scan, brand_md, cfg, base, today, logo_svg=logo_svg_text(good, base, cfg, fetch_bytes))
     gen["schema"] = store.SCHEMA
     d = store.brand_dir(project)
     d.mkdir(parents=True, exist_ok=True)
     if gen.get("logo", {}).get("primary"):
         prim = gen["logo"]["primary"]
         if prim.get("svg") and "<image" in prim["svg"].lower():
-            prim["svg"] = inline_svg_images(prim["svg"], good[0]["url"], base, cfg)
-        f = save_logo(gen, d, base, cfg)
+            prim["svg"] = inline_svg_images(prim["svg"], good[0]["url"], base, cfg, fetch_bytes)
+        f = save_logo(gen, d, base, cfg, fetch_bytes)
         if f:
             gen["logo"]["primary"]["file"] = f
     (d / "brand.generated.json").write_text(store.dump(gen))

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import base64
+import re
 import shutil
 from pathlib import Path
 
 from . import colors as C
-from . import page_html, page_md, store, tokens
+from . import page_html, page_md, store, system, tokens
 
 OUTPUTS = ["brand-guidelines.html", "BRAND-GUIDELINES.md", "exports/tokens.css", "exports/tokens.json", "exports/tailwind.brand.cjs", "exports/tokens.scss"]
 MIME = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon"}
@@ -65,13 +66,20 @@ def validate(tree: dict) -> list[str]:
     steps = store.val(tree, "spacing.steps")
     if not isinstance(steps, list) or not all(isinstance(s, (int, float)) and s > 0 for s in steps):
         bad.append("spacing.steps is not a list of positive numbers")
+    for path, lf in store._walk(tree.get("components") or {}, "components"):
+        if re.search(r"(color|background)$", path.rsplit(".", 1)[-1]) and lf.get("value") not in (None, "") and not C.valid_hex(lf.get("value")):
+            bad.append(f"{path} is not a #RRGGBB colour ({lf.get('value')!r})")
+    for name, h in system.tap_targets(tree):
+        if h is not None and h < system.TAP:
+            bad.append(f"{name} is {h:g}px: a tap target needs at least {system.TAP}px. Set it with: growth brand-kit set {name} {system.TAP}")
     return bad
 
 
 def check(project) -> dict:
-    """{"problems": [...], "contrast": [failing rows], "stale": [...]}: everything `growth brand-kit check` reports."""
+    """{"problems": [...], "contrast": [failing rows], "stale": [...], "warnings": [...]}: everything `growth brand-kit check` reports.
+    Warnings (body text under 16px, spacing off the grid) are printed but never fail the check."""
     d = store.brand_dir(project)
-    out = {"problems": [], "contrast": [], "stale": []}
+    out = {"problems": [], "contrast": [], "stale": [], "warnings": []}
     f = d / "brand.json"
     if not f.is_file():
         out["problems"].append("brand/brand.json does not exist: run growth brand-kit learn (or import a kit), then build")
@@ -84,10 +92,13 @@ def check(project) -> dict:
         out["problems"].append("brand/brand.overrides.json is not valid JSON")
     if (d / "brand.generated.json").is_file() and gen is None:
         out["problems"].append("brand/brand.generated.json is not valid JSON")
-    out["problems"] += validate(disk)
-    out["contrast"] = tokens.failures(disk)
-    if store.dump(store.merge(gen, ovr)) != f.read_text():
-        out["stale"].append("brand.json is older than the generated or override file: run growth brand-kit build")
+    merged = store.merge(gen, ovr)
+    out["problems"] += validate(merged)
+    out["contrast"] = tokens.failures(merged)
+    out["warnings"] = system.warnings(merged)
+    if store.dump(merged) != f.read_text():
+        out["stale"].append("brand.json was built by an older kit: run growth brand-kit build to add the new parts (forms, layout, motion, icons, usage rules)"
+                            if store.only_new_defaults(disk, merged) else "brand.json is older than the generated or override file: run growth brand-kit build")
     stamp = d / ".build-stamp"
     missing = [o for o in OUTPUTS if not (d / o).is_file()]
     if missing:
@@ -95,6 +106,22 @@ def check(project) -> dict:
     elif not stamp.is_file() or stamp.read_text().strip() != store.sha(f):
         out["stale"].append("the guidelines and token files were built from an older brand.json: run growth brand-kit build")
     return out
+
+
+def snap(project) -> tuple[list, list]:
+    """Move the spacing steps onto the grid (multiples of half the unit) as an owner override. Returns (before, after)."""
+    tree = store.current_tree(project)
+    unit = store.val(tree, "spacing.unit") or 8
+    before = store.val(tree, "spacing.steps") or []
+    after = system.snap_steps(before, int(unit))
+    if after != before:
+        d = store.brand_dir(project)
+        ovr = store.read_json(d / "brand.overrides.json", {}) or {}
+        store.set_override(ovr, tree, "spacing.steps", after)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "brand.overrides.json").write_text(store.dump(ovr))
+        store.write_merged(project)
+    return before, after
 
 
 # ---- export and import ---------------------------------------------------------------------------------------------------

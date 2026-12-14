@@ -6,7 +6,9 @@
   growth brand-kit unset <path>            go back to what the site says
   growth brand-kit show [path]             every value and where it came from (site, override, default)
   growth brand-kit build                   guidelines page, guidelines text, CSS / DTCG / Tailwind / SCSS tokens
-  growth brand-kit check                   is brand.json valid, do the body and button colours pass WCAG AA, are the builds current
+  growth brand-kit check                   is brand.json valid, do text, buttons and field edges pass WCAG AA, is every tap target 44px, are the builds current
+                                           (WARN, never a failure: body text under 16px, spacing steps off the grid)
+  growth brand-kit snap                    move the spacing steps onto the grid unit (kept as your override)
   growth brand-kit export <dir>            copy the built kit out, to use in another project
   growth brand-kit import <dir or brand.json> [--force]   start this project from another project's kit
 
@@ -60,7 +62,10 @@ def cmd_learn(a):
             print(f"Font {role}: {n['value']} (weights {', '.join(str(w) for w in n.get('weights') or [])}) [{n['source']}]")
     h1 = store.val(tree, "typography.scale.h1")
     print(f"Sizes: h1 {h1}, body {store.val(tree, 'typography.scale.body')}")
-    if not (gen.get("colors") or {}).get("primary"):
+    prim = (gen.get("colors") or {}).get("primary") or {}
+    if prim:
+        print(f"Primary colour {prim.get('value')}: {prim.get('evidence', '')}.")
+    if not prim:
         print("No button or brand colour was found: the primary colour is a default. Set it with: growth brand-kit set colors.primary \"#...\"")
     print("Written: brand/brand.generated.json and brand/brand.json (your overrides were not touched). Next: growth brand-kit build")
     return 0
@@ -125,13 +130,26 @@ def cmd_check(a):
     for p in r["problems"]:
         print(f"PROBLEM  {p}")
     for row in r["contrast"]:
-        print(f"CONTRAST {row['label']}: {row['fg']} on {row['bg']} is {row['ratio']}:1, AA needs {'4.5' if row['grade'] == 'fail' else '3'}:1 "
+        print(f"CONTRAST {row['label']}: {row['fg']} on {row['bg']} is {row['ratio']}:1, AA needs {row.get('need', 4.5):g}:1 "
               f"(change {row['fg_name']} or {row['bg_name']} with growth brand-kit set)")
     for s in r["stale"]:
         print(f"STALE    {s}")
+    for w in r.get("warnings", []):
+        print(f"WARN     {w}")
     n = len(r["problems"]) + len(r["contrast"]) + len(r["stale"])
-    print("Brand kit OK: valid, body and button colours pass AA, builds current." if not n else f"{n} thing(s) to fix.")
+    print("Brand kit OK: valid, text, buttons and field edges pass AA, tap targets 44px, builds current." if not n else f"{n} thing(s) to fix.")
     return 1 if n else 0
+
+
+def cmd_snap(a):
+    project, _cfg, _tz = _project()
+    before, after = ops.snap(project)
+    if before == after:
+        print(f"The spacing steps already sit on the grid: {', '.join(str(x) for x in after)}.")
+    else:
+        print(f"Spacing steps {', '.join(str(x) for x in before)} -> {', '.join(str(x) for x in after)} (kept in brand/brand.overrides.json; "
+              "growth brand-kit unset spacing.steps goes back). Next: growth brand-kit build")
+    return 0
 
 
 def cmd_export(a):
@@ -169,7 +187,8 @@ def main(argv=None):
     p.add_argument("path", nargs="?", default="")
     p.set_defaults(fn=cmd_show)
     sub.add_parser("build", help="write the guidelines and the token files").set_defaults(fn=cmd_build)
-    sub.add_parser("check", help="validate and check contrast and freshness").set_defaults(fn=cmd_check)
+    sub.add_parser("check", help="validate and check contrast, tap targets and freshness").set_defaults(fn=cmd_check)
+    sub.add_parser("snap", help="move the spacing steps onto the grid unit").set_defaults(fn=cmd_snap)
     p = sub.add_parser("export", help="copy the built kit to a folder")
     p.add_argument("dir")
     p.set_defaults(fn=cmd_export)
