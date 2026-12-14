@@ -87,7 +87,7 @@ def plan(r: R.Rules, topic_: str, today: dt.date) -> list[str]:
 def sources_text(r: R.Rules) -> list[str]:
     out = []
     if r.laws:
-        out.append("Laws: " + "; ".join(f"{k} ({v['acronym']})" if v["acronym"] else k for k, v in r.laws.items()))
+        out.append("Laws: " + "; ".join(f"{k} ({v['acronym']})" if v["acronym"] and v["acronym"] != k else k for k, v in r.laws.items()))
     if r.citations:
         out.append("Cited rule texts: " + "; ".join(list(r.citations)[:12]) + (f"; and {len(r.citations) - 12} more" if len(r.citations) > 12 else ""))
     if r.regulators or r.courts:
