@@ -1,7 +1,7 @@
 ---
 title: Lessons
-version: 2.2.0
-updated: 2026-12-10
+version: 2.3.0
+updated: 2026-12-14
 license: CC BY 4.0
 ---
 
@@ -798,6 +798,10 @@ research (rule 27).
 **What went wrong.** Two more pages (a use-case landing page and a rules guide) were done fast with the reader-first method (10 Dec 2026). The method worked: the outline challenge cut six filler sections, and the reader reviews found faults the page checks missed (a forum sentence used as law, a rival's table cell built from a page nobody opened, a silent-failure rule left out, an FAQ that only repeated the sections). But the method was the same for every page, so each writer had to guess what that kind of page needs, and the reader map started from a blank page. The trials also found kit snags: a soft "not found" page (HTTP 200) and script-only pages passed the sources check; guessed result addresses gave a 404, a soft 404 and a redirect; reading nine rival pages as full text flooded the context; a chained `growth pace google` skipped its wait; the task steps and the playbook disagreed.
 **The guard.** Page shapes ([page-shapes/](page-shapes/README.md)): stage 3 names the shape from the top results, the reader map starts from the shape's usual questions (each kept with evidence or dropped with a reason), the brief follows its skeleton, and the reader review uses its checklist. `growth research outline` reads a rival page and prints only its outline; the sources check flags soft error pages; full result addresses are kept; the pace is its own command; the task steps come from the playbook's one list.
 
+### 13.8 Rebuilt ranking pages shrank and read like an FAQ
+**What went wrong.** A guide that ranked at about 9,000 words went through the research and rebuild and came back at 1,500 to 2,000 words, with most headings written as questions (14 Dec 2026, issue #132). Clients complained. Every push was toward less: rule 28 said a long page is too long, the reader check called a section that answers no question filler, the draft got one section per reader question, and the repeat checks are easiest to pass by cutting. Nothing compared the rebuilt draft with the live page or with the pages that win the search, so the rebuild lost the sections that earned the rankings.
+**The guard.** A rebuild must leave the page worth more than before, decided from the page's own data. `growth research depth-kept` (also run by `growth research reader`) fails a draft that drops a live section that earns searches, shrinks more than 20% below the live page and under the winning range of the top pages, or cuts anything without a data reason in the brief's Cuts table; it warns when most H2s are questions. Rule 28, the reader check and the outline challenge say "move, merge or deepen; cut only with a data reason", and a long page gets reading aids, not cuts.
+
 ---
 
 ---
@@ -886,6 +890,7 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-14 | 2.3.0 | Added 13.8: rebuilt ranking pages shrank to a fraction of their words and read like an FAQ; a rebuild now keeps what the live page earns. |
 | 2026-12-10 | 2.2.0 | Added 13.7: page shapes, so a writer does not guess what each kind of page must hold, and the snags of two fast trials. |
 | 2026-12-10 | 2.1.0 | Added 13.6: research now starts from the reader's questions, in order, and a reader review runs before the owner sees a draft. |
 | 2026-11-18 | 2.0.0 | Merged the cross-project growth lessons, the publishing lessons and the do's and don'ts into one file, with repeats removed and every project name taken out. |

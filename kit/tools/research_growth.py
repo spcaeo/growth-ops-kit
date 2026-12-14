@@ -132,7 +132,7 @@ def _archived(folder: Path) -> tuple[str, str] | None:
             shots = sorted(root.glob("*-before/page.html")) if root.is_dir() else []
             if shots:
                 return f"archive/pages/{root.name}/{shots[-1].parent.name}/page.html", html_to_markdown(shots[-1].read_text(errors="replace"))
-    except Exception:  # noqa: BLE001  no project, no archive: no live copy
+    except (Exception, SystemExit):  # noqa: BLE001  no project, no archive: no live copy
         pass
     return None
 
@@ -147,7 +147,7 @@ def records(folder) -> list[dict]:
         try:
             from config import PROJECT
             cands = sorted((Path(PROJECT) / "research").glob(f"{folder.name}-record.json"))
-        except Exception:  # noqa: BLE001
+        except (Exception, SystemExit):  # noqa: BLE001
             cands = []
     for f in cands:
         try:
@@ -271,7 +271,7 @@ def winning_range(folder) -> tuple[int, int, int] | None:
     words = []
     try:
         links = depth.linked_raw(folder, files, drop_serp=True, keep_shells=True)
-    except Exception:  # noqa: BLE001
+    except (Exception, SystemExit):  # noqa: BLE001
         return None
     for p, _line in links:
         header, _, body = saved.split_saved(saved.read_text(p))

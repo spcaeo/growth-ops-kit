@@ -160,8 +160,8 @@ def fact_repeats(ctx):
                 probs.append(f"the same sentence in '{fa}' and '{fb}': '{short(sa, 70)}'")
                 break
     ctx.verdict(probs, f"no fact in {most} or more folds and no sentence shared by two folds ({len(units)} text runs read)",
-                "say each fact once, in the fold that owns it, and let the others point to it or say it without the number; "
-                "rewrite the repeated sentence for its own fold (rule 28; growth.json words.repeat_ok lists facts that may repeat)")
+                "keep the content: say each fact once, in the fold that owns it, and let the others link back to it or say it without the number; "
+                "rewrite the repeated sentence for its own fold, never just delete the section (rule 28; growth.json words.repeat_ok lists facts that may repeat)")
 
 
 # ---- internal wording --------------------------------------------------------------------------------------------------

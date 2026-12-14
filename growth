@@ -78,6 +78,7 @@ TOOLS = {
     "page_archive": ("tools/page_archive.py", "before-and-after full-page screenshots and HTML of a page (rule 36i)"),
     "research": ("tools/research.py", "the page's structured research record (search window, AI answers, People also ask, vendor facts); the gate reads it, the brief is written from it; reader <folder> checks the reader map, the shape's seed questions, the draft and the depth of the research; outline <url|file> --save research/raw reads a rival page and prints only its outline; sources <folder> flags error pages (also soft 'not found' ones); stamp-version <folder> writes the Made with row and Kit lines from the installed kit"),
     "research_depth": ("tools/research_depth.py", "(library) the depth checks and the shape's seed questions behind growth research reader"),
+    "research_growth": ("tools/research_growth.py", "(library) growth research depth-kept: the draft against the live page and the winning range, so a rebuild grows and never shrinks"),
     "research_outline": ("tools/research_outline.py", "(library) growth research outline: one fetch of a rival page, saved with its header, only its outline printed"),
     "research_saved": ("tools/research_saved.py", "(library) saved sources: header and body, word counts, soft error pages (growth research sources)"),
     "vendor_page": ("tools/vendor_page.py", "read a vendor page's raw text (no summariser), quote the plan's exact line, list its monthly/yearly and other toggles, file the fact"),

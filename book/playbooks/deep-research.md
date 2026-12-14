@@ -45,7 +45,7 @@ needs to go and what actually matters is also important". The checks in the old 
 - most rules were bans, so review found wording faults, not missing depth;
 - Search Console was read as a baseline, not to decide what the page must answer;
 - keep or cut was decided by "has a source", not by "does the reader need it";
-- almost every heading was a question, and rebuilt pages came out shorter than the pages they replaced.
+- almost every heading was a question, and rebuilt pages came out shorter than the pages they replaced (a 9,000-word guide that ranked came back as 1,500 to 2,000 words that read like an FAQ; 14 Dec 2026, issue #132). Since 3.7.0 `growth research depth-kept` stops it.
 
 This playbook puts the reader and the search results first, then facts, then an honest fit check, and ends in a
 **section-by-section brief and the updated page draft, produced together.** The owner reviews both at once. The draft is
@@ -193,6 +193,7 @@ about 75 minutes one after another; run side by side, 2, 4 and 5 fit inside the 
   are that shape, and two or three titles that show it), what the other shapes in the results win, and its gate type.
   Open the shape file now: its "When this shape wins" part also lists the signs of a wrong pick. If no file fits, pick the
   closest and write what is missing.
+- **Winning range.** Write down the words of each top page read in full. The middle half of them (25th to 75th percentile) is the **winning range** for this shape; `growth research reader` prints it. Stage 8 states the target depth from it.
 - **Coverage map:** what every or nearly every top page covers (must have), what only one or two cover (ideas to do
   better), what none covers well (our chance). Add a column for **claims that disagree** between rival pages (three
   guides disagreed on one rule in a trial); check each against the primary source in stage 6. Then our current page against the map.
@@ -299,7 +300,7 @@ Write `research/reader-map.md`. Print the template with `growth research reader 
 - **Live-page claims the owner's rules ban.** List any claim on the live page that the brand rules or the facts file ban
   (an old price, a banned word, a promise the product does not keep); the brief removes each one.
 - **Outline challenge.** Lay the live page's (or old version's) outline against the reader map. List the sections that
-  answer no question (cut or shrink them, with their word count) and the questions no section answers (add them). A brief
+  answer no question (move, merge or deepen them, with their word count; **cut one only with a data reason**) and the questions no section answers (add them). **A section that earns searches is never filler:** it answers a reader question the map is missing, so add that question. Put the live page's searches (the research record, stage 2) next to each live section first: a section with impressions is an answer to a reader question. A brief
   may only keep the old outline (a "tune-up") when the challenge shows every question is answered, in order.
 
 **Every stage file starts with a kit line.** `research/reader-map.md` and each `research/stage-*.md` carry, right under their heading,
@@ -323,9 +324,10 @@ For every section of the planned page:
 - the reader question it answers (its **Q ids** from the reader map) and who asks it (stage 1, 5);
 - the must-haves it covers (stage 3) and the gap it wins on;
 - the facts it uses, each with its raw file (stage 6);
-- keep / cut / add against the current page, **with the reader reason**, not "has a source";
+- keep / move / merge / deepen / add against the current page, **with the reader reason**, not "has a source"; a cut needs a data reason (below);
 - the heading as a plain statement that answers the reader's question (a question only where people really ask it that way);
-- the length the content needs (no word target; stage 3 shows the range that wins).
+- the length the content needs (no fixed word target): the brief states **the target depth from the data**: the live page's words, the winning range from stage 3 and the shape. A long page gets reading aids (a contents list, jump links, a short summary at the top of each long section), never cuts to a length.
+- **A "Cuts" table** in the brief (`## Cuts`, columns `section | words | reason | data`): every live section that is not in the draft, with a data reason ("0 impressions in 90 days", "said again in section 4", "price out of date"). A cut with no data reason, or of a section that earns searches, fails `growth research depth-kept`.
 Fill the Section column of the reader map as you go. Then: the page type, the core search and its variants, which sibling page owns which search, the measures
 (searches and pages to watch at day 7, 14, 28 and 56). The brief is `BRIEF.md` on top of the page folder. Stage 9 starts at once; the brief does not wait for a yes. The
 owner sees a short summary in chat plus both files (brief and draft) and may send the brief back; if so, the draft is
@@ -354,7 +356,7 @@ redone from the changed brief.
   its final full stop), with each table row listed as its own row, and dates and legal citations (a date written out, "6(6)")
   may need the full form. Read what your check expects before writing the ledger, or run it once on the first heading and
   one paragraph. The same goes for banned words: print the project's list of banned patterns before writing.
-- Keep the old version untouched in `research/old-version/`; score both on level 2 of the scorecard below and show the owner the
+- Keep the old version untouched in `research/old-version/` (the live page's text, `.md`, `.html` or `.txt`; `growth research depth-kept` reads it); score both on level 2 of the scorecard below and show the owner the
   table with the draft and the brief.
 - **Reader review, before the owner sees anything.** An independent reviewer (not the writer, a different model where
   possible) reads the draft AS the reader of the map, at that buying stage, with the reader map and **the shape's
@@ -468,6 +470,7 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
 - `research/reader-map.md` exists, has at least 8 questions in the reader's order, and `growth research reader <page folder>` passes.
 - The reader review answered every line of the shape's checklist.
 - Stage 5 was done (at least 5 sources from 2 kinds of places), and the reader review ran before the owner saw the draft.
+- **Growth, checked by `growth research depth-kept <page folder>`** (also run by `growth research reader`; it prints `growth: live 9,020 words -> draft 8,400 (winning range 6,500-11,000); 14 of 14 earning sections kept; 2 cuts with reasons; 3 of 18 headings are questions`): every live section that earns searches (impressions in the research record or stage 2) is in the draft, moved or merged is fine; the draft is not both more than 20% shorter than the live page and under the low end of the winning range; every other live section left out is in the brief's Cuts table with a data reason; more than half of the H2s as questions is a warning (an FAQ's own questions and a help article do not count). A short-by-nature shape (definition, help article, local page, pricing, homepage) is judged by the winning range only; a new page (no live copy) is judged by the winning range and shape, as a warning.
 - **Depth, checked by `growth research reader <page folder>`** (it prints `depth: stage 5 N sources / K kinds; top pages read in full X of Y; core search in title: yes|no`): (1) the stage 5 file links at least 5 saved raw sources from at least 2 kinds of places (forum or Q&A, reviews, community thread, support or sales email, People also ask, search volumes), a problem when its Status is done, a note when partial; a linked file that is not a source (header says HTTP 4xx or 5xx, a log of tries, a "not found" page, a script shell) is left out of the count and named in a note; (2) the stage 3 file lists every top result in a numbered table (`rank | full address | raw file`) and each page is saved in its own raw file (link it in the table row or as a markdown link; once the table links the pages, a combined notes or outlines file that is only named in a sentence is left out and named in a note; one combined file counts toward the total as its numbered `## 1. Page` blocks, but never as a full read: outlines, notes and summaries are not page text; a file whose header has no single Source address is one page, not read in full; a stage 3 file that cannot be counted is a problem); a page saved in its own file (header with one Source address, then the text) counts as read in full at 300 words of body text (120 for a local or help page, 150 for pricing or a homepage, 200 for a definition) or when its header says `Read in full: yes (N words)` (`growth research outline` writes it for a short page it read whole); more than half thin is a problem, one thin page gets the note "read in full?"; (3) the core search from the brief's "Page to make" table (the row holds ONE search; variants written `a / b` count as one search: any of them may be on the page; "or", "vs", "and" and a comma are part of the phrase and must all be there) is in the draft's title (H1) or SEO title, and in the meta description or the first 100 words of the page text (the H1 and the other headings do not count as opening words; word order kept, small words and a plural "s" ignored).
 
 ## Traps we already fell into (trials, 8 and 9 Dec 2026)
@@ -510,8 +513,9 @@ Two pages were done fast with the reader-first method (3.5.0), by agents who had
   wrong or accept that a rival removed it.
 - **A source's sentence copied into a legal row.** A forum reply about a law is not the law. State a rule only from its
   official text, and say what was not checked.
-- **The old method's outputs:** about 97% question headings and rebuilt pages shorter than the old ones. Stage 8's
-  heading and length rules exist because of this.
+- **The old method's outputs:** about 97% question headings and rebuilt pages shorter than the old ones (a 9,000-word guide came back as 1,500 to 2,000
+  words). Stage 8's heading and length rules exist because of this, and `growth research depth-kept` (run by `growth research reader`) fails a draft that
+  drops a section the live page earns searches with, cuts without a data reason, or shrinks below the winning range.
 
 ## Done when
 
