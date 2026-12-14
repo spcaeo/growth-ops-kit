@@ -30,7 +30,7 @@ SAME_SENTENCE = 0.8         # token overlap that makes two sentences the same ad
 SOURCE_SECTIONS = re.compile(r"(?i)^\W*(sources?|references?|keep reading|read more|related\b.*|further reading|see also|more reading|learn more)\W*$")
 WRAP = re.compile(r"(?i)wrap-?\s?up|conclusion|summary|bottom line|next steps?|key takeaways?|in short|\bfinal\b|where to start|what to do next|get started|start here|how to start|your next|takeaways?|to sum up")
 FAQ = re.compile(r"(?i)\bfaqs?\b|frequently asked|questions and answers|common questions|^\W*q\s?(?:&|and)\s?a\W*$")
-SUMMARY_SECTIONS = re.compile(r"(?i)^\W*(?:the\s+)?(?:quick answers?|at a glance|(?:a\s+)?summary|tl;?\s?dr|key takeaways?|short answers?|in short|the short version|quick summary)(?:\W.*)?$")      # a summary near the top says the page again on purpose; the heading may go on after it ("The Quick Answer: Purpose Decides the Rules")
+SUMMARY_SECTIONS = re.compile(r"(?i)^\W*(?:the\s+)?(?:quick answers?|at a glance|(?:a\s+)?summary|tl;?\s?dr|key takeaways?|short answers?|in short|the short version|quick summary)(?:\s*[:–—-]\s*.*|\s+(?:of|for)\b.*)?\W*$")      # a summary near the top says the page again on purpose; the heading may go on after it ("The Quick Answer: Purpose Decides the Rules")
 IMPERATIVE = set("""get keep send ask use add stop treat follow say tell name honor honour write check make set give put take read call pick choose sort confirm
 include avoid never always do don't dont start end limit store save log record train review test turn wait reply respond use""".split())
 CTA_LINK = re.compile(r"(?i)\]\([^)]*(?:sign-?up|trial|register|get-?started|start-free|demo|pricing)[^)]*\)")

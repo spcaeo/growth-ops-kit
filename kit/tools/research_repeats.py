@@ -37,7 +37,7 @@ ONLY_REPEATS_SENTENCES = 3
 TOPIC_SHARE = 0.75            # a word in more than this share of the sections is the page's topic, not an idea (at 0.5 a short page lost its main nouns)
 TOPIC_MIN_SECTIONS = 5        # the share rule needs this many sections (a small page has no spare words to drop)
 BACK_REFERENCE = re.compile(r"(?i)\bas\s+(?:the\s+|this\s+)?(?:[\w'-]+\s+){0,5}?(?:above|below)\s+(?:says|states|explains|notes|shows|describes|covers)\b|\bas\s+(?:mentioned|noted|said|described|explained|covered|discussed)\s+(?:above|earlier|before|already|in\s+the\s+(?:section|part)\s+(?:above|before))\b|\bas\s+noted\s+above\b")
-CHANGES_SECTIONS = re.compile(r"(?i)\b(?:what\s+changed|recent\s+changes?|latest\s+changes?|change\s?log|release\s+notes|what'?s\s+new|timeline|updates?)\b")      # a dated list of changes says the page's changes again on purpose
+CHANGES_SECTIONS = re.compile(r"(?i)^\W*(?:what\s+changed|recent\s+changes?|latest\s+changes?|change\s?log|release\s+notes|what'?s\s+new|timeline|updates?)\b(?:\s*[:–—-].*|\s+(?:in|since|to|for)\b.*)?\W*$")      # a dated list of changes says the page's changes again on purpose; the whole heading must be a changes heading
 LEAD = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+")
 POINTER = re.compile(r"\]\(#")
 

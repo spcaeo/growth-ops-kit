@@ -377,3 +377,15 @@ def test_a_summary_heading_that_goes_on_after_its_first_words_is_still_a_summary
     faq = page("## The Quick Answer: Purpose Decides\n\nYour control system keeps the alarm rules, the priorities and the call order; the delivery tool only turns each alarm email into a text.",
                FILLER[0], FILLER[1], FILLER[2], "## Frequently asked questions\n\n### Who decides which alarm is urgent?\n\nThe control system decides, since it keeps the alarm rules, the priorities and the call order. The delivery tool only turns the alarm email into a text.", lead=False)
     assert any("FAQ answer" in x for x in read(faq)[0])
+
+
+def test_summary_and_changes_headings_do_not_match_body_headings():
+    import research_editor as E, research_repeats as R
+    for h in ("The Quick Answer: Purpose Decides the Rules", "Summary", "At a Glance", "Summary of the Rules", "TL;DR"):
+        assert E.SUMMARY_SECTIONS.match(h), h
+    for h in ("Summary Judgment in TCPA Cases", "In Short Supply: Staff", "Short Answers Are Not Enough"):
+        assert not E.SUMMARY_SECTIONS.match(h), h
+    for h in ("What Changed", "What Changed in 2026", "Updates", "Updates since March", "Timeline: 2025 to 2026", "Release Notes"):
+        assert R.CHANGES_SECTIONS.search(h), h
+    for h in ("Send Delivery Updates by Text", "Order Updates Customers Want", "Project Timeline Texts"):
+        assert not R.CHANGES_SECTIONS.search(h), h
