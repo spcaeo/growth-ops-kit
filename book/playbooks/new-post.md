@@ -53,6 +53,10 @@ the next edit. Nothing goes to the owner until `growth ready` says READY.
 5. **Links** ([internal-linking](internal-linking.md)): a link up to the cluster's main page, two or three links to
    sibling posts of the same cluster, and the ask. Link from sentences that already talk about the target (rule 89).
    A link to a post that is not live yet shows as plain text until it is, so check the order things go live in.
+   **Pick Read next by hand when the category is broad** (rule 54). An automatic pick by category sends a narrow guide's
+   readers to unrelated posts (a data-migration guide once showed a charity CRM post and an automation post). Set the
+   post's own Read next list (the per-post override) to posts of its own topic, with at most one story of another topic,
+   and list the topic in `growth.json` `topic_map`. The gate's `links.read-next-topic` WARNs on each off-topic target.
 6. **The files a post needs besides the content file.** Check the project's tests. Typically:
    - an artwork entry and the pictures (rule 61, [images](images.md)): every post owns its own picture;
    - a cover entry, and the generated cover and share card;
