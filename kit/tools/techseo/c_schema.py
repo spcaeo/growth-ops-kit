@@ -97,6 +97,16 @@ def urls_in(obj, out=None):
     return out
 
 
+def is_site_root(p) -> bool:
+    """The page is the site root: its canonical URL (or, with none, its own address) has the path "/". Rule 50: no trail there."""
+    import urllib.parse
+    for c in p.canonicals():
+        href = (c.get("href") or "").strip()
+        if href:
+            return (urllib.parse.urlsplit(href).path or "/") == "/"
+    return (p.path or "/") == "/"
+
+
 def run_schema(p, page_type="money", money_types=None):
     """money_types: the schema.org types that count as a money page's product or service node (growth.json schema_types.money)."""
     rep = p.rep
@@ -120,8 +130,12 @@ def run_schema(p, page_type="money", money_types=None):
     rep.info("SCH-02b", "types found: " + ", ".join(sorted(types)))
     # SCH-03 expected types
     expect = [main_types(money_types) if (i == 0 and page_type == "money") else g for i, g in enumerate(EXPECT.get(page_type, []))]
+    root_page = is_site_root(p)
+    if root_page:       # rule 50: the site root has no breadcrumb trail; Google needs two steps, and the root has one (#111)
+        expect = [g for g in expect if g != ("BreadcrumbList",)]
     missing = [" or ".join(g) for g in expect if not any(t in types for t in g)]
-    (rep.fail if missing else rep.ok)("SCH-03", f"missing structured data type(s) for a {page_type} page: {', '.join(missing)}" if missing else f"expected types for a {page_type} page are present",
+    (rep.fail if missing else rep.ok)("SCH-03", f"missing structured data type(s) for a {page_type} page: {', '.join(missing)}" if missing else f"expected types for a {page_type} page are present"
+                                      + (" (the site root needs no BreadcrumbList)" if root_page and page_type in ("money", "article", "hub") else ""),
                                       "add the missing JSON-LD node")
     # SCH-04 required and recommended properties on every node of a known type
     miss_req, miss_rec = [], []
@@ -214,7 +228,11 @@ def run_schema(p, page_type="money", money_types=None):
                 probs.append(f"{ts[0]} has no description")
     (rep.warn if probs else rep.ok)("SCH-06", "; ".join(probs[:3]) if probs else f"main node url equals the canonical; page H1: '{h1[:50]}'", "make url = canonical and fill name and description from the page")
     # SCH-07 breadcrumbs
-    if (p.path or "/") == "/":
+    def trail_steps(n):
+        items = n.get("itemListElement", [])
+        return len(items) if isinstance(items, list) else 1
+    real_trail = any("BreadcrumbList" in p.types(n) and trail_steps(n) >= 2 for n in nodes)
+    if (p.path or "/") == "/" and not real_trail:      # a site that really adds a trail of 2+ steps to its root still has it checked (#111)
         rep.skip("SCH-07", "home is the root: no breadcrumb trail")
         nodes = []
     for n in nodes:

@@ -210,7 +210,7 @@ and box (149).
 47. **A popover, menu or sticky bar never covers something the reader needs to click.** [judgment: proxy ev.shots-1366-390, ev.click-test]
 48. **Wide tables scroll inside their own box, keep the first column sticky, show an edge shadow and cut nothing off.** Highlight your own column only if the page is about you. Numbers in a column line up on the right. [code: layout.table-scroll]
 49. **Every page has a type, and the type sets its frame:** full width for money, service and landing pages; one reading column for articles; plain for legal and thank-you pages. Do not give a money page the look of a blog post. [code: layout.frame-type]
-50. **Breadcrumbs sit on every page except home, and come from the same data as the BreadcrumbList markup.** The last crumb is the current page. [code: crumbs.visible, seo.breadcrumbs]
+50. **Breadcrumbs sit on every page except home, and come from the same data as the BreadcrumbList markup.** The last crumb is the current page. The site root has no trail and no BreadcrumbList either: Google needs two steps for a breadcrumb, and the root has one, so SCH-03 does not ask for it there. [code: crumbs.visible, seo.breadcrumbs]
 51. **One footer, full width, on every page.** Give it room to breathe. [code: layout.shared-frame]
 52. **Build components and apply them by pattern; do not build one-off code for one page.** If you need a new block, make it reusable, so every similar page improves. [judgment: proxy repo.shared-components]
 53. **The contents list is built from the article's H2s.** Keep H2 text under 60 characters and meaningful, because it is the label readers see. An article with fewer than four H2s goes without one. [code: post.toc-h2]
