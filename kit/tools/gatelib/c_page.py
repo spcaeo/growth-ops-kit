@@ -7,6 +7,7 @@ import datetime as dt
 import re
 import sqlite3
 
+import fact_sources as fact_sources_mod  # kit/tools/fact_sources.py: the project's own (approved) claims
 import paths  # kit/tools/paths.py: one form of a site path
 from techseo.c_schema import main_types
 from techseo.dom import find, find_all
@@ -78,6 +79,35 @@ def pronoun_openers(ctx):
     ctx.verdict(probs, "every passage names its subject", "start the passage with the thing it is about, not 'This' or 'It' (rule 36b)")
 
 
+def _day_in_project(ctx, value) -> str | None:
+    """The calendar day of an ISO date or date-time in the project's own zone (growth.json timezone). A value with a zone
+    ("...Z", "+00:00") is converted; a date or a time with no zone already is in the project's day. None if it is not ISO."""
+    v = str(value or "").strip()
+    try:
+        if len(v) <= 10:
+            return dt.date.fromisoformat(v).isoformat()
+        stamp = dt.datetime.fromisoformat(v.replace("Z", "+00:00").replace("z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is not None:
+        from zoneinfo import ZoneInfo
+        try:
+            zone = ZoneInfo(ctx.cfg.get("timezone") or "UTC")
+        except Exception:  # noqa: BLE001  an unknown zone name: judge on UTC rather than crash
+            zone = ZoneInfo("UTC")
+        stamp = stamp.astimezone(zone)
+    return stamp.date().isoformat()
+
+
+def _same_day(ctx, modified, shown) -> bool:
+    """dateModified and the shown date are the same calendar day in the project's zone. A value that is not ISO falls back to
+    the old comparison of the first ten characters."""
+    a, b = _day_in_project(ctx, modified), _day_in_project(ctx, shown)
+    if a is None or b is None:
+        return str(modified).startswith(str(shown)[:10])
+    return a == b
+
+
 @check("geo.updated", "12", types=("money", "hub", "post", "core"), what="a visible 'Updated' date with the publisher, true and equal to dateModified", needs="live")
 def updated(ctx):
     root = ctx.root()
@@ -110,7 +140,7 @@ def updated(ctx):
     mods = [n.get("dateModified") for n in domx.jsonld(root) if n.get("dateModified")]
     if not mods:
         probs.append("no dateModified in the structured data")
-    elif not str(mods[0]).startswith(t.get("datetime")[:10]):
+    elif not _same_day(ctx, mods[0], t.get("datetime")):
         probs.append(f"dateModified {mods[0]} differs from the shown {t.get('datetime')}")
     ctx.verdict(probs, f"updated {t.get('datetime')} shown with publisher, equal to dateModified", "fix the date as listed (rules 12, 36b)")
 
@@ -636,8 +666,19 @@ def box_numbers(ctx):
         rest = text_without_node(ctx, order.index(b))          # the page's text without THIS box only: a copy of its number in the prose still counts
         for num in {x.rstrip(".,") if not x.endswith("%") else x for x in re.findall(r"\b\d[\d,.]*%?", bt)}:
             if num not in rest:
-                probs.append(f"'{num}' only in a box")
-    ctx.verdict(sorted(set(probs)), "box numbers are all in the text", "keep the number and state it in the text too, with its source; never delete a true, approved number to pass this check (rule 10)")
+                probs.append(f"'{num}' only in a box" + (" (approved claim: keep it)" if approved_claim(ctx, num) else ""))
+    ctx.verdict(sorted(set(probs)), "box numbers are all in the text",
+                "state this number once in the page's own text too (keep the proof in the box), with its source; never delete a true, approved number to pass this check (rule 10)")
+
+
+def approved_claim(ctx, num: str) -> bool:
+    """Is this number written in the project's own claims (BRAND.md lines that are not 'never' lines, growth.json research.own_claims)?
+    Then the box is right and the page text is what is missing."""
+    own = ctx.cache.get("own_claims_text")
+    if own is None:
+        own = ctx.cache["own_claims_text"] = fact_sources_mod.own_claims_text(ctx.project, None, ctx.cfg)
+    digits = num.replace(",", "")
+    return bool(own) and bool(re.search(rf"(?<![\d.]){re.escape(digits)}(?![\d])", own))
 
 
 @check("icons.no-emoji", "57", what="no emoji in the interface or tables", needs="live")
