@@ -152,7 +152,8 @@ class Ctx:
         f = (self.cfg.get("features") or {}).get(name)
         if not f:
             raise Skip(f"feature '{name}' is off in growth.json (features.{name})")
-        return f if isinstance(f, dict) else {}
+        from .design import feature_names          # the site's own names, learned into design.json (#58), under growth.json's
+        return feature_names(self, name)
 
     def ok(self, what):
         self.lines.append(Line("OK", self._cur.rule, self._cur.cid, what))
@@ -627,7 +628,20 @@ def run_check(ctx: Ctx, c: Check):
         elif exc:
             for ln in fails:
                 ln.what += f" (design exception not used: {exc[1]})"
+    # The kit's own house components (the numbered FAQ box, the ask cards, the full house-feature set) are recommendations
+    # on a site with its own design: their FAIL prints as a WARN with the how-to, unless the project builds with the kit's
+    # component library (growth.json house_components: true). A line saying the check could not run stays a FAIL (#58).
+    if c.cid in HOUSE_COMPONENTS and ctx.cfg.get("house_components") is not True:
+        import approvals
+        for ln in ctx.lines[n:]:
+            if ln.level == "FAIL" and not ln.what.startswith(approvals.NEVER_EXCUSED_LINES):
+                ln.level = "WARN"
+                ln.what = f"kit house component, a recommendation on this site: {ln.what}"
+                ln.fix = (ln.fix + "; " if ln.fix else "") + "growth.json house_components: true makes it required"
     ctx._cur = None
+
+
+HOUSE_COMPONENTS = frozenset({"faq.box", "faq.ask-card", "post.ask-card", "house.features"})
 
 
 def short(s, n=90):

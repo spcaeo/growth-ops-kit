@@ -94,6 +94,13 @@ type also keeps the shared header, footer and breadcrumbs (rules 43, 50, 51, 140
 buttons on emails, phones and shown URLs (131), the one Organization node (150), call-to-action events (133) and the
 technical SEO check (36d).
 
+**On a site with its own design (#58).** The gate finds each part of a page by meaning first (landmarks, schema.org,
+`<time>`), then by the site's own names, learned by `growth design learn` and confirmed by the owner into `design.json`
+(step A7c). The kit's own components (the numbered FAQ box, the ask cards, and the full house-feature set of rule 156)
+are recommendations on such a site: their checks print WARN with the how-to. A project built with the kit's component
+library sets `house_components: true` in growth.json, and then they FAIL when missing. The checks of meaning (alt text,
+the FAQ equal to its structured data, the updated date, the one booking path, a table's source line) FAIL on every site.
+
 **Money page** (a service page, the home page, pricing, the booking page)
 - [ ] First screen answers the question in one quotable 40 to 60 word passage (18, 36b); split hero at desktop (147)
 - [ ] The page's own interactive element, with its state in the URL (02-owner-rules "Money pages are unique"; 79)

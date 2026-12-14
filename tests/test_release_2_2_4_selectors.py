@@ -26,7 +26,9 @@ def test_takeaways_uses_the_innermost_box_not_the_page_wrapper():
 def test_ask_card_counts_only_the_card_not_links_with_the_class_ask():
     html = page("<div class='ask-card'><p>Help</p></div>" + "".join("<a class='ask' href='/x'>go</a>" for _ in range(10)))
     assert line(html, "post.ask-card").level == "OK"
-    assert line(page("<div class='ask-card'></div><div class='next-step'></div>"), "post.ask-card").level == "FAIL"
+    kit_parts = {"conversion_path": "/contact", "cta": {"contact_path": "/contact"}, "house_components": True}   # a kit house component: required only on opt-in (#58)
+    assert line(page("<div class='ask-card'></div><div class='next-step'></div>"), "post.ask-card", kit_parts).level == "FAIL"
+    assert line(page("<div class='ask-card'></div><div class='next-step'></div>"), "post.ask-card").level == "WARN"
 
 
 FORM = "<form method='get' action='{a}'><input type='email' name='e'><button>Go</button></form>"
