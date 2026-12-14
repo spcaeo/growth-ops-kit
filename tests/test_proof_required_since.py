@@ -47,7 +47,7 @@ def test_steps_with_other_labels_are_ordered_by_one_rule_not_by_list_position(tm
     assert ctx.lines[0].level == "FAIL" and "step 4 still todo" in ctx.lines[0].what
 
 
-def test_order_steps_puts_a_late_labelled_step_in_place_and_an_unlabelled_one_after_its_neighbour():
+def test_order_steps_orders_by_label_and_keeps_an_unlabelled_step_after_the_labelled_one_before_it():
     from gatelib.c_evidence import order_steps
     steps = [{"n": 1, "what": "Step 1. a"}, {"n": 2, "what": "Plan."}, {"n": 3, "what": "Step 2. b"}, {"n": 4, "what": "Step 1a. late"}]
-    assert [s["n"] for s in order_steps(steps)] == [1, 4, 2, 3]
+    assert [s["n"] for s in order_steps(steps)] == [1, 2, 4, 3]
