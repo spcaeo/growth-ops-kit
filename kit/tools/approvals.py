@@ -277,14 +277,16 @@ def scope_text(e: dict) -> str:
 
 
 def project_wide(cid: str) -> bool:
-    """True when the registered check `cid` reads the whole project or the site's code (needs repo, project, nextjs), not the one
-    served page. An unknown id is not asked about (the registry may not be loaded)."""
+    """True when the registered check `cid` judges the whole project or the site's code, not the page being checked: it needs repo,
+    project or nextjs AND runs for every page type (repo.file-size, css.scroll-padding). A check that needs the served page, or that runs
+    only for some page types (cta.glow), judges the page it is run on. An unknown id is not asked about (the registry may not be loaded)."""
     try:
         from gatelib import CHECKS
+        from gatelib.core import ALL
         c = CHECKS.get(cid)
     except Exception:  # noqa: BLE001
         return False
-    return bool(c and c.needs != "live")
+    return bool(c and c.needs != "live" and tuple(c.types) == tuple(ALL))
 
 
 def exception_problem(e: dict, approved_on: dt.date) -> str | None:
