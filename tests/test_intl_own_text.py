@@ -152,8 +152,9 @@ def test_own_copy_ignores_the_locale_twin_but_flags_the_page_that_copies(tmp_pat
     assert c.lines[-1].level == "OK", c.lines[-1].what
 
 
-def test_the_localize_job_asks_for_country_content_and_runs_the_text_check():
+def test_the_localize_job_asks_for_country_content_and_runs_the_text_check(monkeypatch):
     import work
+    monkeypatch.setattr(work, "_copy_line", lambda j: "")      # no project folder here
     j = {"id": 7, "kind": "localize", "locale": "en-CA", "page": "/pricing", "page_type": "money", "page_key": "pricing", "kit": "build", "way": "page",
          "runner": "agent:build", "needs_info": [], "resource": "none", "lease_until": "x", "task": None, "why": ""}
     out = work.describe(j)
