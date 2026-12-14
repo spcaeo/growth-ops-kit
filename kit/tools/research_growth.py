@@ -21,7 +21,9 @@ FAIL (problems):
     filler under the kept heading, or one line of its keywords, or text copied from another section counts for almost nothing, and
     under 15% of the section's own words is name only. A draft section gives each live section at most what it still needs and
     passes the rest on, so an honest merge of two sections under one heading keeps both. A Cuts row with a real data reason allows a shorter version, but never under a quarter of the live words, and never with a
-    count the research record contradicts ('0 impressions' for a section whose searches show 1,400);
+    count the research record contradicts ('0 impressions' for a section whose searches show 1,400). A section in the grey zone
+    (its text holds some but not all of the live section's own words, so a rewrite in new words cannot be told from padding) fails
+    only when it is shorter than the live section; at the live section's length or more it is a warning, "check by reading";
   - the draft has more than 20% fewer words than the live page AND is under the low end of the winning range;
   - a live section left out with no data reason: the brief's "Cuts" table (section | words | reason | data) names it with a real
     data reason. A real one is a number with its unit (0 impressions in 90 days), "said again in section N" naming a real section of
@@ -30,7 +32,9 @@ FAIL (problems):
 Notes only: a draft below the live page but inside the winning range; no live copy to compare with; no winning range known; an
 earning section shortened on a shape that is short by nature.
 Warnings: more than half of the draft's H2s are questions (an FAQ section's own questions do not count; a help article is exempt);
-a new page (no live copy) under the low end of the winning range.
+a new page (no live copy) under the low end of the winning range; "check by reading": an earning section rewritten in new words that
+the word count cannot match with certainty (a draft section of its own with some of its own words, at the live length or more, and
+at least a quarter of the live words counted as its text). It counts as kept; a person reads it to confirm it is not padding.
 
 The live page is read from research/old-version/ (the largest .md, .html or .txt file), else from archive/pages/<page>/*-before/page.html.
 """
@@ -572,6 +576,38 @@ def share_out(lsecs: list[Section], dsecs: list[Section], homes: list[tuple], ho
     return credit
 
 
+def rewritten_home(lsecs: list[Section], dsecs: list[Section], homes: list[tuple], own: list[set], skip: dict) -> None:
+    """An earning live section with no home (no heading, Moved row or 40% of its own words) may be rewritten in new words under a new
+    heading. The draft section no other live section claims that holds the most of its text becomes its home, when that section is at
+    least as long as the live one and at least a quarter of the live words count as its text: the check then asks a person to read it
+    (check_by_reading) instead of calling it gone. Not for a section sent elsewhere (`skip`: another page, or a Moved row naming a
+    section the draft does not have, whose own message says so). Changes `homes` in place."""
+    taken = {j for h in homes for j in h[1] | h[2]}
+    for i, s in enumerate(lsecs):
+        mine, strong, weak, by_row, via_row = homes[i]
+        if i in skip or not mine or strong or weak:
+            continue
+        best = None
+        for j, d in enumerate(dsecs):
+            f = None if j in taken else holds(own[i], s, d)
+            if f and d.words >= s.words and d.words * f >= FLOOR_SHARE * s.words and (best is None or f > best[0]):
+                best = (f, j)
+        if best:
+            taken.add(best[1])
+            homes[i] = (mine, strong, {best[1]}, by_row | {best[1]}, via_row)
+
+
+def check_by_reading(s: Section, own: set, ds: list[Section], dsets: list[set]) -> str:
+    """The warning for an earning section in the grey zone: the words cannot tell a rewrite in new words from padding."""
+    dw = sum(d.words for d in ds)
+    got = len(own & set().union(*dsets)) / len(own) if own and dsets else 0.0
+    where_to = ", ".join(f"'{d.head}'" for d in ds[:3])
+    return (f"check by reading: the live page's section '{s.head}' ({n(s.words)} words, earns searches) is in the draft as {where_to} "
+            f"({n(dw)} words, {got:.0%} of the live section's own words): it looks rewritten in new words, and counting words cannot tell "
+            "that from padding. A person reads it and confirms it still covers what the live section covered (its facts, steps and "
+            "examples); if it is padding, write it again from the live section's facts")
+
+
 def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[str], list[str], str]:
     """(problems, notes, warnings, the one plain line) of page-draft.md against the live page and the winning range."""
     folder = Path(folder)
@@ -614,7 +650,7 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
     common = topic_words(ltext, draft_text, lsecs)
     own_page = next((str(r.get("page") or "") for r in records(folder) if r.get("page")), "")
     cuts, moved = cuts_table(folder), moved_table(folder)
-    homes, bad_moves, away = [], {}, {}
+    homes, bad_moves, away, no_target = [], {}, {}, set()          # no_target: a Moved row names a section the draft does not have
     for i, s in enumerate(lsecs):
         mine = [q for q in qs if answers(q["query"], s.heads, s.body)]
         strong = {j for j, d in enumerate(dsecs) if heading_overlap(s.head, d.head, common) >= OVERLAP or any(answers_head(q["query"], d.head, common) for q in mine)}
@@ -630,9 +666,17 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
             strong |= set(js)
             if why:
                 bad_moves[i] = f"the brief's Moved table sends it to '{row['draft']}', but {why}"
+                if why.startswith("the draft has no section called"):
+                    no_target.add(i)
         homes.append((mine, strong, weak - strong, by_row, via_row))
+    rewritten_home(lsecs, dsecs, homes, own, away | dict.fromkeys(no_target))
     credit = share_out(lsecs, dsecs, homes, lambda i, j: holds(own[i], lsecs[i], dsecs[j]))
-    earning = kept = name_only = good_cuts = gone_away = 0
+    claimants: dict[int, set] = {}
+    for i, h in enumerate(homes):
+        if h[0] and i not in away:
+            for j in h[1] | h[2]:
+                claimants.setdefault(j, set()).add(i)
+    earning = kept = name_only = good_cuts = gone_away = to_read = 0
     unaccounted, told = [], []                    # told: Cuts rows a problem already names
     for i, s in enumerate(lsecs):
         mine, strong, weak, by_row, via_row = homes[i]
@@ -661,10 +705,17 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                                 "put it back, deeper; it cannot be cut (a Cuts row does not excuse it): only the owner can decide to drop it")
                 continue
             got = credit.get(i, 0.0)
-            if got >= KEEP_SHARE * s.words:
-                kept += 1
-                continue
+            solo = [j for j in sorted(strong | weak) if claimants.get(j) == {i}]      # a merge's text is shared by design: not judged here
+            fs = [f for f in (holds(own[i], s, dsecs[j]) for j in solo) if f is not None]
+            grey = bool(fs) and 0 < max(fs) < 1          # some of its own words, not all: a rewrite in new words or padding, words cannot tell
+            dw = sum(dsecs[j].words for j in strong | weak)
             where_to = ", ".join(f"'{dsecs[j].head}'" for j in sorted(strong | weak)[:3])
+            if got >= KEEP_SHARE * s.words or (grey and not clash and dw >= s.words and got >= FLOOR_SHARE * s.words):
+                kept += 1
+                if grey:
+                    to_read += 1
+                    warns.append(check_by_reading(s, own[i], [dsecs[j] for j in sorted(strong | weak)], [dsets[j] for j in sorted(strong | weak)]))
+                continue
             short = f"kept in name only: live {n(s.words)} words -> draft {n(round(got))} (in {where_to})"
             if via_row:
                 short += (f"; the brief's Moved table sends it to {', '.join(repr(dsecs[j].head) for j in sorted(via_row))}, but only about "
@@ -688,6 +739,14 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                                 f"words ({n(round(FLOOR_SHARE * s.words))}) for a section that earns searches. Keep at least that, with its steps, examples "
                                 "and facts. To take it off this page, give the address of the page that now holds it in the brief's Moved table "
                                 "(live section | /its-page/), or ask the owner to decide")
+            elif grey and dw < s.words:
+                name_only += 1
+                told.append(row)
+                why = f" ({clash_txt})" if clash else f" (its Cuts row has no data reason: {REASON_HELP})" if row else ""
+                problems.append(f"the live page's section '{s.head}' earns searches ({top}) but is {short}{why}: it is shorter than the live section "
+                                f"({n(dw)} words against {n(s.words)}) and only part of it can be matched to the live section's text. Give it the depth "
+                                "of the live section (its facts, steps and examples, in your words), or record a real cut in the brief's Cuts table "
+                                "with a data reason")
             else:
                 name_only += 1
                 told.append(row)
@@ -741,7 +800,8 @@ def depth_kept_report(folder, cfg: dict | None = None) -> tuple[list[str], list[
                      "(growth research search <path> --key K fills the record from the page tracker)")
     line = (f"growth: live {n(lwords)} words -> draft {n(dwords)} ({rng_txt}); {kept} of {earning} earning sections kept"
             + (f", {gone_away} moved to another page" if gone_away else "")
-            + (f" ({name_only} in name only)" if name_only else "") + "; "
+            + (f" ({', '.join(x for x in (f'{to_read} to check by reading' if to_read else '', f'{name_only} in name only' if name_only else '') if x)})"
+               if to_read or name_only else "") + "; "
             f"{good_cuts} cut{'s' if good_cuts != 1 else ''} with reasons; {qline}")
     return problems, notes, warns, line
 
