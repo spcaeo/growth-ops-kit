@@ -106,7 +106,9 @@ A buyer type the profiles miss goes back into `ICP.md` for the owner to confirm,
      graph (`growth link_graph page <path>`: every link in and out by zone, with anchors and the page's real Search
      Console queries next to them; playbook [link-graph](link-graph.md)). After the release, run
      `growth link_graph update <path>` (and on each page that got a new link) so the graph and its before and after
-     are current.
+     are current. Write each planned link as a row with its anchor type (exact, partial, contextual, long-tail) and the
+     sentence it sits in, and list "Not added, and why" for a source with no sentence that supports a link (playbook
+     [internal-linking](internal-linking.md) part E).
 
 ### G. The page we will build
 27. The hook: two or three options, one sentence each, and why each beats the competitors' first screens.

@@ -13,3 +13,8 @@ already runs the machine checks below (`growth research editor` and `growth rese
 6. **The changes sweep is done and each change is handled.** `research/stage-6b-changes-sweep.md` says `Status: done`; every change found (a court ruling, a regulator's order, an attorney general's opinion, a new law) has a saved primary text and a place in the draft, or a reason it does not apply.
 7. **Legal or regulated claims come only from saved primary texts.** Not from a forum, a rival's blog or memory. Say what was not checked.
 8. **Would a human editor flag this in ten minutes?** Read it once, fast, as a stranger: anything that makes you stop (a claim with no source, two dates, the same thing said twice, a page that just ends) is a finding.
+9. **Links: what only a reader can judge.** `growth research reader` already ran `growth research anchors` (fragments, "our guide covers" wording, words that share nothing with the target, a kind of page the target is not). Read each internal link with its sentence and its page:
+   - Does the sentence need this link? A link added to fill a linking matrix, or in a one-line card, is forced: remove it and write "Not added, and why" in the link plan.
+   - Does the target deliver what the words promise? Open it. "Independent code review" must not open our consulting page; "PHP Rivet developers" must not open a general PHP hiring page.
+   - Is the anchor the offering, or a detail of it? Link "SaaS development services", not "subscription products"; "CRM development", not "custom CRMs".
+   - Do two pages of the cluster use the same words for the same target? Keep the exact words on one and vary the rest (exact, partial, contextual, long-tail).

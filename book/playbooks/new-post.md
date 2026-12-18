@@ -51,7 +51,9 @@ the next edit. Nothing goes to the owner until `growth ready` says READY.
 4. **FAQ (optional).** A FAQ section with one heading per question becomes FAQ structured data. The answers must be the
    visible text of the page (rule 96); never the same question twice.
 5. **Links** ([internal-linking](internal-linking.md)): a link up to the cluster's main page, two or three links to
-   sibling posts of the same cluster, and the ask. Link from sentences that already talk about the target (rule 89).
+   sibling posts of the same cluster (in a small cluster, every other post), and the ask. Link from sentences that already
+   talk about the target (rule 89), with words that name the page: no fragment, no "our guide covers" wording
+   ([internal-linking](internal-linking.md) part E). Run `growth research anchors <page folder>` on the draft.
    A link to a post that is not live yet shows as plain text until it is, so check the order things go live in.
    **Pick Read next by hand when the category is broad** (rule 54). An automatic pick by category sends a narrow guide's
    readers to unrelated posts (a data-migration guide once showed a charity CRM post and an automation post). Set the
