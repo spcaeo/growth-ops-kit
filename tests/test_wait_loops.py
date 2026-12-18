@@ -1,8 +1,11 @@
 """Issue #69: a wait loop on `pgrep -f <pattern>` matches its own command line and never ends. The Stop-hook guard
 kit/tools/wait_loops.py flags it; a loop that waits on a pid or a done-file is not flagged."""
 import json
+import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -69,9 +72,16 @@ def user(text, ts=None):
 
 
 BAD = 'while pgrep -f "ci-checks.sh all" >/dev/null; do sleep 8; done'
+# the way Claude Code runs a Bash command: zsh -c ... eval '<command>', each single quote of it written '"'"'
+RUNNING = [("41", "/bin/zsh -c source /x/snapshot.sh 2>/dev/null || true && eval '" + BAD.replace("'", "'\"'\"'") + "' < /dev/null && pwd -P >| /tmp/cwd")]
 
 
-def test_a_transcript_with_such_a_loop_is_flagged_and_a_pid_loop_is_not(tmp_path, capsys):
+@pytest.fixture
+def still_running(monkeypatch):
+    monkeypatch.setattr(wl, "shell_processes", lambda: RUNNING)
+
+
+def test_a_transcript_with_such_a_loop_is_flagged_and_a_pid_loop_is_not(tmp_path, capsys, still_running):
     t = tmp_path / "t.jsonl"
     t.write_text("\n".join(line(e) for e in [user("go"), bash("ls"), bash(BAD)]))
     assert wl.main(["--transcript", str(t)]) == 1 and "ci-checks.sh all" in capsys.readouterr().out
@@ -104,7 +114,7 @@ def real_layout(tmp_path, main_entries, helpers):
 T0, T1, T2 = "2026-12-14T05:00:00.000Z", "2026-12-14T05:10:00.000Z", "2026-12-14T05:20:00.000Z"
 
 
-def test_a_helpers_loop_in_its_own_transcript_file_is_flagged(tmp_path, capsys):
+def test_a_helpers_loop_in_its_own_transcript_file_is_flagged(tmp_path, capsys, still_running):
     t = real_layout(tmp_path, [user("go", T0), bash("ls", T1)], {"build-1": [bash(BAD, T1)], "other-2": [bash("ls", T1)]})
     assert wl.problems(wl.bash_commands(str(t)))                                    # the main file holds no loop at all
     assert wl.main(["--transcript", str(t)]) == 1 and "ci-checks.sh all" in capsys.readouterr().out
@@ -165,12 +175,70 @@ def test_a_real_loop_next_to_or_inside_such_commands_is_still_flagged(cmd):
     assert wl.problems([cmd]), cmd
 
 
-def test_hook_input_on_stdin_and_a_missing_transcript(tmp_path):
+# ---- #139: a loop counts only while its shell runs
+def test_a_loop_the_lead_already_stopped_does_not_block_the_stop(tmp_path, capsys, monkeypatch):
+    t = real_layout(tmp_path, [user("go", T0), bash("kill 41", T2)], {"build-1": [bash(BAD, T1)]})
+    monkeypatch.setattr(wl, "shell_processes", lambda: RUNNING)
+    assert wl.main(["--transcript", str(t)]) == 1 and "runs now as pid 41" in capsys.readouterr().out
+    monkeypatch.setattr(wl, "shell_processes", lambda: [("77", "/bin/zsh -c eval 'ls'")])
+    assert wl.main(["--transcript", str(t)]) == 0
+    out = capsys.readouterr().out
+    assert "stopped earlier" in out and "ci-checks.sh all" in out and "can never end" not in out
+
+
+def test_one_stopped_loop_does_not_hide_another_that_runs(tmp_path, capsys, monkeypatch):
+    t = tmp_path / "t.jsonl"
+    t.write_text("\n".join(line(e) for e in [user("go"), bash("until ! pgrep -f 'vite build'; do sleep 2; done"), bash(BAD)]))
+    monkeypatch.setattr(wl, "shell_processes", lambda: RUNNING)
+    assert wl.main(["--transcript", str(t)]) == 1
+    out = capsys.readouterr().out
+    assert [l for l in out.splitlines() if "ci-checks.sh all" in l and "can never end" in l]
+    assert [l for l in out.splitlines() if "vite build" in l and l.startswith("stopped earlier")]
+
+
+def test_every_loop_counts_when_the_process_list_cannot_be_read(tmp_path, monkeypatch):
     t = tmp_path / "t.jsonl"
     t.write_text("\n".join(line(e) for e in [user("go"), bash(BAD)]))
+    monkeypatch.setattr(wl.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no ps")))
+    assert wl.shell_processes() is None and wl.main(["--transcript", str(t)]) == 1
+
+
+@pytest.mark.parametrize("cmd", [
+    BAD,
+    "until ! pgrep -f 'ci-checks.sh all' >/dev/null; do sleep 8; done",
+    "cd /x && while [ -n \"$(pgrep -f run-tests)\" ]; do sleep 3; done",
+    "while ps aux | grep -q ci-checks.sh; do sleep 5; done",
+    "echo start\nwhile pgrep -f \"ci-checks.sh all\" >/dev/null\ndo sleep 8\ndone",
+])
+def test_a_running_loop_is_found_however_the_shell_quotes_it(cmd):
+    (_, text), = wl.loop_texts(cmd)
+    evald = "/bin/zsh -c eval '" + cmd.replace("'", "'\"'\"'") + "' < /dev/null"
+    assert wl.running(text, [("9", evald)]) == ["9"] and wl.running(text, [("9", "bash -c " + cmd)]) == ["9"]
+    assert wl.running(text, [("9", "/bin/zsh -c eval 'ls'")]) == []
+
+
+def test_only_shells_are_read_not_a_program_whose_arguments_mention_the_loop(monkeypatch):
+    out = f"  1 /usr/bin/claude -p {BAD}\n 41 -zsh -c {BAD}\n 42 /bin/bash -c {BAD}\n 43 (sleep)\n"
+    monkeypatch.setattr(wl.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, out, ""))
+    assert [p for p, _ in wl.shell_processes()] == ["41", "42"]
+
+
+def test_hook_input_on_stdin_with_a_real_loop_running_then_stopped(tmp_path):
+    cmd = f'while pgrep -f "zz-{os.getpid()} build" >/dev/null || true; do sleep 1; done'
+    t = tmp_path / "t.jsonl"
+    t.write_text("\n".join(line(e) for e in [user("go"), bash(cmd)]))
     run = lambda payload: subprocess.run([sys.executable, str(ROOT / "growth"), "wait_loops"], input=payload, capture_output=True, text=True)  # noqa: E731
-    r = run(json.dumps({"transcript_path": str(t)}))
-    assert r.returncode == 1 and "can never end" in r.stdout
+    hook = json.dumps({"transcript_path": str(t)})
+    loop = subprocess.Popen(["bash", "-c", cmd], start_new_session=True)
+    try:
+        time.sleep(0.3)
+        r = run(hook)
+        assert r.returncode == 1 and "can never end" in r.stdout and f"pid {loop.pid}" in r.stdout, r.stdout + r.stderr
+    finally:
+        os.killpg(loop.pid, signal.SIGKILL)
+        loop.wait()
+    r = run(hook)
+    assert r.returncode == 0 and "stopped earlier" in r.stdout
     assert run(json.dumps({"transcript_path": str(tmp_path / "none.jsonl")})).returncode == 0
     assert run("not json").returncode == 0
 

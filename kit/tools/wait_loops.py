@@ -7,7 +7,10 @@ never ends. Thirty-three of them ran for 7 to 18 hours on a real project after t
 
 Reads the hook input (JSON on stdin, with transcript_path), looks at every Bash and Monitor command run since the last
 message from the owner, and prints each loop (`while` or `until`) whose test is `pgrep -f` (or `pgrep --full`) or a
-`ps ... | grep` on a pattern. Exits 1 when it printed any, 0 otherwise. kit/hooks/stop_hook.sh turns that into a blocked stop.
+`ps ... | grep` on a pattern, as long as that loop is still running (its text is in the command line of a shell in
+`ps -axo pid,command`; the message names the pid). A loop that has ended or was stopped gets one "stopped earlier" line and
+does not count, so the stop is not blocked again for a loop the lead already killed (issue #139). When `ps` cannot be read
+every loop counts. Exits 1 when a running loop was found, 0 otherwise. kit/hooks/stop_hook.sh turns that into a blocked stop.
 A pattern written as `[c]i-checks` does not match its own command line, so that form passes; so does `grep -v grep`.
 
 Claude Code keeps each helper's transcript in its own file, <transcript folder>/<session id>/subagents/agent-*.jsonl, and
@@ -16,12 +19,13 @@ talks about a loop (a git commit message, an echo, this tool's own --command) is
 
   growth wait_loops < hook_input.json
   growth wait_loops --transcript <path.jsonl>
-  growth wait_loops --command 'while pgrep -f x; do sleep 1; done'
+  growth wait_loops --command 'while pgrep -f x; do sleep 1; done'      (judges the text only, whether it runs or not)
 """
 from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -122,17 +126,49 @@ def mask_inert(command: str) -> str:
     return "".join(out)
 
 
-def loops(command: str) -> list[str]:
-    """The patterns that loops of this shell command wait on with `pgrep -f` or `ps | grep` (each is a loop that can never end)."""
+def loop_texts(command: str) -> list[tuple[str, str]]:
+    """(pattern, the loop's own text up to the end of its test) for each loop of this shell command that waits on `pgrep -f` or
+    `ps | grep` (each is a loop that can never end)."""
     command = mask_inert(command)
-    found = [m.group("pat").strip("\"'") for m in LOOP.finditer(command) if not SELF_SAFE.match(m.group("pat"))]
+    found = [(m.group("pat").strip("\"'"), m.group(0)) for m in LOOP.finditer(command) if not SELF_SAFE.match(m.group("pat"))]
     for m in PSLOOP.finditer(command):
         test = m.group("test")
         if re.search(r"grep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*v[A-Za-z]*\s+[\"']?grep", test):     # `grep -v grep` drops the lines that hold the pattern
             continue
-        found += [g.group("pat").strip("\"'") for g in GREP.finditer(test)
+        found += [(g.group("pat").strip("\"'"), m.group(0)) for g in GREP.finditer(test)
                   if "v" not in g.group("flags").replace("-", "") and not SELF_SAFE.match(g.group("pat"))]
     return found
+
+
+def loops(command: str) -> list[str]:
+    """The patterns of loop_texts()."""
+    return [pat for pat, _ in loop_texts(command)]
+
+
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "ssh"}
+
+
+def shell_processes() -> list[tuple[str, str]] | None:
+    """(pid, command line) of every shell running now; None when `ps` cannot be read."""
+    try:
+        r = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    rows = [l.strip().split(None, 1) for l in r.stdout.splitlines()]
+    return [(x[0], x[1]) for x in rows if len(x) == 2 and x[1].split()[0].rsplit("/", 1)[-1].lstrip("-") in SHELLS]
+
+
+def _bare(s: str) -> str:
+    """Text without quotes, backslashes and spaces: a shell that runs a command through eval writes its quotes another way."""
+    return re.sub(r"[\s'\"\\]", "", s)
+
+
+def running(text: str, procs) -> list[str]:
+    """The pids of the shells whose command line holds this loop's text."""
+    want = _bare(text)
+    return [pid for pid, line in procs if want in _bare(line)]
 
 
 def _when(e):
@@ -174,20 +210,32 @@ def bash_commands(transcript) -> list[str]:
     return cmds
 
 
-def problems(commands) -> list[str]:
-    out, seen = [], set()
+def problems(commands, procs=None) -> list[str]:
+    """One message per pattern. procs: the shells running now (shell_processes()); given, only a loop that still runs counts."""
+    return judge(commands, procs)[0]
+
+
+def judge(commands, procs=None) -> tuple[list[str], list[str]]:
+    """(problems, the patterns of loops that no longer run)."""
+    found: dict[str, list[str]] = {}
     for c in commands:
-        for pat in loops(c):
-            if pat not in seen:
-                seen.add(pat)
-                out.append(f"a wait loop on `pgrep -f \"{pat}\"` can never end: pgrep matches the loop's own command line. Fix: {FIX}")
-    return out
+        for pat, text in loop_texts(c):
+            found.setdefault(pat, []).append(text)
+    out, stopped = [], []
+    for pat, texts in found.items():
+        pids = [] if procs is None else list(dict.fromkeys(p for t in texts for p in running(t, procs)))
+        if procs is not None and not pids:
+            stopped.append(pat)
+            continue
+        now = f" It runs now as pid {', '.join(pids)}." if pids else ""
+        out.append(f"a wait loop on `pgrep -f \"{pat}\"` can never end: pgrep matches the loop's own command line.{now} Fix: {FIX}")
+    return out, stopped
 
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if "--command" in argv:
-        probs = problems([argv[argv.index("--command") + 1]])
+        probs, stopped = judge([argv[argv.index("--command") + 1]])
     else:
         if "--transcript" in argv:
             tp = argv[argv.index("--transcript") + 1]
@@ -198,9 +246,12 @@ def main(argv=None) -> int:
                 return 0
         if not tp or not Path(tp).exists():
             return 0
-        probs = problems(bash_commands(tp))
+        cmds = [c for c in bash_commands(tp) if loop_texts(c)]
+        probs, stopped = judge(cmds, shell_processes()) if cmds else ([], [])
     for p in probs:
         print(p)
+    for pat in stopped:
+        print(f"stopped earlier: the wait loop on `pgrep -f \"{pat}\"` is not running any more, nothing to do")
     return 1 if probs else 0
 
 
