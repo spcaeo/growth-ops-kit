@@ -231,6 +231,7 @@ def test_a_script_written_again_with_a_good_loop_does_not_block():
     procs = [("9", "bash /tmp/wa.sh 77")]
     assert wl.problems([bad], procs) and wl.problems([good, bad], procs)
     assert wl.problems([bad, good], procs) == []
+    assert wl.problems([bad, good.replace("cat > ", "cat >> ")], procs)          # added to the end: the bad loop is still in the file
     assert wl.problems([bad], [("9", "bash /other/wa.sh")]) == [] and wl.problems([bad], [("9", "bash wa.sh")])
 
 

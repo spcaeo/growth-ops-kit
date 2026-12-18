@@ -166,16 +166,16 @@ def _bare(s: str) -> str:
 
 
 # cat > wait.sh <<'EOF'   or   cat <<'EOF' > wait.sh   or   tee wait.sh <<'EOF': the file that a heredoc is written to
-TO_FILE = re.compile(r"(?:>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"'<>|;&]+)")
+TO_FILE = re.compile(r"(>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"'<>|;&]+)")
 
 
-def written(command: str) -> list[tuple[str, str]]:
-    """(file, text) of each heredoc this command writes to a file, in order. `ps` shows `bash wait.sh`, never the loop's text."""
+def written(command: str) -> list[tuple[str, str, bool]]:
+    """(file, text, added to the end of the file) of each heredoc this command writes to a file, in order. `ps` shows `bash wait.sh`, never the loop's text."""
     out = []
     for m in HEREDOC.finditer(command):
         start = command.rfind("\n", 0, m.start()) + 1
         end = command.find("\n", m.end())
-        out += [(f, command[m.end():_skip_heredoc(command, m)]) for f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
+        out += [(f, command[m.end():_skip_heredoc(command, m)], op == ">>" or op.endswith("-a")) for op, f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
     return out
 
 
@@ -183,11 +183,11 @@ def scripts(commands, text: str) -> list[str]:
     """The files that hold the loop now: a script written again without the loop (the fix the message asks for) no longer counts."""
     holds: dict[str, str] = {}
     for c in commands:
-        for f, body in written(c):
+        for f, body, added in written(c):
             name = f.rsplit("/", 1)[-1]
             if text in body:
                 holds[name] = f
-            elif name in holds and (f == holds[name] or "/" not in f or "/" not in holds[name]):
+            elif not added and name in holds and (f == holds[name] or "/" not in f or "/" not in holds[name]):
                 del holds[name]
     return list(holds.values())
 
