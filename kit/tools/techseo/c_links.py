@@ -5,6 +5,7 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import anchor_text
 import parallel
 
 
@@ -60,9 +61,23 @@ def run_links(p, max_links=80, check_status=True, migration=None):
     else:
         rep.ok("LNK-03", "every link has a name (text, aria-label or image alt)")
     gen = [a for a in withhref if accessible_name(a).strip().lower().rstrip(".→ ") in GENERIC]
-    if gen:
-        rep.warn("LNK-04", f"{len(gen)} generic link text, e.g. '{accessible_name(gen[0])}' -> {gen[0].get('href')}",
-                 "name what the reader gets, e.g. 'See how we price a lawn'")
+    # 3.9.0 (issue 140), the same checks as growth research anchors: a fragment anchor ("step by step", "support your app") and "our guide covers" wording in the
+    # sentence, on links inside the main copy
+    frag = [(a, anchor_text.fragment_reason(accessible_name(a), anchor_text.Target(path=p.site_path(a.get("href")))))
+            for a in internal if a not in gen and a.in_tag("main") and not a.in_tag(*CHROME) and accessible_name(a)]
+    frag = [(a, why) for a, why in frag if why]
+    said = []
+    for a in internal:
+        if a.in_tag("main") and not a.in_tag(*CHROME):
+            blk = next((n for n in a.ancestors() if n.tag in ("p", "li", "td")), None)
+            w = anchor_text.banned_wording(blk.all_text()) if blk is not None else None
+            if w and w not in said:
+                said.append(w)
+    if gen or frag or said:
+        bits = ([f"{len(gen)} generic link text, e.g. '{accessible_name(gen[0])}' -> {gen[0].get('href')}"] if gen else []) \
+            + ([f"{len(frag)} fragment anchor{'s' if len(frag) != 1 else ''}, e.g. '{accessible_name(frag[0][0])}' (it names nothing of the page)"] if frag else []) \
+            + ([f"wording that talks about a page instead of saying what is on it: '{said[0]}'"] if said else [])
+        rep.warn("LNK-04", "; ".join(bits), "name what the reader gets, e.g. 'See how we price a lawn'; put the page's subject in the sentence, never 'our guide covers ...'")
     else:
         rep.ok("LNK-04", "no 'click here' / 'read more' style anchors")
     # LNK-05 utm on internal, LNK-13 nofollow internal
