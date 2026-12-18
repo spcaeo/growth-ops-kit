@@ -225,6 +225,15 @@ def test_a_loop_written_to_a_script_file_is_found_by_the_files_name(head):
     assert wl.problems([BAD + "; cat > w2.sh <<'EOF'\nls\nEOF"], [("9", "bash w2.sh")]) == []       # the loop is not in that file
 
 
+def test_a_script_written_again_with_a_good_loop_does_not_block():
+    bad = f"cat > /tmp/wa.sh <<'EOF'\n{BAD}\nEOF\nnohup bash /tmp/wa.sh &"
+    good = "cat > /tmp/wa.sh <<'EOF'\nwhile kill -0 $1; do sleep 8; done\nEOF\nnohup bash /tmp/wa.sh 77 &"
+    procs = [("9", "bash /tmp/wa.sh 77")]
+    assert wl.problems([bad], procs) and wl.problems([good, bad], procs)
+    assert wl.problems([bad, good], procs) == []
+    assert wl.problems([bad], [("9", "bash /other/wa.sh")]) == [] and wl.problems([bad], [("9", "bash wa.sh")])
+
+
 def test_a_tab_that_ps_prints_as_an_escape_still_matches():
     (_, text), = wl.loop_texts("while\tpgrep -f ci-checks.sh; do sleep 1; done")
     assert wl.running(text, [("9", "bash -c while\\011pgrep -f ci-checks.sh; do sleep 1; done")]) == ["9"]

@@ -169,22 +169,41 @@ def _bare(s: str) -> str:
 TO_FILE = re.compile(r"(?:>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"'<>|;&]+)")
 
 
-def scripts(command: str, text: str) -> list[str]:
-    """The names of the files this command writes the loop to with a heredoc: `ps` shows `bash wait.sh`, never the loop's text."""
+def written(command: str) -> list[tuple[str, str]]:
+    """(file, text) of each heredoc this command writes to a file, in order. `ps` shows `bash wait.sh`, never the loop's text."""
     out = []
     for m in HEREDOC.finditer(command):
-        if text in command[m.end():_skip_heredoc(command, m)]:
-            start = command.rfind("\n", 0, m.start()) + 1
-            end = command.find("\n", m.end())
-            out += [f.rsplit("/", 1)[-1] for f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
+        start = command.rfind("\n", 0, m.start()) + 1
+        end = command.find("\n", m.end())
+        out += [(f, command[m.end():_skip_heredoc(command, m)]) for f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
     return out
+
+
+def scripts(commands, text: str) -> list[str]:
+    """The files that hold the loop now: a script written again without the loop (the fix the message asks for) no longer counts."""
+    holds: dict[str, str] = {}
+    for c in commands:
+        for f, body in written(c):
+            name = f.rsplit("/", 1)[-1]
+            if text in body:
+                holds[name] = f
+            elif name in holds and (f == holds[name] or "/" not in f or "/" not in holds[name]):
+                del holds[name]
+    return list(holds.values())
+
+
+def _runs(line: str, file: str) -> bool:
+    """The shell command line runs this script file: by name, and by the whole path when both sides give one."""
+    for m in re.finditer(r"(?:^|[\s'\"])((?:[^\s'\"]*/)?" + re.escape(file.rsplit("/", 1)[-1]) + r")(?=$|[\s;&|'\")])", line):
+        if not (m.group(1).startswith("/") and file.startswith("/")) or m.group(1) == file:
+            return True
+    return False
 
 
 def running(text: str, procs, files=()) -> list[str]:
     """The pids of the shells whose command line holds this loop's text, or runs one of the script files that hold it."""
     want = _bare(text)
-    names = [re.compile(r"(?:^|[\s/'\"])" + re.escape(f) + r"(?=$|[\s;&|'\")])") for f in files]
-    return [pid for pid, line in procs if want in _bare(line) or any(n.search(line) for n in names)]
+    return [pid for pid, line in procs if want in _bare(line) or any(_runs(line, f) for f in files)]
 
 
 def _when(e):
@@ -233,10 +252,11 @@ def problems(commands, procs=None) -> list[str]:
 
 def judge(commands, procs=None) -> tuple[list[str], list[str]]:
     """(problems, the patterns of loops that no longer run)."""
+    commands = list(commands)
     found: dict[str, list[tuple[str, list[str]]]] = {}
     for c in commands:
         for pat, text in loop_texts(c):
-            found.setdefault(pat, []).append((text, scripts(c, text)))
+            found.setdefault(pat, []).append((text, scripts(commands, text)))
     out, stopped = [], []
     for pat, texts in found.items():
         pids = [] if procs is None else list(dict.fromkeys(p for t, files in texts for p in running(t, procs, files)))
@@ -262,8 +282,8 @@ def main(argv=None) -> int:
                 return 0
         if not tp or not Path(tp).exists():
             return 0
-        cmds = [c for c in bash_commands(tp) if loop_texts(c)]
-        probs, stopped = judge(cmds, shell_processes()) if cmds else ([], [])
+        cmds = bash_commands(tp)
+        probs, stopped = judge(cmds, shell_processes()) if any(loop_texts(c) for c in cmds) else ([], [])
     for p in probs:
         print(p)
     for pat in stopped:
