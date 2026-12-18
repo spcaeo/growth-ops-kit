@@ -22,15 +22,19 @@ such as "services" or "guide"; compared as stemmed content words):
 Vary them (rule 89): a page's links should not all be exact.
 
 THE LEVELS
-  problem  a clear-cut fault: an empty, stop-word-only, generic or cut-off anchor ("click here", "step by step", "support your app"), or "our guide
-           covers ..." wording in the sentence. `growth research reader` fails on these.
-  warning  needs a person's eye: no word shared with the target's title, a promise the target is not (a review, a price, a guide, developers to hire),
-           a proper name the target never says, the same words to the same page on several pages of a cluster.
+  problem  a fault no honest page could have: an empty anchor, or one of the fixed generic phrases ("click here", "step by step", "this page", "read more",
+           "learn more", "our guide", ...) that is not the target's own name; "click ..." as an instruction; "our guide covers ..." wording in the sentence; the
+           same words going to two different pages. `growth research reader` fails on these.
+  warning  needs a person's eye: anything found by a pattern (a verb phrase such as "support your app", a clause that stops on a small word, small words only),
+           and each of them stays quiet when the anchor shares a topic word with the target's title, H1 or address; no word shared with the target's
+           title; a promise the target is not (a review, a price, a guide, developers to hire); a proper name the target never says; the same words to the
+           same page on several pages of a cluster.
   note     for information: a one-word anchor (fine when it IS the target's name), a target that is not known offline ("target not known, check by reading").
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 # ---- words ------------------------------------------------------------------------------------------------------------------
@@ -44,39 +48,57 @@ visit view find more here our full complete ultimate comprehensive detailed webs
 # words every title carries and no title is "about": they never count as a shared topic word
 NOISE = set("""service services company companies agency agencies guide guides best top complete ultimate how what why when who which page pages blog article articles post
 posts online near free new your our official home welcome""".split())
-GENERIC = {"click here", "here", "read more", "learn more", "more", "this", "this page", "this post", "this article", "this guide", "this link", "this one",
+GENERIC = {"guide", "article", "post", "blog", "resource", "resources", "tutorial", "click here", "here", "read more", "learn more", "more", "this", "this page", "this post", "this article", "this guide", "this link", "this one",
            "link", "the link", "the page", "the post", "the article", "the guide", "our page", "our post", "our article", "our guide", "our blog", "our website",
            "our site", "step by step", "see more", "see here", "find out more", "more info", "more information", "more details", "details", "continue",
            "keep reading", "read on", "read the guide", "read the article", "check it out", "check this out", "go here", "right here", "tap here", "view more",
            "click", "go", "view", "page", "website", "site", "it", "that", "here s how", "learn how", "see how", "full guide", "the full guide", "our full guide",
            "the complete guide", "our complete guide", "this blog post", "this blog", "this resource", "this checklist", "this template"}
 ENDS_OPEN = {"the", "a", "an", "of", "to", "and", "or", "with", "for", "from", "your", "our", "their", "is", "are", "that", "as", "but"}
+CLAUSE_END = {"is", "are", "for", "with", "to", "from", "at", "in", "on", "do", "does"}      # may end an anchor that is a question or a "we" clause: "what a discovery phase is", "who it is for"
+WH = {"what", "who", "how", "where", "why", "when", "which", "we", "you", "it"}
+# honest anchors that are small words or filler on purpose: menu-like phrases, and "all posts" / "view all" for an index page
+NAV_OK = re.compile(r"^(?:home|homepage|who we are|what we do|how we work|about us|about me|our work|our team|our story|our services|our process|why us|why choose us|meet the team|get in touch|"
+                    r"(?:(?:view|see|browse|read)\s+)?all(?:\s+(?:the\s+)?[\w-]+)?|(?:the\s+)?(?:latest|recent|older|newer|more)\s+(?:posts|articles|stories|news|guides|updates))$")
 STARTS_OPEN = {"and", "or", "but", "nor", "to", "of", "so", "then"}
 VERBS = set("""support grow build scale improve manage launch ship start run fix boost speed create make get hire use try find keep save protect secure
 test review audit maintain upgrade migrate move plan write design develop code deploy handle power take turn help""".split())
 DETERMINERS = {"your", "our", "the", "a", "an", "my", "their", "this", "that", "these", "those", "its"}
 FILLER_NOUNS = set("""app apps site sites website websites business businesses team teams product products project projects code idea ideas startup startups
 company software platform system systems work stack""".split())
-CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|subscribe|sign up|join)\b|^(?:get|start|try|talk|speak|contact|call|email|hire|chat|message)\s+"
-                 r"(?:a|an|the|our|us|your|to|with|started|free|now|today|in touch|me)\b|^contact\b|^get (?:a|your) (?:free )?(?:quote|estimate|proposal|consultation|demo)|^get started$|^free (?:quote|consultation|estimate|call)")
+_OBJ = r"(?:call|demo|consultation|consult|quote|meeting|appointment|session|slot|visit|trial|estimate|callback|tour|proposal|audit|walkthrough|chat|time|spot|seat|place)s?"
+# a button asks for something: it needs its object (a call, a demo, a quote). "claim management software" and "schedule maker" are page names, not buttons.
+CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|arrange|start|get|try|take)\s+(?:a|an|your|my|the|our|this)?\s*(?:free\s+|quick\s+|short\s+|30[- ]minute\s+)?" + _OBJ + r"(?:\s+(?:now|today|with us|with an expert))?$"
+                 r"|^(?:get|start)\s+(?:started|going|free|now|today)$|^(?:try|start)\s+(?:it\s+|for\s+)?free$|^(?:talk|speak|chat)\s+(?:to|with)\s+(?:an?\s+|our\s+|the\s+)?(?:expert|specialist|sales|human|team|engineer|advisor|consultant|us|someone)$"
+                 r"|^(?:contact|email|call|hire|message|text|ask)\s+(?:us|sales|me|now|an expert|our team)$|^get in touch$|^contact$|^sign[ -]?up(?:\s+(?:free|now|today|here))?$"
+                 r"|^join\s+(?:the\s+|our\s+)?(?:waitlist|waiting list|newsletter|community|list)$|^subscribe(?:\s+(?:now|today|to our newsletter|free))?$|^download\s+(?:the|our|your|a)\s+\w+$")
 
 # the wording that points at a page instead of saying what is on it (the writer talks about "our guide" instead of the subject)
+_GAP = r"(?:(?!(?:the|a|an|each|every|this|that|has|have|is|are|was|were)\b)[\w\'’-]+\s+){0,3}?"                       # up to 3 words between "our" and the page noun, and none of them an article, a determiner or a verb: "our audit the page has" is not "our page has"
+_NOUN = r"(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough|resource|breakdown|overview)"
+_VERB = r"(?:explains?|covers?|describes?|walks?|shows?|details?|outlines?|lists?|goes|breaks|answers?|compares?|gives|provides|looks|notes|says|discusses|explores|tells|teaches|helps)"
 NARRATION = [
-    re.compile(r"(?i)\bour\b(?:\s+[\w'’-]+){0,3}?\s+(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough|resource|breakdown)\s+"
-               r"(?:explains?|covers?|describes?|walks?|shows?|details?|outlines?|lists?|goes|breaks|answers?|compares?|has|gives|provides|looks)\b"),
-    re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+(?:[\w'’-]+\s+){0,2}(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough)\s+"
-               r"(?:on|to|about|for|of)\b"),
+    re.compile(r"(?i)\bour\s+" + _GAP + _NOUN + r"(?:\s+(?:on|to|about|for|of)\b(?:\s+[\w'’-]+){0,5}?)?\s+(?:" + _VERB + r"|has)\b"),
+    re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+" + _GAP + _NOUN + r"\s+(?:on|to|about|for|of)\b"),
     re.compile(r"(?i)\bcompared\s+in\s+our\b"),
-    re.compile(r"(?i)\b(?:see|read|check out|visit)\s+our\s+(?:[\w'’-]+\s+){0,2}(?:page|guide|article|post|blog post|checklist|tutorial)\b"),
+    re.compile(r"(?i)\b(?:see|read|check out|visit)\s+our\s+" + _GAP + _NOUN + r"\b"),
+    re.compile(r"(?i)\b(?:explained|covered|described|compared|listed|detailed|outlined|discussed|answered|summed up)\s+in\s+our\s+" + _GAP + _NOUN + r"\b"),
+    re.compile(r"(?i)\bas\s+our\s+" + _GAP + _NOUN + r"\s+(?:notes|says|explains|shows|describes|states|points out)\b"),
+    re.compile(r"(?i)\b(?:take\s+a\s+)?look\s+at\s+our\s+" + _GAP + _NOUN + r"\b"),
 ]
 
 
 def norm(s: str) -> str:
-    """Lower case, no markdown, no punctuation (a hyphen is a space): the form anchors are compared in."""
-    s = re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", s or "")
-    s = re.sub(r"[*_`]+", "", s).lower().replace("’", "'")
+    """Lower case, no markdown, no punctuation (a hyphen is a space): the form anchors are compared in. Any script (letters of every language stay),
+    and "C++" and "C#" stay different words from "C"."""
+    s = unicodedata.normalize("NFC", s or "")
+    s = re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"[*_`]+", "", s).lower().replace("\u2019", "'")
     s = re.sub(r"'s\b|'", "", s)
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+    s = re.sub(r"(?<=[a-z0-9])(\++)", lambda m: " plus" * len(m.group(1)) + " ", s)
+    s = re.sub(r"(?<=[a-z0-9])#", " sharp ", s)
+    s = re.sub(r"(?<![\w.])\.(?=[a-z])", " dot ", s)
+    return re.sub(r"\s+", " ", re.sub(r"[\W_]+", " ", s)).strip()
 
 
 def stem(w: str) -> str:
@@ -103,7 +125,7 @@ def words(s: str) -> list[str]:
 def topic_words(s: str, drop=NOISE) -> list[str]:
     """The stemmed content words of a text: no small words, no digits, none in `drop` (default: the words every title carries)."""
     dropped = {stem(w) for w in drop}
-    return [st for w in words(s) if w not in SMALL and not w.isdigit() and len(w) > 1 and (st := stem(w)) not in dropped]
+    return [st for w in words(s) if w not in SMALL and not w.isdigit() and (len(w) > 1 or not w.isascii()) and (st := stem(w)) not in dropped]
 
 
 def strip_site_name(title: str) -> str:
@@ -160,29 +182,48 @@ def is_cta(anchor: str) -> bool:
     return bool(CTA.search(norm(anchor)))
 
 
-def fragment_reason(anchor: str, target: Target | None = None) -> str | None:
-    """Why this anchor is a fragment or generic (a problem), or None. A word that IS the target's name ("Pricing" for a pricing page) is never one."""
+def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, str] | None:
+    """("problem" | "warning", why) when the anchor looks like a fragment, else None.
+    A PROBLEM only when no honest page could have that anchor: it is empty, or one of the fixed generic phrases ("click here", "step by step", "this page",
+    "read more", ...), or "click ..." with no page of that name. Everything found by a pattern (a verb phrase, a clause that stops on a small word, small words only,
+    filler only) is a WARNING, and stays quiet when the anchor shares a topic word with the target's title, H1 or address, or is the page's own name."""
     n = norm(anchor)
     if not n:
-        return "the anchor is empty"
+        return "problem", "the anchor is empty"
     ws = n.split()
-    named = bool(target) and n in {norm(strip_site_name(t)) for t in target.texts()}      # "About" for /about, "Home" for the home page: the page's own name
-    if all(w in SMALL for w in ws) and not named:
-        return f"'{anchor.strip()}' is only small words and says nothing about the page"
-    shared = named or bool(target and set(topic_words(anchor, drop=())) & all_target_words(target))      # "Blog" for the blog page, "Pricing" for the pricing page
-    if n in GENERIC and not shared:
-        return f"'{anchor.strip()}' is a generic link phrase: it says nothing about the page it opens"
-    if ws[0] in ("click", "tap"):
-        return f"'{anchor.strip()}' tells the reader to click instead of saying what is behind the link"
+    shown = anchor.strip()
+    caps = {t.lower() for t in re.findall(r"\b[A-Z]{2,}\b", anchor)}                          # "the US", "IT services": capitals make a small word a name
+    small = lambda w: w in SMALL and w not in caps                                          # noqa: E731
+    own = bool(target) and n in {norm(strip_site_name(t)) for t in target.texts()}           # "About" for /about, "Blog" for the blog page: the page's own name
+    topic = set(topic_words(anchor, drop=())) | {stem(w) for w in ws if w in caps}
+    filler_nouns = {stem(w) for w in FILLER_NOUNS}                                         # "app" in "support your app" and in "App Maintenance" is not a shared topic
+    shares = bool(target) and bool((topic - filler_nouns) & all_target_words(target))
+    every = {stem(w) for t in (target.texts() if target else []) for w in words(t)}
+    inside = bool(target) and bool(every) and all(stem(w) in every for w in ws)             # every word of the anchor is a word of the page's title or address
+    quiet = own or shares or inside
+    if n in GENERIC and not quiet:
+        return "problem", f"'{shown}' is a generic link phrase: it says nothing about the page it opens"
+    if re.match(r"(?:click|tap)(?:\s+(?:here|this|the|to|on|below|above|it|now|and))?\b", n) and (len(ws) == 1 or ws[1] in ("here", "this", "the", "to", "on", "below", "above", "it", "now", "and")) and not quiet:
+        return "problem", f"'{shown}' tells the reader to click instead of saying what is behind the link"
+    if quiet or NAV_OK.match(n):
+        return None
+    if all(small(w) for w in ws):
+        return "warning", f"'{shown}' is only small words and says nothing about the page"
     if ws[0] in STARTS_OPEN and len(ws) > 1 and ws[:2] != ["to", "do"]:
-        return f"'{anchor.strip()}' starts in the middle of a phrase (a fragment): link the words that name the page"
-    if ws[-1] in ENDS_OPEN and len(ws) > 1:
-        return f"'{anchor.strip()}' stops in the middle of a phrase (a fragment): link the words that name the page"
-    if len(ws) <= 4 and ws[0] in VERBS and len(ws) >= 3 and ws[1] in DETERMINERS and all(w in FILLER_NOUNS | SMALL for w in ws[2:]):
-        return f"'{anchor.strip()}' is a verb phrase that names nothing of the page: link the offering's own name"
-    if not shared and all(w in SMALL or w in FILLER for w in ws):
-        return f"'{anchor.strip()}' is only filler words: it names no topic"
+        return "warning", f"'{shown}' starts in the middle of a phrase (a fragment): link the words that name the page"
+    if ws[-1] in ENDS_OPEN and len(ws) > 1 and not (ws[-1] in CLAUSE_END and WH & set(ws)):
+        return "warning", f"'{shown}' stops in the middle of a phrase (a fragment): link the words that name the page"
+    if 3 <= len(ws) <= 4 and ws[0] in VERBS and ws[1] in DETERMINERS and all(w in FILLER_NOUNS or small(w) for w in ws[2:]):
+        return "warning", f"'{shown}' is a verb phrase that names nothing of the page (no word of it is in the page's title or address): link the offering's own name"
+    if all(small(w) or w in FILLER for w in ws):
+        return "warning", f"'{shown}' is only filler words: it names no topic"
     return None
+
+
+def fragment_reason(anchor: str, target: Target | None = None) -> str | None:
+    """The why of fragment_finding at either level, or None."""
+    f = fragment_finding(anchor, target)
+    return f[1] if f else None
 
 
 def shared_words(anchor: str, target: Target) -> list[str]:
@@ -246,7 +287,7 @@ def kind_promises(anchor: str, target: Target) -> list[str]:
     return out
 
 
-def unsaid_names(anchor: str, target: Target, at_start: bool = False) -> list[str]:
+def unsaid_names(anchor: str, target: Target, at_start: bool = False, ignore=()) -> list[str]:
     """Capitalised names in the anchor ("Rivet") that the target never says, while it does share another word with the anchor: the anchor promises
     something more specific than the page is. Skipped for title-case anchors and for the anchor's first word at the start of a sentence."""
     raw = re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", anchor or "")
@@ -264,7 +305,8 @@ def unsaid_names(anchor: str, target: Target, at_start: bool = False) -> list[st
     for i in caps:
         if i == 0 and at_start:
             continue
-        if stem(toks[i].lower()) not in tw and toks[i].lower() not in NOISE | FILLER:
+        low = toks[i].lower().removesuffix("'s").removesuffix("’s")
+        if stem(low) not in tw and low not in NOISE | FILLER and low not in {w.lower() for w in ignore}:
             out.append(toks[i])
     return out
 
@@ -302,20 +344,24 @@ def suggest_fix(target: Target | None) -> str:
     return " Fix: link the words that name what the reader gets on that page."
 
 
-def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_start: bool = False) -> list[Finding]:
-    """Every finding for one link: the anchor, its target (None or not known: said so) and the sentence it sits in. Order: problems first."""
+def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_start: bool = False, ignore=()) -> list[Finding]:
+    """Every finding for one link: the anchor, its target (None or not known: said so) and the sentence it sits in. Order: problems first.
+    `ignore`: words that are the site's own name (the brand): "Orchard's scheduling software" may name the brand without the page saying it."""
     target = target or Target()
     out: list[Finding] = []
     n_words = len(words(anchor))
-    frag = fragment_reason(anchor, target)
-    if frag:
-        out.append(Finding("problem", "fragment", frag + "." + suggest_fix(target)))
+    ff = fragment_finding(anchor, target)
+    frag = ff[1] if ff else None
+    if ff:
+        out.append(Finding(ff[0], "fragment", ff[1] + "." + suggest_fix(target)))
     bw = banned_wording(sentence) if sentence else None
     if bw:
         out.append(Finding("problem", "narration", f"the sentence says '{bw}': it talks about the page instead of saying what is on it. "
                            "Fix: put the page's subject in the sentence and link its name, for example \"Rivet upgrades are priced by the module ([...](/...))\"."))
     if frag:
         return out
+    if NAV_OK.match(norm(anchor)):
+        return out                                                  # "who we are", "all posts": menu-like words that are honest for an about page or an index
     if n_words == 1:
         if target.known and not shared_words(anchor, target):
             out.append(Finding("warning", "no-shared-word", f"'{anchor.strip()}' is one word and shares no word with the page's title or H1 ('{target.label()}')." + suggest_fix(target)))
@@ -327,7 +373,7 @@ def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_star
     for kind in kind_promises(anchor, target):
         out.append(Finding("warning", "promise", f"'{anchor.strip()}' names a {kind} page, but the page's title and H1 ('{target.label()}') do not say it is one: "
                            "make the words say what the page is, or link a page that is."))
-    names = unsaid_names(anchor, target, at_start)
+    names = unsaid_names(anchor, target, at_start, ignore)
     if names:
         out.append(Finding("warning", "name-unsaid", f"'{anchor.strip()}' names {', '.join(names)}, which the page's title and H1 ('{target.label()}') never say: the reader expects it. "
                            "Link the words the page does say."))
@@ -335,5 +381,6 @@ def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_star
 
 
 def repeat_key(anchor: str) -> str:
-    """The form two anchors are compared in to say they are the same words (case, punctuation and a plural s do not matter)."""
-    return " ".join(stem(w) for w in words(anchor))
+    """The form two anchors are compared in to say they are the same words: case, punctuation and a plural s do not matter; "app development" and
+    "app developers" are different words, and so are "C++" and "C#"."""
+    return " ".join(plain(w) for w in words(anchor))

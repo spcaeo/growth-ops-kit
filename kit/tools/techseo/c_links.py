@@ -63,8 +63,15 @@ def run_links(p, max_links=80, check_status=True, migration=None):
     gen = [a for a in withhref if accessible_name(a).strip().lower().rstrip(".→ ") in GENERIC]
     # 3.9.0 (issue 140), the same checks as growth research anchors: a fragment anchor ("step by step", "support your app") and "our guide covers" wording in the
     # sentence, on links inside the main copy
+    def button(a):
+        """A button-like link (class btn/button/cta, role=button, or a paragraph that is only the link) is a call to action, not link text in a sentence."""
+        if a.get("role") == "button" or re.search(r"(?i)\b(?:btn|button|cta)\b", a.get("class")):
+            return True
+        par = a.parent
+        return par is not None and par.tag in ("p", "div") and par.all_text().strip() == accessible_name(a).strip()
+
     frag = [(a, anchor_text.fragment_reason(accessible_name(a), anchor_text.Target(path=p.site_path(a.get("href")))))
-            for a in internal if a not in gen and a.in_tag("main") and not a.in_tag(*CHROME) and accessible_name(a)]
+            for a in internal if a not in gen and a.in_tag("main") and not a.in_tag(*CHROME) and accessible_name(a) and not button(a)]
     frag = [(a, why) for a, why in frag if why]
     said = []
     for a in internal:

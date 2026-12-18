@@ -5,9 +5,9 @@ It reads the internal links of page-draft.md after its H1: a path (/services/x) 
 host of the draft's own address). Outside links, in-page #links, the Sources and Keep-reading sections and the Page details table are not read. For each link it
 prints the line, the anchor, the target and the anchor's type (exact, long-tail, partial, contextual: defined in anchor_text.py), then the findings:
 
-  problem   a fragment or generic anchor ("click here", "step by step", "support your app"); "our guide covers ..." wording in the sentence;
+  problem   a known generic phrase ("click here", "step by step", "this page", "read more"); "our guide covers ..." wording in the sentence;
             the same words going to two different pages
-  warning   no word shared with the target's title or H1; an anchor that promises a kind of page or a name the target is not; (cluster) the same words to
+  warning   a pattern fragment ("support your app", a clause that stops on a small word) unless the page's title or address says it; no word shared with the target's title or H1; an anchor that promises a kind of page or a name the target is not; (cluster) the same words to
             the same target on several pages
   note      a one-word anchor; a target whose title is not known offline ("target not known, check by reading")
 
@@ -30,6 +30,10 @@ import anchor_text as A
 import paths
 import research_text as T
 
+REF_DEF = re.compile(r"(?m)^ {0,3}\[([^\]]+)\]:[ \t]*<?(\S+?)>?(?:[ \t]+.*)?$")
+REF_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\[([^\]]*)\]")
+HTML_LINK = re.compile(r"""<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""", re.I | re.S)
+LOCALE = re.compile(r"^/(?:[a-z]{2}-[a-z]{2,4}|(?:en|fr|de|es|it|pt|nl|ja|ko|zh|ru|ar|hi|tr|pl|sv|da|no|fi|cs|id|th|vi|he|uk|el|ro|hu))(?=/|$)", re.I)
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|webp|avif|ico|css|js|json|xml|pdf|zip|mp4|webm|mp3|txt|csv)$", re.I)
 SEP_ONLY = re.compile(r"^[\s>›»/|→·•*_-]*$")
 
@@ -98,19 +102,36 @@ def internal_path(href: str, hosts: set[str]) -> str | None:
     return paths.normalize(h)
 
 
-def _is_cta(line_text: str, m: re.Match, anchor: str) -> bool:
+def page_key(path: str) -> str:
+    """A path without its language prefix: /en-us/pricing and /en-ca/pricing are one page for "the same words go to two pages"."""
+    return LOCALE.sub("", path, count=1) or "/"
+
+
+def _finds(line: str, defs: dict[str, str]) -> list[tuple[str, str, str]]:
+    """[(raw markup, anchor markup, href)] of every link on a line: [text](href), [text][ref] with its definition, and <a href>."""
+    out = [(m.group(0), m.group(1), m.group(2)) for m in T.LINK_RE.finditer(line) if not (m.start() and line[m.start() - 1] == "!")]
+    for m in REF_LINK.finditer(line):
+        url = defs.get((m.group(2) or m.group(1)).strip().lower())
+        if url:
+            out.append((m.group(0), m.group(1), url))
+    out += [(m.group(0), re.sub(r"<[^>]+>", "", m.group(3)), m.group(1) or m.group(2)) for m in HTML_LINK.finditer(line)]
+    return out
+
+
+def _is_cta(line_text: str, raw: str, anchor: str) -> bool:
     if A.is_cta(anchor):
         return True
-    rest = line_text.replace(m.group(0), "", 1)
+    rest = line_text.replace(raw, "", 1)
     bare = re.sub(r"[*_`>→›»\s]|&rarr;", "", rest)
     return not bare and not T.LIST_RE.match(line_text) and not line_text.lstrip().startswith("|")      # a line that is only a link is a button
 
 
-def draft_links(folder, hosts: set[str]) -> list[Link]:
+def draft_links(folder, hosts: set[str], label: str = "") -> list[Link]:
     """The internal links in the body of <folder>/page-draft.md, with their line, sentence and role."""
     folder = Path(folder)
     text = (folder / "page-draft.md").read_text(errors="replace")
     lines = T.body_lines(text)
+    defs = {m.group(1).strip().lower(): m.group(2) for m in REF_DEF.finditer(text)}
     para_text: dict[int, str] = {}
     for x in lines:
         if x.kind in ("prose", "list", "table"):
@@ -121,23 +142,23 @@ def draft_links(folder, hosts: set[str]) -> list[Link]:
             continue
         if x.head and x.kind == "table":
             continue
-        found = [m for m in T.LINK_RE.finditer(x.text) if not (m.start() and x.text[m.start() - 1] == "!")]
+        found = _finds(x.text, defs)
         if not found:
             continue
         stripped = x.text
-        for m in found:
-            stripped = stripped.replace(m.group(0), "", 1)
+        for raw, _, _ in found:
+            stripped = stripped.replace(raw, "", 1)
         navline = len(found) >= 2 and bool(SEP_ONLY.match(stripped))
-        for m in found:
-            path = internal_path(m.group(2), hosts)
+        for raw, inner, href in found:
+            path = internal_path(href, hosts)
             if path is None:
                 continue
-            anchor = T.strip_md(m.group(1)).strip()
-            role = "nav" if navline else "cta" if _is_cta(x.text, m, anchor) else "body"
+            anchor = T.strip_md(inner).strip()
+            role = "nav" if navline else "cta" if _is_cta(x.text, raw, anchor) else "body"
             ptxt = para_text.get(x.para, x.text)
-            sent = next((s for s in T.sentences(ptxt) if m.group(0) in s), x.text)
+            sent = next((s for s in T.sentences(ptxt) if raw in s), x.text)
             lead = re.sub(r"^[\s>#*_`\-+\d.)|]+", "", sent)
-            out.append(Link(folder.name, x.n, anchor, m.group(2), path, sent, role, lead.startswith(m.group(0)) or lead.startswith("[" + m.group(1))))
+            out.append(Link(label or folder.name, x.n, anchor, href, path, sent, role, lead.startswith(raw)))
     return out
 
 
@@ -215,16 +236,18 @@ class Targets:
 # ---- the checks ------------------------------------------------------------------------------------------------------------
 def analyse(folders, cfg: dict | None = None, project: Path | None = None, cluster: bool = False) -> Report:
     """Every link of every folder's draft, with its type and findings; `cluster` adds the checks that need several pages."""
-    folders = [Path(f) for f in folders if (Path(f) / "page-draft.md").is_file()]
+    folders = list(dict.fromkeys(Path(f).resolve() for f in folders if (Path(f) / "page-draft.md").is_file()))
     rep = Report()
     if not folders:
         return rep
     targets = Targets(folders, project)
+    labels = _labels(folders)
+    ignore = [w for k in ("product", "name") for w in A.words(str((cfg or {}).get(k) or ""))]
     per_page = {}
     for f in folders:
         hosts = own_hosts(cfg, f)
         own = targets.drafts.get(paths.normalize(_addr(f)), None) if _addr(f) else None
-        per_page[f.name] = [l for l in draft_links(f, hosts) if not own or l.path != own.path]
+        per_page[labels[f]] = [l for l in draft_links(f, hosts, labels[f]) if not own or l.path != own.path]
     unknown: dict[str, list] = {}
     said: set = set()
     for name, links in per_page.items():
@@ -236,7 +259,7 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
                 continue
             if not targets.titled(t):
                 unknown.setdefault(name, []).append(l)
-            for f in A.check_anchor(l.anchor, t, l.sentence, l.at_start):
+            for f in A.check_anchor(l.anchor, t, l.sentence, l.at_start, ignore):
                 if f.code == "one-word":
                     continue                                    # gathered below, one note per page
                 if f.code == "narration":                       # the wording is the sentence's: said once, however many links it holds
@@ -258,6 +281,16 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
     return rep
 
 
+def _labels(folders) -> dict:
+    """A short name for each folder: its own name, or with as many parent names in front as it takes to tell two apart."""
+    out = {}
+    for depth in range(1, 8):
+        out = {f: "/".join(f.parts[-depth:]) for f in folders}
+        if len(set(out.values())) == len(folders):
+            return out
+    return {f: str(f) for f in folders}
+
+
 def _addr(folder) -> str:
     import research_growth as G
     return G.page_address(folder)
@@ -277,7 +310,7 @@ def _same_anchor_checks(per_page: dict[str, list[Link]], cluster: bool) -> list[
                 by_key.setdefault(A.repeat_key(l.anchor), []).append(l)
     multi = len(per_page) > 1
     for key, ls in by_key.items():
-        targets = sorted({l.path for l in ls})
+        targets = sorted({page_key(l.path) for l in ls})
         if len(targets) > 1:
             first = ls[0]
             where = ", ".join(f"{('%s ' % l.page) if multi else ''}line {l.line} -> {l.path}" for l in ls[:8])

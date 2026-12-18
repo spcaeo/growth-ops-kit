@@ -150,7 +150,7 @@ already link to another page.
 
 | Check | Command | What fails | Time |
 | --- | --- | --- | --- |
-| Anchor words, a draft | `growth research anchors <page folder>` (also run by `growth research reader`) | exit 1 on a fragment or generic anchor, "our guide covers" wording, or the same words to two pages; warnings for words that share nothing with the target's title, that promise a kind of page it is not, or a name it never says | 1 s |
+| Anchor words, a draft | `growth research anchors <page folder>` (also run by `growth research reader`) | exit 1 on a known generic phrase ("click here", "step by step", "this page"), "our guide covers" wording, or the same words to two pages; warnings for a fragment found by pattern ("support your app", a phrase that stops on a small word: quiet when the page's title or address says it), words that share nothing with the target's title, that promise a kind of page it is not, or a name it never says | 1 s |
 | Anchor words, a cluster of drafts | `growth research anchors --cluster <folder> <folder> ...` | the above, plus the same words to the same page on several pages (a warning naming every page and line) | 1 s |
 | Link flags, one page | `growth link_map check <path> [--repo <worktree>]` | exit 1 on any flag: orphan, weak, no-hub, not-on-hub, siblings<2, to-redirect, to-gone, to-not-live, to-unknown, dup-anchor | 0.1 s |
 | Link flags, the site | `growth link_map check --all [--repo <worktree>]` | the same, for every live page | 0.1 s |
@@ -325,7 +325,7 @@ every link exact: vary the types across a page and across a cluster (rule 89).
 | 1 | Contextual relevance | Does this sentence already need this link? | no (a reader; [draft-review](../../kit/checklists/draft-review.md)) |
 | 2 | Search intent | Do the words say what the reader gets, and is the page that kind of page (a service, a price, a how-to)? | the kind words: review, pricing, guide, checklist, developers for hire |
 | 3 | Keyword relevance | Do the words come from what people search for the page, its title, H1 or core search? | a shared topic word with the title or H1 |
-| 4 | Natural readability | Does the anchor read as part of the sentence and is it whole (not "support your app", not "step by step")? | fragments, stop words only, generic phrases, "our guide covers" wording |
+| 4 | Natural readability | Does the anchor read as part of the sentence and is it whole (not "support your app", not "step by step")? | generic phrases (a problem); fragments found by pattern (a warning, quiet when the page says it); "our guide covers" wording (a problem) |
 | 5 | Destination relevance | Does the page deliver what the words promise? | a name the page never says ("Rivet" for a general PHP page) |
 
 What a machine cannot judge stays with the reader: whether the sentence needs the link, whether the page delivers what the

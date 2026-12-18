@@ -21,13 +21,14 @@ import research_growth as growth
 
 ROOT = Path(__file__).resolve().parent.parent
 T = A.Target
+TOPICS = {1: "billing", 2: "hosting", 3: "queues", 4: "testing", 5: "caching"}
 
 
 def tgt(path, title="", **k):
     return T(path=path, title=title, source="test", **k)
 
 
-LARAVEL = tgt("/services/rivet-development", "Rivet Development Services | Orchard Apps")
+RIVET = tgt("/services/rivet-development", "Rivet Development Services | Orchard Apps")
 SAAS = tgt("/services/saas-development", "SaaS Development Company")
 CRM = tgt("/services/crm-development", "CRM Development Services")
 CONSULT = tgt("/services/rivet-consulting", "Rivet Consulting")
@@ -41,39 +42,46 @@ def codes(anchor, target, sentence="", at_start=False):
 
 
 # ---- the anchor itself ----------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("anchor", ["step by step", "click here", "this page", "read more", "here", "Learn more", "our guide", "the full guide", "support your app",
-                                    "grow your business", "and the", "to hire", "how to", "  ", "our complete guide", "see more", "Step-by-step"])
-def test_a_fragment_or_generic_anchor_is_a_problem(anchor):
-    got = codes(anchor, LARAVEL)
+@pytest.mark.parametrize("anchor", ["step by step", "click here", "this page", "read more", "here", "Learn more", "our guide", "the full guide", "  ", "our complete guide",
+                                    "see more", "Step-by-step", "click the link", "tap here", "guide"])
+def test_a_known_generic_phrase_is_a_problem(anchor):
+    got = codes(anchor, RIVET)
     assert ("problem", "fragment") in got, (anchor, got)
 
 
+@pytest.mark.parametrize("anchor", ["support your app", "grow your business", "and the", "to hire", "how to", "who it is"])
+def test_a_pattern_fragment_is_a_warning_not_a_problem(anchor):
+    got = codes(anchor, RIVET)
+    assert ("warning", "fragment") in got and not [c for c in got if c[0] == "problem"], (anchor, got)
+
+
 @pytest.mark.parametrize("anchor,target", [
-    ("Rivet development services", LARAVEL), ("outsourcing Rivet development", LARAVEL), ("hire PHP developers", HIRE_PHP), ("SaaS development services", SAAS),
-    ("CRM development", CRM), ("Pricing", PRICING), ("Rivet", LARAVEL), ("About", ABOUT), ("1991", tgt("/usc", "")), ("Rivet development for subscription startups", LARAVEL), ("Log in", tgt("/login", "Log in")), ("Blog", tgt("/blog", "Blog"))])
+    ("Rivet development services", RIVET), ("outsourcing Rivet development", RIVET), ("hire PHP developers", HIRE_PHP), ("SaaS development services", SAAS),
+    ("CRM development", CRM), ("Pricing", PRICING), ("Rivet", RIVET), ("About", ABOUT), ("1991", tgt("/usc", "")), ("Rivet development for subscription startups", RIVET), ("Log in", tgt("/login", "Log in")), ("Blog", tgt("/blog", "Blog"))])
 def test_a_good_anchor_has_no_problem_and_no_warning(anchor, target):
     got = [(lv, c) for lv, c in codes(anchor, target) if lv != "note"]
     assert got == [], (anchor, got)
 
 
 def test_a_contextual_anchor_that_shares_no_word_is_a_warning_not_a_problem():
-    assert codes("a team that has shipped billing before", LARAVEL) == [("warning", "no-shared-word")]
+    assert codes("a team that has shipped billing before", RIVET) == [("warning", "no-shared-word")]
 
 
 def test_one_word_that_is_the_pages_name_is_only_a_note():
     assert codes("Pricing", PRICING) == [("note", "one-word")]
-    assert codes("Rivet", LARAVEL) == [("note", "one-word")]
+    assert codes("Rivet", RIVET) == [("note", "one-word")]
 
 
 def test_one_word_that_is_generic_is_a_problem_and_one_that_shares_nothing_a_warning():
-    assert codes("here", LARAVEL) == [("problem", "fragment")]
-    assert codes("guide", LARAVEL) == [("problem", "fragment")]
-    assert codes("Hosting", LARAVEL) == [("warning", "no-shared-word")]
+    assert codes("here", RIVET) == [("problem", "fragment")]
+    assert codes("guide", RIVET) == [("problem", "fragment")]
+    assert codes("Hosting", RIVET) == [("warning", "no-shared-word")]
 
 
 def test_the_issues_examples_are_flagged_at_the_right_level():
-    assert ("problem", "fragment") in codes("step by step", LARAVEL)
-    assert ("problem", "fragment") in codes("support your app", tgt("/services/app-maintenance", "App Maintenance and Support"))
+    assert ("problem", "fragment") in codes("step by step", RIVET)
+    assert ("warning", "fragment") in codes("support your app", tgt("/services/rivet-care", "Rivet Care Plans"))        # a warning: it names nothing else of the page
+    assert codes("support your app", tgt("/services/app-maintenance", "App Maintenance and Support")) == []          # "support" is in the page's own title
     assert codes("subscription products", SAAS) == [("warning", "no-shared-word")]                     # a detail, not the offering: no word shared
     assert ("warning", "promise") in codes("short Rivet code review", CONSULT)                         # promises a review; the page is consulting
     assert ("warning", "name-unsaid") in codes("PHP Rivet developers", HIRE_PHP)                       # names Rivet; the page is general PHP
@@ -82,10 +90,10 @@ def test_the_issues_examples_are_flagged_at_the_right_level():
 
 def test_a_review_anchor_is_fine_for_a_review_page_and_pricing_for_a_price_page():
     assert ("warning", "promise") not in codes("independent Rivet code review", tgt("/rivet-code-review", "Rivet Code Review"))
-    assert ("warning", "promise") in codes("Rivet development pricing", LARAVEL)
+    assert ("warning", "promise") in codes("Rivet development pricing", RIVET)
     assert ("warning", "promise") not in codes("Rivet development pricing", tgt("/rivet-development-pricing", "Rivet Development Pricing"))
-    assert ("warning", "promise") in codes("the complete Rivet guide", LARAVEL)
-    assert ("warning", "promise") not in codes("cost-effective Rivet development", LARAVEL)
+    assert ("warning", "promise") in codes("the complete Rivet guide", RIVET)
+    assert ("warning", "promise") not in codes("cost-effective Rivet development", RIVET)
 
 
 def test_developers_is_a_hire_promise_but_development_is_not():
@@ -121,11 +129,11 @@ def test_ordinary_sentences_are_quiet(sentence):
 
 
 def test_the_four_anchor_types():
-    assert A.anchor_type("Rivet development services", LARAVEL) == "exact"
-    assert A.anchor_type("outsourcing Rivet development", LARAVEL) == "partial"
-    assert A.anchor_type("Rivet", LARAVEL) == "partial"
-    assert A.anchor_type("a team that has already shipped billing", LARAVEL) == "contextual"
-    assert A.anchor_type("Rivet development for subscription startups", LARAVEL) == "long-tail"
+    assert A.anchor_type("Rivet development services", RIVET) == "exact"
+    assert A.anchor_type("outsourcing Rivet development", RIVET) == "partial"
+    assert A.anchor_type("Rivet", RIVET) == "partial"
+    assert A.anchor_type("a team that has already shipped billing", RIVET) == "contextual"
+    assert A.anchor_type("Rivet development for subscription startups", RIVET) == "long-tail"
     assert A.anchor_type("anything", T(path="/x")) == "unknown"
     assert A.anchor_type("Rivet development", tgt("/x", "Rivet Development Services"), ) == "exact"
     assert A.anchor_type("Rivet development", T(path="/x", title="Rivet Development Services", core="rivet development company")) == "exact"
@@ -182,7 +190,8 @@ The rates are [compared in our guide to Rivet hosting](/blog/rivet-hosting).
 """)
     rep = run(f)
     probs, warns = "\n".join(texts(rep, "problem")), "\n".join(texts(rep, "warning"))
-    assert "'support your app'" in probs and "'step by step'" in probs and "our guide to" in probs
+    assert "'step by step'" in probs and "our guide to" in probs and "'support your app'" not in probs        # a verb phrase is a warning
+    assert "'support your app'" in warns and "verb phrase" in warns
     assert "'subscription products'" in warns and "shares no topic word" in warns
     assert "'short Rivet code review'" in warns and "review page" in warns
     assert "'PHP Rivet developers'" in warns and "Rivet" in warns and "never say" in warns
@@ -388,7 +397,7 @@ def test_the_built_page_warns_on_a_fragment_and_on_our_guide_wording():
     assert r.level == "WARN" and "fragment" in r.msg
     r = lnk04('<p>The rates are compared in our guide to <a href="/hosting">Rivet hosting</a>.</p>')
     assert r.level == "WARN" and "talks about a page" in r.msg
-    r = lnk04('<p>Support: <a href="/services/app-support">support your app</a>.</p>')
+    r = lnk04('<p>Support: <a href="/services/rivet-care">support your app</a>.</p>')
     assert r.level == "WARN"
 
 
@@ -499,15 +508,40 @@ def test_the_planner_drops_an_anchor_that_promises_what_the_page_is_not(link_map
     assert all("review" not in c["anchor"].lower() for c in r["suggestions"])
 
 
-def test_a_small_cluster_lists_every_other_blog_as_an_outbound_link(link_map):
+def small_cluster(body):
     docs = {"/rivet": doc("/rivet", "Rivet hub", "Hub text is long enough to be the body of a hub page here.", "hub")}
     for i in range(1, 6):
-        docs[f"/rivet/blog/p{i}"] = doc(f"/rivet/blog/p{i}", f"Rivet post {i}", "Some text of a post that is long enough to be counted as a body.")
-    site, gsc = FakeSite(docs), FakeSearch({})
+        docs[f"/rivet/blog/p{i}"] = doc(f"/rivet/blog/p{i}", f"Rivet {TOPICS[i]} guide", "Some text of a post that is long enough to be counted as a body.")
+    docs["/rivet/blog/p1"]["body"] = body
+    return FakeSite(docs), FakeSearch({})
+
+
+SUPPORTED = ("Rivet billing is the first thing teams ask about. Rivet hosting costs change once a site grows. Rivet queues keep slow work off the page. "
+             "Rivet testing saves a rewrite later. The Rivet hub explains the whole stack.")
+
+
+def test_a_small_cluster_lists_every_other_blog_with_a_sentence_as_an_outbound_link(link_map):
+    site, gsc = small_cluster(SUPPORTED)
     r = link_map.plan(site, gsc, "/rivet/blog/p1", [], 25)
-    wanted = {o["target"] for o in r["outbound_missing"]}
-    assert wanted == {"/rivet", "/rivet/blog/p2", "/rivet/blog/p3", "/rivet/blog/p4", "/rivet/blog/p5"}
-    assert all("type" in o for o in r["outbound_missing"])
+    assert {o["target"] for o in r["outbound_missing"]} == {"/rivet", "/rivet/blog/p2", "/rivet/blog/p3", "/rivet/blog/p4"}
+    assert all(o["type"] and o["sentence"] for o in r["outbound_missing"])
+
+
+def test_an_outbound_link_with_no_supporting_sentence_is_not_added_and_says_why(link_map, capsys):
+    site, gsc = small_cluster(SUPPORTED)
+    r = link_map.plan(site, gsc, "/rivet/blog/p1", [], 25)
+    assert [o["target"] for o in r["outbound_not_added"]] == ["/rivet/blog/p5"]
+    assert "forced" in r["outbound_not_added"][0]["reason"]
+    link_map.cmd_suggest(site, gsc, types.SimpleNamespace(path="/rivet/blog/p1", json=False, research=None, limit=25))
+    out = capsys.readouterr().out
+    assert "C2. Not added, and why (1)" in out and "/rivet/blog/p5" in out
+
+
+def test_a_hub_still_links_every_spoke_from_its_guide_list(link_map):
+    site, gsc = small_cluster(SUPPORTED)
+    site.docs["/rivet"]["body"] = "A hub with one line of text that is long enough to count."
+    r = link_map.plan(site, gsc, "/rivet", [], 25)
+    assert len(r["outbound_missing"]) == 5 and r["outbound_not_added"] == []
 
 
 # ---- the book -----------------------------------------------------------------------------------------------------------------------
@@ -544,3 +578,279 @@ def test_the_tools_are_registered():
     assert {"research_anchors", "anchor_text"} <= tools
     assert '"research_anchors"' in (ROOT / "growth").read_text() and '"anchor_text"' in (ROOT / "growth").read_text()
     assert len((ROOT / "kit" / "tools" / "research.py").read_text().splitlines()) < 1000
+
+
+# ---- review fixes: honest anchors are never a problem ---------------------------------------------------------------------------------------
+GOOD = [
+    # questions and "how to" titles
+    ("what a discovery phase is", "/blog/discovery-phase", "What Is a Discovery Phase?"),
+    ("what to look for", "/blog/vet-an-agency", "How to Vet an App Agency: What to Look For"),
+    ("what Rivet is", "/blog/what-is-rivet", "What Is Rivet?"),
+    ("who it is for", "/blog/who-is-it-for", "Who Is It For?"),
+    ("how to build an app", "/blog/how-to-build-an-app", "How to Build an App"),
+    ("how to hire a Rivet developer", "/blog/how-to-hire-a-rivet-developer", "How to Hire a Rivet Developer"),
+    ("why projects run late", "/blog/why-projects-run-late", "Why Projects Run Late"),
+    ("when to rewrite", "/blog/when-to-rewrite", "When to Rewrite an App"),
+    ("is Rivet fast enough", "/blog/is-rivet-fast", "Is Rivet Fast Enough?"),
+    # verb phrases that are the page's own words
+    ("build an app", "/blog/how-to-build-an-app", "How to Build an App"),
+    ("build a website", "/blog/build-website", "How to Build a Website Step by Step"),
+    ("test your idea", "/blog/test-app-idea", "How to Test Your App Idea"),
+    ("grow your audience", "/blog/grow-your-audience", "Grow Your Audience"),
+    # click and tap inside real names
+    ("click fraud protection", "/products/click-fraud", "Click Fraud Protection"),
+    ("click-through rate", "/glossary/click-through-rate", "Click-Through Rate"),
+    ("click and collect software", "/products/click-and-collect", "Click and Collect Software"),
+    ("Tap to Pay", "/features/tap-to-pay", "Tap to Pay"),
+    # product names with + # . and digits
+    ("C++ development", "/services/cpp-development", "C++ Development Services"),
+    ("C# development", "/services/csharp-development", "C# Development Services"),
+    ("Node.js", "/stack/node-js", "Node.js"),
+    ("ASP.NET Core", "/stack/asp-net-core", "ASP.NET Core"),
+    ("Rivet 12", "/blog/rivet-12", "What Is New in Rivet 12"),
+    ("Python 3.12", "/blog/python-312", "Python 3.12 Features"),
+    ("F# services", "/services/fsharp", "F# Services"),
+    ("Web3 apps", "/services/web3", "Web3 App Development"),
+    # places
+    ("the US", "/locations/united-states", "App Development in the United States"),
+    ("the UK", "/locations/united-kingdom", "App Development in the UK"),
+    ("app development in Toronto", "/locations/toronto", "App Development in Toronto"),
+    ("Toronto", "/locations/toronto", "App Development in Toronto"),
+    ("IT services", "/services/it", "IT Services"),
+    # about and contact
+    ("who we are", "/about", "About Orchard"),
+    ("what we do", "/services", "Services"),
+    ("how we work", "/process", "Our Process"),
+    ("About", "/about", "About Orchard"),
+    ("Contact", "/contact", "Contact Orchard"),
+    ("contact us", "/contact", "Contact Orchard"),
+    ("Home", "/", "Orchard Apps"),
+    ("All posts", "/blog", "Blog"),
+    ("all articles", "/blog", "Blog"),
+    ("View all", "/blog", "Blog"),
+    # other scripts and accents
+    ("開発サービス", "/ja/services", "開発サービス"),
+    ("日本語", "/ja/blog/loc", "日本語"),
+    ("한국어", "/ko/blog/loc", "한국어"),
+    ("तकनीक", "/hi/tech", "तकनीक"),
+    ("Über uns", "/de/about", "Über uns"),
+    ("tarifs et prix", "/fr/tarifs", "Tarifs et prix"),
+    # ordinary offerings
+    ("Rivet development services", "/services/rivet-development", "Rivet Development Services"),
+    ("outsourcing Rivet development", "/services/rivet-development", "Rivet Development Services"),
+    ("hire PHP developers", "/hire/php-developers", "Hire PHP Developers"),
+    ("Pricing", "/pricing", "Pricing"),
+    ("our pricing", "/pricing", "Pricing"),
+    ("the pricing page", "/pricing", "Pricing"),
+    ("a short checklist for the move", "/blog/move-checklist", "The Rivet Move Checklist"),
+    ("maintain your website", "/services/website-maintenance", "Website Maintenance"),
+]
+
+
+def test_fifty_good_anchors_give_no_problem():
+    problems, warns = [], []
+    for anchor, path, title in GOOD:
+        for lv, code in codes(anchor, tgt(path, title)):
+            if lv == "problem":
+                problems.append((anchor, code))
+            elif lv == "warning":
+                warns.append((anchor, code))
+    assert len(GOOD) >= 50
+    assert problems == [], problems
+    # one warning of 54: a verb phrase whose page says it with another word (maintain / maintenance)
+    assert warns == [("maintain your website", "fragment")], warns
+    print(f"{len(GOOD)} good anchors: 0 problems, {len(warns)} warnings {warns}")
+
+
+def test_service_page_blog_and_pricing_page_drafts_have_no_problem(cluster):
+    root, pages = cluster
+    pricing = make_page(root, "pricing", "/pricing", "Pricing", "Body.\n")
+    blog_t = make_page(root, "t-blog", "/blog/how-to-build-an-app", "How to Build an App", "Body.\n")
+    service = make_page(root, "service", "/services/rivet-development", "Rivet Development Services | Orchard Apps", """
+Rivet suits teams that need billing and queues from day one. If you are still deciding what to build, read [how to build an app](/blog/how-to-build-an-app) first.
+
+We also do [SaaS development](/services/saas-development) and, for a few people a quarter, you can [hire PHP developers](/hire/php-developers).
+See [Pricing](/pricing), or learn [who we are](/about) and [what we do](/services).
+
+Our team is in [Toronto](/locations/toronto) and the [US](/locations/united-states).
+
+**[Book a call](/contact)**
+
+## Sources
+
+- [A source](/pricing)
+""")
+    blog = make_page(root, "blog", "/blog/rivet-saas", "Building a SaaS App with Rivet", """
+Most teams buy billing before hiring, so [Rivet development services](/services/rivet-development) cost less once the model is clear.
+
+Before you start, [build an app](/blog/how-to-build-an-app) on paper, and see [Pricing](/pricing) for what a build costs.
+
+[the stack guide][r1] about the stack, or <a href="/services/saas-development">SaaS development</a> for the full build.
+
+[r1]: /services/rivet-consulting
+""")
+    price = make_page(root, "price", "/pricing", "Pricing", """
+Plans start with a fixed [Rivet development services](/services/rivet-development) quote. For help with a plan, [talk to an expert](/contact) or read [what we do](/services).
+
+| Plan | Details |
+|---|---|
+| Build | [SaaS development](/services/saas-development) |
+""")
+    for f in (service, blog, price):
+        rep = run(f)
+        assert texts(rep, "problem") == [], (f.name, texts(rep, "problem"))
+        print(f.name, "warnings:", len(texts(rep, "warning")))
+
+
+# ---- review fixes: each finding -----------------------------------------------------------------------------------------------------------
+def test_a1_a_verb_phrase_is_a_warning_and_quiet_when_the_page_says_it():
+    assert codes("build an app", tgt("/blog/how-to-build-an-app", "How to Build an App")) == []
+    assert codes("maintain your website", tgt("/services/website-care", "Website Care Plans")) == [("warning", "fragment")]
+    assert codes("support your app", tgt("/services/rivet-care", "Rivet Care Plans")) == [("warning", "fragment")]
+
+
+def test_a2_click_is_a_problem_only_as_an_instruction():
+    assert ("problem", "fragment") in codes("click the link", RIVET) and ("problem", "fragment") in codes("click to read", RIVET)
+    assert codes("click fraud protection", tgt("/click-fraud", "Click Fraud Protection")) == []
+    assert codes("Tap to Pay", tgt("/features/tap-to-pay", "Tap to Pay")) == []
+
+
+def test_a3_a_clause_may_end_on_a_small_word_and_a_cut_phrase_is_a_warning():
+    assert codes("what to look for", tgt("/x", "How to Vet an Agency: What to Look For")) == []
+    assert codes("tools we work with", tgt("/stack", "Our Tools and Stack")) == []
+    assert codes("how to hire the", RIVET) == [("warning", "fragment")]
+
+
+def test_a4_capitals_make_a_small_word_a_name_and_menu_words_are_allowed():
+    assert codes("the US", tgt("/locations/united-states", "App Development in the United States")) == []
+    assert codes("who we are", tgt("/about", "About Orchard")) == [] and codes("what we do", tgt("/services", "Services")) == []
+    assert codes("All posts", tgt("/blog", "Blog")) == [] and codes("View all", tgt("/blog", "")) == []
+    assert codes("the", RIVET) == [("warning", "fragment")]
+
+
+def test_a5_other_scripts_are_read_as_words_and_accents_are_kept():
+    assert A.words("開発サービス") == ["開発サービス"] and A.words("Über uns") == ["über", "uns"]
+    assert A.fragment_finding("開発サービス", tgt("/ja/services", "開発サービス")) is None
+    assert A.fragment_finding("日本語", T(path="/ja/blog/loc")) is None
+    assert A.fragment_finding("तकनीक", T(path="/hi/x")) is None
+
+
+def test_a6_different_words_are_not_the_same_words(cluster):
+    assert A.repeat_key("app development") != A.repeat_key("app developers")
+    assert A.repeat_key("C++ development") != A.repeat_key("C# development")
+    assert A.repeat_key("Rivet testing") != A.repeat_key("Rivet tester") and A.repeat_key("Apps") == A.repeat_key("app")
+    root, _ = cluster
+    a = make_page(root, "a", "/blog/a", "Post A", "See [app development](/services/app-development) and [C++ development](/services/cpp).\n")
+    b = make_page(root, "b", "/blog/b", "Post B", "See [app developers](/hire/app-developers) and [C# development](/services/csharp).\n"
+                  "Plus [開発サービス](/ja/services) here.\n\nAnd [日本語のサービス](/ja/blog/loc).\n")
+    rep = RA.analyse([a, b], growth.project_cfg(a), RA._project(a), cluster=True)
+    assert texts(rep, "problem") == []
+    c = make_page(root, "c", "/blog/c", "Post C", "Our [Orchard pricing](/en-us/pricing) in the US and [Orchard pricing](/en-ca/pricing) in Canada.\n")
+    assert texts(RA.analyse([c], None, None, cluster=True), "problem") == []                   # a language copy is the same page
+    d = make_page(root, "d", "/blog/d", "Post D", "Our [Orchard pricing](/en-us/pricing) and [Orchard pricing](/services/pricing-model).\n")
+    assert any("different pages" in t for t in texts(RA.analyse([d], None, None), "problem"))
+
+
+@pytest.mark.parametrize("sentence", [
+    "After our audit the page has no broken links.",
+    "Since our last update the page shows every price.",
+    "For our clients a landing page has one goal.",
+    "With our builder each page has its own address."])
+def test_a7_our_and_a_page_noun_far_apart_is_not_the_wording(sentence):
+    assert A.banned_wording(sentence) is None
+
+
+@pytest.mark.parametrize("sentence", [
+    "Our guide to Rivet hosting covers the prices of five hosts.",
+    "Hosting prices are explained in our Rivet hosting guide.",
+    "As our Rivet guide notes, a cache is not a backup.",
+    "Take a look at our guide on hosting.",
+    "Our hosting page for small sites explains what a plan holds."])
+def test_a11_more_ways_of_pointing_at_a_page_are_found(sentence):
+    assert A.banned_wording(sentence), sentence
+
+
+def test_a8_two_folders_with_the_same_name_are_told_apart(tmp_path):
+    (tmp_path / "growth.json").write_text(json.dumps({"name": "demo", "site_url": "https://orchard.example"}))
+    one = make_page(tmp_path / "blog", "rivet", "/blog/rivet", "Rivet", "Read [click here](/services/rivet-development) and [Rivet development services](/services/rivet-development).\n")
+    two = make_page(tmp_path / "services", "rivet", "/services/rivet-development", "Rivet Development Services",
+                    "Plan with [Rivet development services](/services/rivet-development-2) first.\n")
+    three = make_page(tmp_path / "blog", "three", "/blog/three", "Three", "Use [Rivet development services](/services/rivet-development) too.\n")
+    rep = RA.analyse([one, two, three], growth.project_cfg(one), RA._project(one), cluster=True)
+    probs = texts(rep, "problem")
+    assert any("click here" in t for t in probs) and any(i.page.endswith("blog/pages/rivet") for i in rep.items)
+    assert {l.page for l, _, _ in rep.links} == {"blog/pages/rivet", "services/pages/rivet", "blog/pages/three"}
+
+
+def test_a12_reference_links_and_html_links_are_read(cluster):
+    root, _ = cluster
+    f = make_page(root, "x", "/blog/x", "A page", "You can [read more here][r1] about it, or <a href=\"/services/saas-development\">click here</a>.\n\n"
+                  "| Option | Link |\n|---|---|\n| One | [step by step][r2] |\n| Two | [see more][] |\n\n[r1]: /services/rivet-development\n[r2]: /services/rivet-consulting \"A title\"\n[see more]: https://orchard.example/pricing\n")
+    rep = run(f)
+    assert sorted(l.anchor for l, _, _ in rep.links) == ["click here", "read more here", "see more", "step by step"]
+    assert len([i for i in rep.level("problem") if "generic link phrase" in i.text]) == 3
+
+
+def test_a13_a_button_needs_its_object():
+    for a in ("claim management software", "schedule maker", "book publishing apps", "join tables in Rivet", "request tracking app", "start a subscription business"):
+        assert not A.is_cta(a), a
+    for a in ("Book a call", "Get a quote", "Request a demo", "Schedule a call", "Talk to an expert", "Contact us", "Get started", "Start your free trial"):
+        assert A.is_cta(a), a
+
+
+def test_the_built_page_leaves_buttons_and_honest_names_alone():
+    assert lnk04('<main><p><a class="btn btn-primary" href="/services/build">Build your app</a></p></main>'.replace("<main>", "").replace("</main>", "")).level == "OK"
+    assert lnk04('<p>See <a href="/blog">View all</a> or <a href="/locations/us">the US</a> and <a href="/click-fraud">click fraud protection</a>.</p>').level == "OK"
+    assert lnk04('<p>After our audit the page has no broken <a href="/x/links">links page</a>.</p>').level == "OK"
+
+
+# ---- review fixes: the planner ---------------------------------------------------------------------------------------------------------------
+SCHEDULING = "/lawn/scheduling-software"
+
+
+def lawn_site():
+    docs = {"/lawn": doc("/lawn", "Lawn hub", "Hub text long enough to be a body of the hub page here.", "hub"),
+            SCHEDULING: doc(SCHEDULING, "Lawn Care Scheduling Software", "The product page text is long enough to be counted as a body here.", "page")}
+    sentences = {
+        "a": "Crews that use lawn care scheduling software finish routes earlier every week.",
+        "b": "Many owners compare lawn care scheduling software before they hire a second crew.",
+        "c": "A route planner for mowing crews saves fuel on long days across town.",
+        "d": "Picking lawn care scheduling software starts with how many crews you run.",
+        "e": "Seasonal work in lawn care needs a calendar that handles rain delays.",
+        "f": "Our lawn care scheduling software checklist covers quotes, routes and invoices.",
+        "g": "Customers expect a text the night before a mowing visit happens in town."}
+    for k, v in sentences.items():
+        docs[f"/lawn/blog/{k}"] = doc(f"/lawn/blog/{k}", f"Post {k}", v + " A second sentence of the post follows here with more words.")
+    site = FakeSite(docs)
+    site.silo_of = lambda p: "lawn" if p.startswith("/lawn") else None
+    site.hubs = ["lawn"]
+    queries = {SCHEDULING: [dict(query="lawn care scheduling software", impr=400, clicks=4, pos=7.0), dict(query="mowing route planner app", impr=200, clicks=2, pos=9.0),
+                            dict(query="lawn crew scheduling app", impr=120, clicks=1, pos=11.0), dict(query="lawn care calendar software", impr=60, clicks=0, pos=14.0)]}
+    return site, FakeSearch(queries)
+
+
+def test_a9_every_source_with_the_exact_phrase_is_still_proposed_and_the_brand_may_be_in_the_anchor(link_map):
+    """What origin/main (4d55d42) proposed for this fixture: sources a, b, d, f, c, the hub, e and g, 8 in all. The first four hold the exact search phrase or a
+    phrase of the page in a sentence and are proposed again here; c is proposed with the brand's name in the anchor ("Orchard's ...", which the page never says: allowed).
+    The three lost are the hub, e and g: none has a sentence that talks about the product, so main added them as "add one sentence" links, which are forced."""
+    link_map.CFG = {"site_url": "https://orchard.example", "product": "Orchard", "name": "Orchard"}
+    site, gsc = lawn_site()
+    r = link_map.plan(site, gsc, SCHEDULING, [], 25)
+    got = {c["source"].split("/")[-1]: c["anchor"] for c in r["suggestions"]}
+    assert set(got) == {"a", "b", "d", "f", "c"}, got
+    assert got["a"] == "lawn care scheduling software"
+    assert got["c"].startswith("Orchard's ")
+    assert all(c["sentence"] for c in r["suggestions"])
+    lost = {n["source"].split("/")[-1]: n for n in r["not_added"]}
+    assert set(lost) == {"lawn", "e", "g"} and all(n["sentence"] is None and "no sentence" in n["reason"] for n in lost.values())
+    link_map.CFG = {"site_url": "https://orchard.example"}
+
+
+def test_a9_a_source_that_holds_the_phrase_is_not_lost_when_the_phrases_run_out(link_map):
+    link_map.CFG = {"site_url": "https://orchard.example"}                                  # no brand: no "Orchard's ..." fallbacks
+    site, gsc = lawn_site()
+    r = link_map.plan(site, gsc, SCHEDULING, [], 25)
+    exact = {"a", "b", "d", "f"}
+    assert exact <= {c["source"].split("/")[-1] for c in r["suggestions"]}
+    for n in r["not_added"]:
+        assert n["sentence"] is None or "no anchor could be proposed" in n["reason"]       # a lost source says which words were tried and why not
