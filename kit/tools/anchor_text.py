@@ -1,0 +1,339 @@
+"""Anchor text: the words a reader clicks (kit 3.9.0; issue 140). Library only, no network, no reading of files.
+
+One set of functions that three places share, so they cannot disagree about what a good anchor is:
+  growth research anchors   the links of a page draft (research_anchors.py), also run by growth research reader
+  growth link_map suggest   the anchors the planner proposes (adapters/nextjs/link_map.py): a candidate that fails here is dropped or re-picked
+  growth techseo (LNK-04)   the built page: a fragment anchor is a WARN there too
+
+THE FIVE CHECKS an anchor must pass (rules 89 and 90; playbook internal-linking part E):
+  1. contextual relevance   the sentence already talks about the target; the link is not forced
+  2. search intent          the words say what the reader gets (a service, a price, a how-to), and the target is that kind of page
+  3. keyword relevance      the words come from what people search for the target (its title, H1 or core search)
+  4. natural readability    the anchor reads as part of the sentence and is not a cut-off fragment
+  5. destination relevance  the target delivers what the words promise (not a review when the page is a service, not "Rivet" when the page is PHP)
+This library does what a machine can do for checks 2 to 5 (levels below). Check 1 and the rest of 2 and 5 are a reader's: kit/checklists/draft-review.md.
+
+THE FOUR ANCHOR TYPES (the target's "core" is its core search when known, else its title or H1, without the site's name and without filler words
+such as "services" or "guide"; compared as stemmed content words):
+  exact          the anchor's words are the core's words and nothing else: "Rivet development services" for a page titled "Rivet Development Services"
+  long-tail      five or more words that still share a core word and add a scope: "Rivet development for subscription startups"
+  partial        shares at least half of the core's words, with more words around them or fewer of them: "outsourcing Rivet development", "Rivet"
+  contextual     shares less than half of the core's words: it reads as part of the sentence and points to the topic: "a team that has shipped billing before"
+Vary them (rule 89): a page's links should not all be exact.
+
+THE LEVELS
+  problem  a clear-cut fault: an empty, stop-word-only, generic or cut-off anchor ("click here", "step by step", "support your app"), or "our guide
+           covers ..." wording in the sentence. `growth research reader` fails on these.
+  warning  needs a person's eye: no word shared with the target's title, a promise the target is not (a review, a price, a guide, developers to hire),
+           a proper name the target never says, the same words to the same page on several pages of a cluster.
+  note     for information: a one-word anchor (fine when it IS the target's name), a target that is not known offline ("target not known, check by reading").
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+# ---- words ------------------------------------------------------------------------------------------------------------------
+SMALL = set("""a an the and or but nor so yet of to in on at by for with from into onto over under about as is are was were be been being am it its this that these those
+there their them they you your we our us he she his her i me my do does did done have has had having can could will would shall should may might must not no
+if then than when where which who whom whose what why how also just only any all each every both either neither such very more most less much many some other another
+same own out up down off again once here per via vs""".split())
+# filler that names no topic when it is all there is: "our complete guide", "read more here", "step by step"
+FILLER = set("""guide guides page pages post posts article articles blog resource resources link links step steps tip tips way ways thing things read learn click tap see check
+visit view find more here our full complete ultimate comprehensive detailed website site get go continue next previous back overview info information details""".split())
+# words every title carries and no title is "about": they never count as a shared topic word
+NOISE = set("""service services company companies agency agencies guide guides best top complete ultimate how what why when who which page pages blog article articles post
+posts online near free new your our official home welcome""".split())
+GENERIC = {"click here", "here", "read more", "learn more", "more", "this", "this page", "this post", "this article", "this guide", "this link", "this one",
+           "link", "the link", "the page", "the post", "the article", "the guide", "our page", "our post", "our article", "our guide", "our blog", "our website",
+           "our site", "step by step", "see more", "see here", "find out more", "more info", "more information", "more details", "details", "continue",
+           "keep reading", "read on", "read the guide", "read the article", "check it out", "check this out", "go here", "right here", "tap here", "view more",
+           "click", "go", "view", "page", "website", "site", "it", "that", "here s how", "learn how", "see how", "full guide", "the full guide", "our full guide",
+           "the complete guide", "our complete guide", "this blog post", "this blog", "this resource", "this checklist", "this template"}
+ENDS_OPEN = {"the", "a", "an", "of", "to", "and", "or", "with", "for", "from", "your", "our", "their", "is", "are", "that", "as", "but"}
+STARTS_OPEN = {"and", "or", "but", "nor", "to", "of", "so", "then"}
+VERBS = set("""support grow build scale improve manage launch ship start run fix boost speed create make get hire use try find keep save protect secure
+test review audit maintain upgrade migrate move plan write design develop code deploy handle power take turn help""".split())
+DETERMINERS = {"your", "our", "the", "a", "an", "my", "their", "this", "that", "these", "those", "its"}
+FILLER_NOUNS = set("""app apps site sites website websites business businesses team teams product products project projects code idea ideas startup startups
+company software platform system systems work stack""".split())
+CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|subscribe|sign up|join)\b|^(?:get|start|try|talk|speak|contact|call|email|hire|chat|message)\s+"
+                 r"(?:a|an|the|our|us|your|to|with|started|free|now|today|in touch|me)\b|^contact\b|^get (?:a|your) (?:free )?(?:quote|estimate|proposal|consultation|demo)|^get started$|^free (?:quote|consultation|estimate|call)")
+
+# the wording that points at a page instead of saying what is on it (the writer talks about "our guide" instead of the subject)
+NARRATION = [
+    re.compile(r"(?i)\bour\b(?:\s+[\w'’-]+){0,3}?\s+(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough|resource|breakdown)\s+"
+               r"(?:explains?|covers?|describes?|walks?|shows?|details?|outlines?|lists?|goes|breaks|answers?|compares?|has|gives|provides|looks)\b"),
+    re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+(?:[\w'’-]+\s+){0,2}(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough)\s+"
+               r"(?:on|to|about|for|of)\b"),
+    re.compile(r"(?i)\bcompared\s+in\s+our\b"),
+    re.compile(r"(?i)\b(?:see|read|check out|visit)\s+our\s+(?:[\w'’-]+\s+){0,2}(?:page|guide|article|post|blog post|checklist|tutorial)\b"),
+]
+
+
+def norm(s: str) -> str:
+    """Lower case, no markdown, no punctuation (a hyphen is a space): the form anchors are compared in."""
+    s = re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", s or "")
+    s = re.sub(r"[*_`]+", "", s).lower().replace("’", "'")
+    s = re.sub(r"'s\b|'", "", s)
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+
+
+def stem(w: str) -> str:
+    """A light stem, enough for developer / development / developers to agree: plural, -ing, -ed, -ment, -er, a trailing e. Never under 3 letters."""
+    w = w.lower()
+    if w.endswith("ies") and len(w) > 4:
+        w = w[:-3] + "y"
+    for suf in ("ments", "ment", "ers", "ing", "ed", "er", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3 and not (suf == "s" and w.endswith(("ss", "us", "is"))):
+            w = w[:-len(suf)]
+            break
+    if w.endswith("e") and len(w) > 3:
+        w = w[:-1]
+    return w
+
+
+_STEMMED_SMALL = {stem(w) for w in SMALL}
+
+
+def words(s: str) -> list[str]:
+    return norm(s).split()
+
+
+def topic_words(s: str, drop=NOISE) -> list[str]:
+    """The stemmed content words of a text: no small words, no digits, none in `drop` (default: the words every title carries)."""
+    dropped = {stem(w) for w in drop}
+    return [st for w in words(s) if w not in SMALL and not w.isdigit() and len(w) > 1 and (st := stem(w)) not in dropped]
+
+
+def strip_site_name(title: str) -> str:
+    """A title without the site's name after a bar or a dash ("Rivet Development | Acme Studio")."""
+    t = re.split(r"\s+[|–—]\s+|\s+-\s+|\s*::\s*", (title or "").strip())
+    return t[0].strip() if t and t[0].strip() else (title or "").strip()
+
+
+# ---- what the target is ----------------------------------------------------------------------------------------------------
+@dataclass
+class Target:
+    """What is known offline about a link's destination. `source` says where the title came from (cluster draft, inventory, link graph, slug)."""
+    path: str = ""
+    title: str = ""
+    h1: str = ""
+    core: str = ""                      # the core search (BRIEF.md "Core search" row, or the planner's own search phrase) when known
+    source: str = ""
+    extra: list[str] = field(default_factory=list)
+
+    def texts(self) -> list[str]:
+        """Every text the target says about itself, without the site's name."""
+        out = [strip_site_name(t) for t in (self.title, self.h1, self.core) if t]
+        slug = re.sub(r"[-_]+", " ", (self.path or "").rstrip("/").rsplit("/", 1)[-1])
+        if slug.strip() and not re.fullmatch(r"[\d ]*", slug):
+            out.append(slug)
+        return out + list(self.extra)
+
+    @property
+    def known(self) -> bool:
+        """True when a real title, H1 or core search is known. The words of the address alone are not enough to judge a promise: "target not known, check by reading"."""
+        return any(t.strip() for t in (self.title, self.h1, self.core, *self.extra))
+
+    def label(self) -> str:
+        return strip_site_name(self.h1 or self.title or self.core) or (self.path or "")
+
+    def core_words(self) -> list[str]:
+        """The stemmed words the page is about: the core search, else the H1, else the title, else the address slug."""
+        for t in (self.core, self.h1, self.title):
+            w = topic_words(strip_site_name(t))
+            if w:
+                return list(dict.fromkeys(w))
+        w = topic_words(self.texts()[-1]) if self.texts() else []
+        return list(dict.fromkeys(w))
+
+
+def all_target_words(t: Target) -> set[str]:
+    """Every content word any text of the target holds (title, H1, core, address words), noise kept out unless nothing else is left."""
+    w = {x for s in t.texts() for x in topic_words(s)}
+    return w or {stem(x) for s in t.texts() for x in words(s) if x not in SMALL}
+
+
+# ---- one anchor ------------------------------------------------------------------------------------------------------------
+def is_cta(anchor: str) -> bool:
+    return bool(CTA.search(norm(anchor)))
+
+
+def fragment_reason(anchor: str, target: Target | None = None) -> str | None:
+    """Why this anchor is a fragment or generic (a problem), or None. A word that IS the target's name ("Pricing" for a pricing page) is never one."""
+    n = norm(anchor)
+    if not n:
+        return "the anchor is empty"
+    ws = n.split()
+    named = bool(target) and n in {norm(strip_site_name(t)) for t in target.texts()}      # "About" for /about, "Home" for the home page: the page's own name
+    if all(w in SMALL for w in ws) and not named:
+        return f"'{anchor.strip()}' is only small words and says nothing about the page"
+    shared = named or bool(target and set(topic_words(anchor, drop=())) & all_target_words(target))      # "Blog" for the blog page, "Pricing" for the pricing page
+    if n in GENERIC and not shared:
+        return f"'{anchor.strip()}' is a generic link phrase: it says nothing about the page it opens"
+    if ws[0] in ("click", "tap"):
+        return f"'{anchor.strip()}' tells the reader to click instead of saying what is behind the link"
+    if ws[0] in STARTS_OPEN and len(ws) > 1 and ws[:2] != ["to", "do"]:
+        return f"'{anchor.strip()}' starts in the middle of a phrase (a fragment): link the words that name the page"
+    if ws[-1] in ENDS_OPEN and len(ws) > 1:
+        return f"'{anchor.strip()}' stops in the middle of a phrase (a fragment): link the words that name the page"
+    if len(ws) <= 4 and ws[0] in VERBS and len(ws) >= 3 and ws[1] in DETERMINERS and all(w in FILLER_NOUNS | SMALL for w in ws[2:]):
+        return f"'{anchor.strip()}' is a verb phrase that names nothing of the page: link the offering's own name"
+    if not shared and all(w in SMALL or w in FILLER for w in ws):
+        return f"'{anchor.strip()}' is only filler words: it names no topic"
+    return None
+
+
+def shared_words(anchor: str, target: Target) -> list[str]:
+    """The stemmed topic words the anchor and the target's title, H1 or core search both hold."""
+    a = set(topic_words(anchor))
+    if a:
+        return sorted(a & all_target_words(target))
+    every = {stem(w) for t in target.texts() for w in words(t)}                  # only small words in the anchor ("About"): the page's own name counts
+    return sorted({stem(w) for w in words(anchor)} & every)
+
+
+def banned_wording(sentence: str) -> str | None:
+    """The wording that talks ABOUT a page instead of saying what is on it ("our guide covers ...", "compared in our guide to ...", "see our page on ..."), or None."""
+    s = re.sub(r"\s+", " ", re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", sentence or ""))
+    s = re.sub(r"[*_`]+", "", s)
+    for rx in NARRATION:
+        m = rx.search(s)
+        if m:
+            return m.group(0)
+    return None
+
+
+# ---- the promise an anchor makes ---------------------------------------------------------------------------------------------
+def plain(w: str) -> str:
+    """A word with its plural s taken off and nothing else (developers -> developer, but development stays): kinds are compared by whole words, because
+    stem() makes developer and development the same word, which is right for a shared topic and wrong for "this is a hire page"."""
+    w = w.lower()
+    return w[:-1] if w.endswith("s") and not w.endswith(("ss", "us", "is")) and len(w) > 3 else w
+
+
+def _st(*ws: str) -> set[str]:
+    return {plain(w) for w in ws}
+
+
+KINDS = {
+    "review": (_st("review", "reviews", "audit", "audits"), _st("review", "audit", "assessment", "inspection", "evaluation", "critique")),
+    "pricing": (_st("pricing", "price", "prices", "cost", "costs", "rates", "fees"), _st("pricing", "price", "cost", "rates", "rate", "fee", "fees", "quote", "budget", "plans", "packages")),
+    "guide": (_st("guide", "tutorial", "handbook", "walkthrough", "how-to"), _st("guide", "how", "tutorial", "what", "checklist", "tips", "handbook", "learn", "explained", "steps",
+                                                                                    "ways", "mistakes", "vs", "versus", "best", "basics", "introduction", "101", "explain", "why")),
+    "checklist": (_st("checklist", "template", "cheatsheet"), _st("checklist", "template", "cheat", "list", "steps", "worksheet")),
+    "hire": (_st("developers", "engineers", "programmers", "freelancers"), _st("hire", "hiring", "developer", "developers", "engineer", "engineers", "programmer", "programmers",
+                                                                                "freelance", "freelancer", "dedicated", "staff", "augmentation", "outsourcing", "outsource", "team",
+                                                                                "talent", "recruit", "recruiting", "consultant", "consultants", "experts", "expert")),
+}
+
+
+def kind_promises(anchor: str, target: Target) -> list[str]:
+    """Page kinds the anchor names that the target does not say it is: a "review" anchor for a consulting page, a "pricing" anchor for a service page.
+    Mechanical only where it is safe: the target's own title, H1, core search and slug are the evidence, and a target that is not known says nothing."""
+    if not target.known:
+        return []
+    a = re.sub(r"(?i)\bcost[ -](?:effective|efficient|saving|savings)\b", " ", norm(anchor))
+    aw = {plain(w) for w in a.split()}
+    tw = {plain(w) for s in target.texts() for w in words(s)}
+    out = []
+    for kind, (anchor_ws, target_ws) in KINDS.items():
+        if aw & anchor_ws and not tw & target_ws:
+            out.append(kind)
+    if re.search(r"\bhow to\b", a) and "guide" not in out and not tw & KINDS["guide"][1]:
+        out.append("guide")
+    return out
+
+
+def unsaid_names(anchor: str, target: Target, at_start: bool = False) -> list[str]:
+    """Capitalised names in the anchor ("Rivet") that the target never says, while it does share another word with the anchor: the anchor promises
+    something more specific than the page is. Skipped for title-case anchors and for the anchor's first word at the start of a sentence."""
+    raw = re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", anchor or "")
+    raw = re.sub(r"[*_`]+", "", raw)
+    toks = re.findall(r"[A-Za-z][\w'’-]*", raw)
+    if not target.known or len(toks) < 2 or len(toks) > 5:
+        return []
+    caps = [i for i, t in enumerate(toks) if (t[0].isupper() or t.isupper()) and t.lower() not in SMALL]
+    if len(caps) * 10 >= len([t for t in toks if t.lower() not in SMALL]) * 6 and len(caps) >= 3:
+        return []                                                # title case: every word is a capital
+    tw = all_target_words(target) | {stem(w) for s in target.texts() for w in words(s)}
+    if not [w for w in topic_words(raw) if w in tw]:
+        return []                                                # nothing shared: the no-shared-word warning covers it
+    out = []
+    for i in caps:
+        if i == 0 and at_start:
+            continue
+        if stem(toks[i].lower()) not in tw and toks[i].lower() not in NOISE | FILLER:
+            out.append(toks[i])
+    return out
+
+
+def anchor_type(anchor: str, target: Target | None) -> str:
+    """exact | long-tail | partial | contextual for a link to a target; "unknown" when the target's words are not known (see the module docstring)."""
+    if not target or not target.known:
+        return "unknown"
+    a = list(dict.fromkeys(topic_words(anchor)))
+    core = target.core_words()
+    if not core:
+        return "unknown"
+    overlap = [w for w in a if w in core]
+    if a and set(a) == set(core):
+        return "exact"
+    if len(words(anchor)) >= 5 and overlap:
+        return "long-tail"
+    if overlap and len(overlap) * 2 >= len(core):
+        return "partial"
+    return "contextual"
+
+
+# ---- all the checks on one anchor ------------------------------------------------------------------------------------------
+@dataclass
+class Finding:
+    level: str                          # problem | warning | note
+    code: str                           # fragment | one-word | no-shared-word | promise | name-unsaid | narration | target-unknown | repeat | two-targets
+    message: str
+
+
+def suggest_fix(target: Target | None) -> str:
+    """The words to link instead: the target's own name, when it is known."""
+    if target and target.known:
+        return f' Fix: link words from the sentence that name the page, for example "{target.label()}" (or a search phrase of the page).'
+    return " Fix: link the words that name what the reader gets on that page."
+
+
+def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_start: bool = False) -> list[Finding]:
+    """Every finding for one link: the anchor, its target (None or not known: said so) and the sentence it sits in. Order: problems first."""
+    target = target or Target()
+    out: list[Finding] = []
+    n_words = len(words(anchor))
+    frag = fragment_reason(anchor, target)
+    if frag:
+        out.append(Finding("problem", "fragment", frag + "." + suggest_fix(target)))
+    bw = banned_wording(sentence) if sentence else None
+    if bw:
+        out.append(Finding("problem", "narration", f"the sentence says '{bw}': it talks about the page instead of saying what is on it. "
+                           "Fix: put the page's subject in the sentence and link its name, for example \"Rivet upgrades are priced by the module ([...](/...))\"."))
+    if frag:
+        return out
+    if n_words == 1:
+        if target.known and not shared_words(anchor, target):
+            out.append(Finding("warning", "no-shared-word", f"'{anchor.strip()}' is one word and shares no word with the page's title or H1 ('{target.label()}')." + suggest_fix(target)))
+        else:
+            out.append(Finding("note", "one-word", f"'{anchor.strip()}' is one word: fine when it is the page's own name or topic"))
+    elif target.known and not shared_words(anchor, target):
+        out.append(Finding("warning", "no-shared-word", f"'{anchor.strip()}' shares no topic word with the page's title or H1 ('{target.label()}'). A sentence's own words can be right: "
+                           "read the sentence and the page, and keep it only if the reader gets what the words promise." + suggest_fix(target)))
+    for kind in kind_promises(anchor, target):
+        out.append(Finding("warning", "promise", f"'{anchor.strip()}' names a {kind} page, but the page's title and H1 ('{target.label()}') do not say it is one: "
+                           "make the words say what the page is, or link a page that is."))
+    names = unsaid_names(anchor, target, at_start)
+    if names:
+        out.append(Finding("warning", "name-unsaid", f"'{anchor.strip()}' names {', '.join(names)}, which the page's title and H1 ('{target.label()}') never say: the reader expects it. "
+                           "Link the words the page does say."))
+    return out
+
+
+def repeat_key(anchor: str) -> str:
+    """The form two anchors are compared in to say they are the same words (case, punctuation and a plural s do not matter)."""
+    return " ".join(stem(w) for w in words(anchor))
