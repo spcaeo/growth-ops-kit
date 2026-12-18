@@ -8,7 +8,7 @@ never ends. Thirty-three of them ran for 7 to 18 hours on a real project after t
 Reads the hook input (JSON on stdin, with transcript_path), looks at every Bash and Monitor command run since the last
 message from the owner, and prints each loop (`while` or `until`) whose test is `pgrep -f` (or `pgrep --full`) or a
 `ps ... | grep` on a pattern, as long as that loop is still running (its text is in the command line of a shell in
-`ps -axo pid,command`; the message names the pid). A loop that has ended or was stopped gets one "stopped earlier" line and
+`ps -axo pid,command`, or a shell runs the script file that the command wrote it to; the message names the pid). A loop that has ended or was stopped gets one "stopped earlier" line and
 does not count, so the stop is not blocked again for a loop the lead already killed (issue #139). When `ps` cannot be read
 every loop counts. Exits 1 when a running loop was found, 0 otherwise. kit/hooks/stop_hook.sh turns that into a blocked stop.
 A pattern written as `[c]i-checks` does not match its own command line, so that form passes; so does `grep -v grep`.
@@ -162,13 +162,29 @@ def shell_processes() -> list[tuple[str, str]] | None:
 
 def _bare(s: str) -> str:
     """Text without quotes, backslashes and spaces: a shell that runs a command through eval writes its quotes another way."""
-    return re.sub(r"[\s'\"\\]", "", s)
+    return re.sub(r"[\s'\"\\]", "", s.replace("\\011", " ").replace("\\012", " "))         # macOS ps prints a tab as \011
 
 
-def running(text: str, procs) -> list[str]:
-    """The pids of the shells whose command line holds this loop's text."""
+# cat > wait.sh <<'EOF'   or   cat <<'EOF' > wait.sh   or   tee wait.sh <<'EOF': the file that a heredoc is written to
+TO_FILE = re.compile(r"(?:>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"'<>|;&]+)")
+
+
+def scripts(command: str, text: str) -> list[str]:
+    """The names of the files this command writes the loop to with a heredoc: `ps` shows `bash wait.sh`, never the loop's text."""
+    out = []
+    for m in HEREDOC.finditer(command):
+        if text in command[m.end():_skip_heredoc(command, m)]:
+            start = command.rfind("\n", 0, m.start()) + 1
+            end = command.find("\n", m.end())
+            out += [f.rsplit("/", 1)[-1] for f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
+    return out
+
+
+def running(text: str, procs, files=()) -> list[str]:
+    """The pids of the shells whose command line holds this loop's text, or runs one of the script files that hold it."""
     want = _bare(text)
-    return [pid for pid, line in procs if want in _bare(line)]
+    names = [re.compile(r"(?:^|[\s/'\"])" + re.escape(f) + r"(?=$|[\s;&|'\")])") for f in files]
+    return [pid for pid, line in procs if want in _bare(line) or any(n.search(line) for n in names)]
 
 
 def _when(e):
@@ -217,13 +233,13 @@ def problems(commands, procs=None) -> list[str]:
 
 def judge(commands, procs=None) -> tuple[list[str], list[str]]:
     """(problems, the patterns of loops that no longer run)."""
-    found: dict[str, list[str]] = {}
+    found: dict[str, list[tuple[str, list[str]]]] = {}
     for c in commands:
         for pat, text in loop_texts(c):
-            found.setdefault(pat, []).append(text)
+            found.setdefault(pat, []).append((text, scripts(c, text)))
     out, stopped = [], []
     for pat, texts in found.items():
-        pids = [] if procs is None else list(dict.fromkeys(p for t in texts for p in running(t, procs)))
+        pids = [] if procs is None else list(dict.fromkeys(p for t, files in texts for p in running(t, procs, files)))
         if procs is not None and not pids:
             stopped.append(pat)
             continue
@@ -251,7 +267,7 @@ def main(argv=None) -> int:
     for p in probs:
         print(p)
     for pat in stopped:
-        print(f"stopped earlier: the wait loop on `pgrep -f \"{pat}\"` is not running any more, nothing to do")
+        print(f"stopped earlier: the wait loop on `pgrep -f \"{pat}\"` is not seen running any more")
     return 1 if probs else 0
 
 

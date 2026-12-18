@@ -217,6 +217,19 @@ def test_a_running_loop_is_found_however_the_shell_quotes_it(cmd):
     assert wl.running(text, [("9", "/bin/zsh -c eval 'ls'")]) == []
 
 
+@pytest.mark.parametrize("head", ["cat > /tmp/w2.sh <<'EOF'", "cat <<EOF > w2.sh", "tee -a w2.sh <<'EOF' >/dev/null"])
+def test_a_loop_written_to_a_script_file_is_found_by_the_files_name(head):
+    cmd = f"{head}\n{BAD}\nEOF\nnohup bash /tmp/w2.sh all >/dev/null 2>&1 &"
+    assert len(wl.problems([cmd], [("9", "bash /tmp/w2.sh all")])) == 1
+    assert wl.problems([cmd], [("9", "bash /tmp/w22.sh all"), ("10", "bash new-w2.sh")]) == []
+    assert wl.problems([BAD + "; cat > w2.sh <<'EOF'\nls\nEOF"], [("9", "bash w2.sh")]) == []       # the loop is not in that file
+
+
+def test_a_tab_that_ps_prints_as_an_escape_still_matches():
+    (_, text), = wl.loop_texts("while\tpgrep -f ci-checks.sh; do sleep 1; done")
+    assert wl.running(text, [("9", "bash -c while\\011pgrep -f ci-checks.sh; do sleep 1; done")]) == ["9"]
+
+
 def test_only_shells_are_read_not_a_program_whose_arguments_mention_the_loop(monkeypatch):
     out = f"  1 /usr/bin/claude -p {BAD}\n 41 -zsh -c {BAD}\n 42 /bin/bash -c {BAD}\n 43 (sleep)\n"
     monkeypatch.setattr(wl.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, out, ""))
