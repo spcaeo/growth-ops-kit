@@ -99,7 +99,7 @@ JS_MEASURE = r"""
     // around it). A link is "in a sentence" when it is inline and the text around it, inside its nearest block, holds real words:
     // a list of links with only separators ("|", a dot) between them is NOT a sentence.
     // "inline" includes inline-flex / inline-block / inline-grid: a link laid out as inline-flex to sit next to its icon
-    // ("Space-O Technologies ↗" in a footer sentence) still sits in the line of the sentence (friction 44, 19 Nov 2026)
+    // ("Parent Co ↗" in a footer sentence) still sits in the line of the sentence (friction 44, 19 Nov 2026)
     const inSentence = (el) => {
       if (!/^inline(-flex|-block|-grid)?$/.test(getComputedStyle(el).display)) return false;
       let box = el.parentElement;

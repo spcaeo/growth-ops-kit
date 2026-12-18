@@ -1,13 +1,13 @@
 ---
 title: Lessons
-version: 2.5.0
-updated: 2026-12-14
+version: 2.6.0
+updated: 2026-12-18
 license: CC BY 4.0
 ---
 
 # Lessons: what went wrong, what it cost, and the guard
 
-**Version 2.1.0 (generic edition) · 10 Dec 2026**
+**Version 2.6.0 (generic edition) · 18 Dec 2026**
 
 The mistakes teams made while growing real websites with an AI coding agent, what each one cost, and the guard that
 stops it. They come from long runs of real work on several business websites and a large
@@ -332,6 +332,17 @@ how it is done.
 **What went wrong.** Headings in full capitals were hard to read. Copy came from a template and read like one.
 **The guard.** Add no new all-capital text. Read the page aloud once; cut any sentence that could sit on any site.
 
+### 2.8 The language check ran only after the page was built
+**What went wrong.** Seven pages of one cluster were drafted for a US site (Dec 2026). The owner opened the drafts and saw
+the errors at once: British spellings, day-month-year dates, periods outside the quote marks, `24-48` ranges, and one term
+spelled two or three ways across the pages. A full review then made 160 edits; 69 of the errors were ones a simple check
+finds. Rule 93 already knew every one of the British spellings, but it read only the built page, and the drafts are read
+first. The first fix by hand still missed three errors that the check then found.
+**The guard.** Run a check at the first place the fault can be seen, not only at the gate. `growth words <page folder>`
+(also run by `growth research reader`) reads the draft; `growth words --cluster <folders>` finds one term spelled several
+ways; the gate tells you when a built page still has such a date or quote (rule 93). Grammar that no pattern finds (a
+misplaced modifier, a missing verb) is the Language block of `kit/checklists/draft-review.md`.
+
 ---
 
 ## 3. Design and layout
@@ -497,6 +508,16 @@ pages linked to old ones, but old pages never learned about new ones.
 ### 6.6 Too many followed links to other sites
 **What went wrong.** Every outside link was followed, copied from old markup.
 **The guard.** Rule 91. Name the source in the text; mark sponsored links as sponsored.
+
+### 6.7 The link was in the right place and its words were wrong
+**What went wrong.** Links were added across a cluster of seven pages (Dec 2026). Every one met the placement rules (each
+target once, one link in a paragraph) and many were still poor: fragments ("step by step"), a detail in place of the
+offering, words that promised an independent review and opened our own consulting page, one phrase used five times for one
+target, and links forced into one-line cards to fill a linking matrix. The checks counted links; none read the words.
+**The guard.** Rules 89 and 90. `growth research anchors <page folder>` (also run by `growth research reader`) reads the
+words of each link against the page it opens, and `--cluster` finds the same words used again and again. Pick the words from
+the sentence. When no sentence supports the link, write it under "Not added, and why" instead of forcing it
+([internal-linking](playbooks/internal-linking.md) part E).
 
 ---
 
@@ -722,6 +743,14 @@ Remove anything you tried and dropped.
 **The guard.** Rule 125. Absolute paths, `git -C`, no `rm -rf` with globs or variables, scratch work in the
 scratchpad.
 
+### 11.9 A guard kept blocking after the fault was gone
+**What went wrong.** The Stop hook warns about a wait loop that can never end (33 of them once ran for 7 to 18 hours). It
+read the commands in the transcript, not what was running, so after the lead had stopped the loop it blocked every stop with
+the same message until the owner wrote again (Dec 2026).
+**The guard.** A guard checks the state now, not the record of what was once done, and it goes quiet as soon as the fault is
+fixed. `growth wait_loops` now compares each loop with the running shells and names the pid to stop. Test every guard three
+ways: with the fault, after the fix, and on good work that looks like the fault.
+
 ---
 
 ## 12. Working with the owner
@@ -841,7 +870,7 @@ good next step.
 
 | Do | Don't |
 | --- | --- |
-| Use one spelling on the whole site (rule 93). | Mix spellings on one page, or add a misspelling to an allowed list to pass a check. |
+| Use one spelling on the whole site, and run `growth words` on the draft before anyone reads it (rule 93). | Mix spellings on one page, or add a misspelling to an allowed list to pass a check. |
 | Keep the title at 30 to 60 characters and the description at 120 to 155 (rule 81). | Change the title, H1, URL or description of a live page without the owner (rule 74). |
 | Use the one length for the call and the project's one CTA label (rules 4, 32a). | Write another length, or a banned word, for the first step. |
 | Answer the reader's question in the first screen (rule 18). | Open with a cover picture and a pitch. |
@@ -870,6 +899,7 @@ good next step.
 | Link out only to official sources, and say which source in the link text (rules 91, 90). | Write "Source" or "click here". |
 | Send every call to action to the one conversion path (rule 32). | Paste a raw booking link into a card or a second form. |
 | Name a call to action by where it sits (rule 34). | Put `utm_` on an internal link. |
+| Take the link's words from a sentence that is about the target, and vary them across a cluster (rules 89, 90). | Force a link where no sentence supports it, or write "our guide covers ...". |
 | Give every link a real `href` (rule 92). | Use `about:blank` or an empty `href` as a placeholder. |
 
 ## Pages and design
@@ -902,6 +932,7 @@ good next step.
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-18 | 2.6.0 | Added 2.8 (check the language on the draft, not only on the built page), 6.7 (the words of a link) and 11.9 (a guard must go quiet when the fault is gone). |
 | 2026-12-14 | 2.5.0 | Added 13.11 (restored is not new: the same idea in other words). |
 | 2026-12-14 | 2.4.0 | Added 13.9 (checked is not current: sweep for what changed in the rules a page states) and 13.10 (an editor's ten-minute read). |
 | 2026-12-14 | 2.3.0 | Added 13.8: rebuilt ranking pages shrank to a fraction of their words and read like an FAQ; a rebuild now keeps what the live page earns. |

@@ -103,7 +103,7 @@ def test_a_big_enough_link_in_a_sentence_and_a_button_are_unchanged(tmp_path):
 
 
 def test_inline_flex_link_with_an_icon_in_a_sentence_is_not_a_small_target(tmp_path):
-    # friction 44: the footer's "A <a style=inline-flex>Space-O Technologies <svg/></a> company" was counted on every page
+    # friction 44: the footer's "A <a style=inline-flex>Parent Co <svg/></a> company" was counted on every page
     css = "footer p a{display:inline-flex;align-items:center;gap:3px}"
     body = ("<footer><p>A <a href='https://example.com'>Parent Co<svg width='12' height='12'></svg></a> company, "
             "since 2010.</p></footer>")
