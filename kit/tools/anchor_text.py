@@ -63,6 +63,7 @@ NAV_OK = re.compile(r"^(?:home|homepage|who we are|what we do|how we work|about 
 STARTS_OPEN = {"and", "or", "but", "nor", "to", "of", "so", "then"}
 VERBS = set("""support grow build scale improve manage launch ship start run fix boost speed create make get hire use try find keep save protect secure
 test review audit maintain upgrade migrate move plan write design develop code deploy handle power take turn help""".split())
+PLAIN_ADJECTIVES = {"growing", "new", "existing", "current", "own", "whole", "entire", "live"}          # "support your growing app" says no more than "support your app"
 DETERMINERS = {"your", "our", "the", "a", "an", "my", "their", "this", "that", "these", "those", "its"}
 FILLER_NOUNS = set("""app apps site sites website websites business businesses team teams product products project projects code idea ideas startup startups
 company software platform system systems work stack""".split())
@@ -72,6 +73,7 @@ _MOD = r"(?:(?:free|quick|short|\d+[- ]minute|discovery|strategy|project|sales|i
 CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|arrange|start|get|try|take)\s+(?:a|an|your|my|the|our|this)?\s*" + _MOD + _OBJ + r"(?:\s+(?:now|today|with us|with an expert))?$"
                  r"|^(?:get|start)\s+(?:started|going|free|now|today)$|^(?:try|start)\s+(?:it\s+|for\s+)?free$|^(?:talk|speak|chat)\s+(?:to|with)\s+(?:an?\s+|our\s+|the\s+|one\s+of\s+our\s+)?(?:(?:sales|support|technical|product|engineering|friendly|senior|real|local)\s+)*(?:experts?|specialists?|sales|human|team|engineers?|advisors?|consultants?|developers?|us|someone|people|staff|professionals?)$"
                  r"|^(?:contact|email|call|hire|message|text|ask)\s+(?:us|sales|me|now|an expert|our team)$|^get in touch$|^contact$|^sign[ -]?up(?:\s+(?:free|now|today|here))?$"
+                 r"|^(?:apply|shop|buy|order|donate|book|enroll|enrol|register|call|subscribe)\s+(?:now|today|online|here)$|^(?:book|reserve)\s+(?:a|your)\s+(?:table|room|seat|place)$|^ask\s+(?:us\s+)?a\s+question$|^get\s+directions$"
                  r"|^join\s+(?:the\s+|our\s+)?(?:waitlist|waiting list|newsletter|community|list)$|^subscribe(?:\s+(?:now|today|to our newsletter|free))?$|^download\s+(?:the|our|your|a)\s+\w+$")
 
 # the wording that points at a page instead of saying what is on it (the writer talks about "our guide" instead of the subject)
@@ -98,7 +100,7 @@ def _wording(noun: str, gap: str = _GAP) -> list[str]:
 # A PROBLEM only when the link is inside the phrase or is what it points at, else a WARNING: in "our month-end checklist covers the bank, the ledger and the
 # [payroll run]" the link is fine. "Our guide shows you the old town" is a person at work (a tour guide): a WARNING at most.
 NARRATION = [re.compile(r) for r in _wording(_GUIDE)]
-PERSON = re.compile(r"(?i)^our\s+guide\s+" + _AUX + _VERB + r"$")
+PERSON = re.compile(r"(?i)^our\s+" + _GAP + r"guides?\s+" + _AUX + _VERB + r"$")
 # "our pricing page explains [what a module costs](...)" and "see our page on [Rivet upgrades](...)" are the issue's own examples: a PROBLEM only when the link is
 # inside the phrase or is what it points at; the same words around a link that is somewhere else in the sentence are only a WARNING
 NARRATION_PAGE = [re.compile(_wording(_PAGE)[0]), re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+page\s+" + _TO)]
@@ -229,7 +231,7 @@ def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, st
         return "problem", f"'{shown}' is a generic link phrase: it says nothing about the page it opens"
     if re.match(r"(?:click|tap)(?:\s+(?:here|this|the|to|on|below|above|it|now|and))?\b", n) and (len(ws) == 1 or ws[1] in ("here", "this", "the", "to", "on", "below", "above", "it", "now", "and")) and not quiet:
         return "problem", f"'{shown}' tells the reader to click instead of saying what is behind the link"
-    if 3 <= len(ws) <= 4 and ws[0] in VERBS and ws[1] in DETERMINERS and all(w in FILLER_NOUNS or small(w) for w in ws[2:]):
+    if 3 <= len(ws) <= 6 and ws[0] in VERBS and ws[1] in DETERMINERS and ws[-1] in FILLER_NOUNS | SMALL and all(w in FILLER_NOUNS | PLAIN_ADJECTIVES or small(w) for w in ws[2:]):
         # "support your app": what the reader wants to do, not the name of what is on offer. A page called "App Maintenance and Support" shares its words but is
         # not a "support your app" page. Quiet only for the page's own name, the whole phrase inside the title, or a title that uses the verb as a verb
         # ("How to Build an App", "Build an App in a Week")
@@ -294,7 +296,10 @@ def _unmark(text: str, spans):
 
 
 def _points_at_link(text: str, spans, m, anchor: str | None, stops: str = ",;:.") -> bool:
-    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it, with none of `stops` between). No links in the sentence: True."""
+    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it, with none of `stops` between). No links in the sentence: True.
+    A phrase that ends on the page noun ("listed in our release checklist") points at a link only through "on", "to", "about", "for", "of" or a colon: in "listed in our
+    release checklist include [load testing]" the link is the subject itself."""
+    ends_on_noun = re.search(r"(?i)\b(?:" + _GUIDE + "|" + _PAGE + r")$", m.group(0))
     if not spans:
         return True
     if anchor:
@@ -303,6 +308,8 @@ def _points_at_link(text: str, spans, m, anchor: str | None, stops: str = ",;:."
     for s0, e0 in spans:
         if s0 < m.end() and e0 > m.start():
             return True
+        if s0 >= m.end() and ends_on_noun and not re.fullmatch(r"(?i)\W*(?:(?:on|to|about|for|of)\b[^,;.]*)?", text[m.end():s0]):
+            continue
         if s0 >= m.end() and len(re.findall(r"[\w'’-]+", text[m.end():s0])) <= 2 and not set(stops) & set(text[m.end():s0]):
             return True
     return False

@@ -35,8 +35,9 @@ REF_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\[([^\]]*)\]")
 SHORT_LINK = re.compile(r"(?<![!\]\\])\[([^\]\[]+)\](?![\[(:])")
 HTML_LINK = re.compile(r"""<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""", re.I | re.S)
 _LANGS = "en|fr|de|es|it|pt|nl|ja|ko|zh|ru|ar|hi|tr|pl|sv|da|no|fi|cs|id|th|vi|he|uk|el|ro|hu"
-# a language folder is a real language code, alone (/de) or with its country (/en-us, /pt-br, /es-419) or script (/zh-hans): "/ai-chat", "/ui-kit" and "/qa-team" are pages
-LOCALE = re.compile(r"^/(?:(?:" + _LANGS + r")-(?:[a-z]{2}|hans|hant|\d{3})|(?:" + _LANGS + r"))(?=/|$)", re.I)
+_LANDS = "us|ca|gb|uk|ie|au|nz|za|in|sg|ph|hk|mt|ng|ke|fr|be|ch|lu|de|at|li|es|mx|ar|co|cl|pe|uy|ve|ec|it|pt|br|nl|jp|kr|cn|tw|mo|ru|by|kz|eg|sa|ae|ma|il|tr|pl|se|fi|no|dk|cz|id|th|vn|ua|gr|cy|ro|md|hu"
+# a language folder is a real language code, alone (/de) or with its country (/en-us, /pt-br, /es-419) or script (/zh-hans): "/ai-chat", "/ui-kit" and "/de-ux" are pages
+LOCALE = re.compile(r"^/(?:(?:" + _LANGS + r")-(?:" + _LANDS + r"|hans|hant|\d{3})|(?:" + _LANGS + r"))(?=/|$)", re.I)
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|webp|avif|ico|css|js|json|xml|pdf|zip|mp4|webm|mp3|txt|csv)$", re.I)
 SEP_ONLY = re.compile(r"^[\s>›»/|→·•*_-]*$")
 
@@ -288,7 +289,7 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
         own = targets.drafts.get(paths.normalize(_addr(f)), None) if _addr(f) else None
         per_page[labels[f]] = [l for l in draft_links(f, hosts, labels[f]) if not own or l.path != own.path]
     unknown: dict[str, list] = {}
-    said: set = set()
+    said: dict[tuple, Item] = {}
     for name, links in per_page.items():
         for l in links:
             t = targets.get(l.path)
@@ -301,11 +302,14 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
             for f in A.check_anchor(l.anchor, t, l.sentence, l.at_start, ignore):
                 if f.code == "one-word":
                     continue                                    # gathered below, one note per page
-                if f.code == "narration":                       # the wording is the sentence's: said once, however many links it holds
-                    if (name, l.sentence) in said:
+                item = Item(f.level, name, l.line, (f"the sentence of the link '{l.anchor}': " if f.code == "narration" else _where(l)) + f.message)
+                if f.code == "narration":                       # the wording is the sentence's: said once, at its worst level, however many links it holds
+                    first = said.setdefault((name, l.sentence), item)
+                    if first is not item:
+                        if f.level == "problem" and first.level != "problem":
+                            first.level, first.line, first.text = item.level, item.line, item.text
                         continue
-                    said.add((name, l.sentence))
-                rep.items.append(Item(f.level, name, l.line, (f"the sentence of the link '{l.anchor}': " if f.code == "narration" else _where(l)) + f.message))
+                rep.items.append(item)
     for name, links in per_page.items():
         ones = [l for l in links if l.role == "body" and len(A.words(l.anchor)) == 1 and not A.fragment_reason(l.anchor, targets.get(l.path))]
         if ones:

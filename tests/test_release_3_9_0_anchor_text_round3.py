@@ -5,6 +5,7 @@ import re
 import pytest
 
 import anchor_text as A
+import research_anchors as RA
 from test_release_3_9_0_anchor_text import FakeSearch, FakeSite, cluster, codes, doc, link_map, make_page, run, texts, tgt  # noqa: F401  (fixtures)
 
 
@@ -106,3 +107,65 @@ def test_p4_the_first_word_of_every_list_item_is_not_a_name(cluster):  # noqa: F
     assert not [t for t in texts(run(f), "warning") if "names Fresh" in t or "names Same-day" in t]
     g = make_page(root, "shop2", "/shop2", "Shop Two", "We sell:\n\n- our guide is here to help\n- [Fresh beans](/beans/espresso), roasted on Monday\n- the best Zorro [Zorro beans](/beans/espresso)\n")
     assert [t for t in texts(run(g), "warning") if "names Zorro" in t]
+
+
+# ---- the small ones
+@pytest.mark.parametrize("path", ["/de-ux", "/id-ai", "/vi-ew", "/it-support"])
+def test_a_page_whose_name_starts_like_a_language_is_a_page(path):
+    assert RA.page_key(path) == path
+
+
+@pytest.mark.parametrize("path", ["/en-us/x", "/en-gb/x", "/de-at/x", "/pt-br/x", "/fr-ca/x", "/zh-tw/x", "/es-419/x", "/ja-jp/x"])
+def test_a_language_folder_is_still_taken_off(path):
+    assert RA.page_key(path) == "/x"
+
+
+@pytest.mark.parametrize("anchor", ["apply now", "book a table", "ask us a question", "order online", "Shop now", "get directions"])
+def test_more_buttons(anchor):
+    assert A.is_cta(anchor)
+
+
+@pytest.mark.parametrize("anchor", ["order management software", "book a table app", "shop online store design", "apply now pay later plans"])
+def test_a_page_name_is_not_a_button(anchor):
+    assert not A.is_cta(anchor)
+
+
+@pytest.mark.parametrize("anchor", ["support your growing app", "support your apps and team", "support your app"])
+def test_a_verb_phrase_with_a_plain_adjective_is_the_same_fragment(anchor):
+    assert ("warning", "fragment") in codes(anchor, tgt("/services/app-maintenance", "App Maintenance"))
+    assert ("warning", "fragment") not in codes("build a mobile app", tgt("/x", "Mobile App Development"))
+
+
+# ---- fourth review
+@pytest.mark.parametrize("sentence", ["Our local guide shows you the [sea caves](/trips/caves) at low tide.", "Our mountain guide helps you with [ice axe skills](/i).",
+                                      "The steps listed in our release checklist include [load testing](/s/load-testing) and a rollback plan.", "Visit our guide before [the boat trip](/b) leaves."])
+def test_m6_a_person_and_a_link_after_a_verb_are_not_the_wording(sentence):
+    assert level(sentence) in (None, "warning"), sentence
+
+
+@pytest.mark.parametrize("sentence", ["The steps are listed in our release checklist for [load testing](/s).", "See our guide: [load testing](/s).", "See our guide to choosing [a load test](/s).",
+                                      "Our release checklist covers [load testing](/s).", "The hosts are compared in our guide to [Rivet hosting](/b)."])
+def test_m6_the_wording_that_points_at_the_link_is_still_a_problem(sentence):
+    assert level(sentence) == "problem", sentence
+
+
+def test_s1_the_worst_link_of_a_sentence_decides(cluster):  # noqa: F811
+    root, _ = cluster
+    f = make_page(root, "two", "/two", "Two", "Apps need [load testing](/a), and the hosts are compared in our guide to [Rivet hosting](/b).\n")
+    rep = run(f)
+    assert len([t for t in texts(rep, "problem") if "talks about the page" in t]) == 1 and not [t for t in texts(rep, "warning") if "talks about the page" in t]
+
+
+@pytest.mark.parametrize("titles", [["Heat Pump Grants", "Boiler Noise at Night"], ["Heat Pump Grants", "Boiler Noise at Night", "Radiator Paint", "Underfloor Pipes"],
+                                    ["Heat Pump Grants", "Boiler Noise at Night", "Radiator Paint", "Underfloor Pipes", "Chimney Sweeping", "Heat Pump Noise at Night", "Oil Tank Removal"]])
+def test_m5_the_pages_own_topic_supports_no_sibling(link_map, titles):  # noqa: F811
+    site, gsc = cluster_site("We repair heat pumps of every make. A grant can pay for part of the work on heat pumps.", titles)
+    site.docs["/pump"]["title"] = "Home Heating"
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert [(o["target"], o["sentence"][:7]) for o in r["outbound_missing"]] == [("/pump/blog/p1", "A grant")]
+
+
+def test_a_cluster_with_no_hub_page_is_planned(link_map):  # noqa: F811
+    site, gsc = cluster_site("We repair heat pumps of every make. A grant can pay for part of the work on heat pumps.", TITLES)
+    del site.docs["/pump"]
+    assert [o["target"] for o in link_map.plan(site, gsc, "/pump/blog/p0", [], 25)["outbound_missing"]] == ["/pump/blog/p1"]
