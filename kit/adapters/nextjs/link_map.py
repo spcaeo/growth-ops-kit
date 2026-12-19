@@ -462,19 +462,32 @@ def jaccard(a, b):
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
-def supporting_sentence(body, ptgt, queries):
-    """(sentence, words) in the body that talks about the page `ptgt`: it holds one of the page's search phrases or its title, or two topic words of its title.
-    (None, None) when no sentence does: the link would be forced."""
+def shared_topic(titles):
+    """The topic words that more than half of a cluster's titles hold ("heat pump" in a heat pump cluster): they name the cluster, not one page of it."""
+    n = {}
+    for t in titles:
+        for w in set(AT.topic_words(AT.strip_site_name(t))):
+            n[w] = n.get(w, 0) + 1
+    return {w for w, k in n.items() if len(titles) >= 3 and k * 2 > len(titles)}
+
+
+def supporting_sentence(body, ptgt, queries, common=frozenset()):
+    """(sentence, words) in the body that talks about the page `ptgt`: the one that holds one of its search phrases or its title, else the one with the most topic
+    words of its title (two at least). `common` (shared_topic) are the words most titles of the cluster share: a sentence or phrase needs a word of the page's own
+    beside them, unless the page has none (the hub, whose name is the cluster's topic). (None, None) when no sentence does: the link would be forced."""
     topic = set(AT.topic_words(AT.strip_site_name(ptgt.title))) if ptgt.known else set()
-    phrases = [q for q in queries] + ([AT.strip_site_name(ptgt.title)] if ptgt.known else [])
+    own = topic - set(common)
+    phrases = [q for q in [*queries, *([AT.strip_site_name(ptgt.title)] if ptgt.known else [])] if q and (not own or set(AT.topic_words(q)) - set(common))]
+    best, most = None, 1
     for sent in sentences(body):
         plain = norm(re.sub(r"(?<!!)\[([^\]]+)\]\([^)]+\)", "", sent))
         for ph in phrases:
-            if ph and re.search(r"\b" + re.escape(norm(ph)) + r"\b", plain):
+            if re.search(r"\b" + re.escape(norm(ph)) + r"\b", plain):
                 return sent, ph
-        if len(topic) >= 2 and len(topic & set(AT.topic_words(plain))) >= 2:
-            return sent, None
-    return None, None
+        held = topic & set(AT.topic_words(plain))
+        if len(held) > most and (not own or held & own):
+            best, most = sent, len(held)
+    return best, None
 
 
 def site_target(site, path, own):
@@ -575,8 +588,10 @@ def plan(site, gsc, target, research_files, limit):
             for m in re.finditer(r"(?<!!)\[([^\]]+)\]\([^)]+\)", s):
                 plain = plain.replace(m.group(0), "⟦" + "x" * len(m.group(1)) + "⟧")
             ns, st, tp = norm(plain), set(toks(plain)), has_topic(plain)
-            hit = next((ph for ph in pool if re.search(r"\b" + re.escape(norm(ph)) + r"\b", ns)), None)
-            if hit:
+            held = [ph for ph in pool if re.search(r"\b" + re.escape(norm(ph)) + r"\b", ns)]
+            if held:
+                # the phrase with the most impressions, or a longer one of the pool that holds it ("emergency heat pump repair", not "heat pump repair")
+                hit = max((ph for ph in held if norm(held[0]) in norm(ph)), key=lambda ph: len(norm(ph).split()))
                 best, kind = (s, hit), 3
                 break
             if tp and st & PRODUCT_WORDS and (kind or 0) < 1.5:
@@ -639,7 +654,7 @@ def plan(site, gsc, target, research_files, limit):
         if not c["sentence"]:
             # no sentence of the source talks about the target: a link added only to meet a matrix is a forced link
             not_added.append(dict(source=c["source"], file=c["file"], editable=c["editable"], score=c["score"], why=c["why"], sentence=None,
-                                  reason=f"no sentence in {c['source']} talks about {target}; it ranks or sits in the cluster, but a link here would be forced. "
+                                  reason=f"no sentence in {c['source']} holds the search words or the topic of {target}; it ranks or sits in the cluster, but a link here would be forced. "
                                          "Add it only if the page already has a place for it that gives the reader something."))
             continue
         c["anchor"] = pick(c["phrase"], repeat=True)
@@ -674,6 +689,7 @@ def plan(site, gsc, target, research_files, limit):
                     and d["kind"] in ("post", "page"))
     want = spokes if tdoc["kind"] == "hub" else [f"/{silo}"] + spokes if silo else []
     outs, outs_not_added = [], []
+    common = shared_topic([site.docs[p]["title"] for p in dict.fromkeys([target, f"/{silo}", *spokes]) if p in site.docs])
     tbody = tdoc.get("body") or ""
     needs_sentence = tdoc["kind"] != "hub" and bool(tbody)          # a hub's guide list links every spoke; any other page links a sibling only from a sentence that supports it
     for p in want:
@@ -686,9 +702,9 @@ def plan(site, gsc, target, research_files, limit):
         words = next((q["query"] for q in qs if ok(q["query"]) and norm(q["query"]) not in in_to_p), None) or next((q["query"] for q in qs if ok(q["query"])), None)
         sentence = None
         if needs_sentence:
-            sentence, hit = supporting_sentence(tbody, ptgt, [q["query"] for q in qs])
+            sentence, hit = supporting_sentence(tbody, ptgt, [q["query"] for q in qs], common)
             if not sentence:
-                outs_not_added.append(dict(target=p, title=site.docs[p]["title"], reason=f"no sentence in {target} talks about {p}; a link would be forced. "
+                outs_not_added.append(dict(target=p, title=site.docs[p]["title"], reason=f"no sentence in {target} talks about what {p} adds; a link would be forced. "
                                                                                        "Add it only if the page already has a place for it."))
                 continue
             words = hit or words

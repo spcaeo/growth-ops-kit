@@ -1,0 +1,108 @@
+"""3.9.0 (issue 140), third review: guide wording and where the link is, outbound links that need a sentence of their own, generic phrases a title happens to
+hold, and the first word of a list item. Fixtures and helpers are the ones of test_release_3_9_0_anchor_text.py. Every name is made up."""
+import re
+
+import pytest
+
+import anchor_text as A
+from test_release_3_9_0_anchor_text import FakeSearch, FakeSite, cluster, codes, doc, link_map, make_page, run, texts, tgt  # noqa: F401  (fixtures)
+
+
+def level(sentence):
+    anchor = re.search(r"\[([^\]]+)\]", sentence).group(1)
+    f = A.wording_finding(sentence, anchor)
+    return f[0] if f else None
+
+
+# ---- P1: wording about a guide, checklist or article is a problem only when the link is what it points at
+@pytest.mark.parametrize("sentence", [
+    "Our guide shows you the streets they grew up in, so no two [old town walks](/tours/old-town) are the same.",
+    "On the water, our guide gives you a short lesson before the [kayak trip](/tours/kayak) leaves the beach.",
+    "Our guide shows you the [old town](/tours/old-town) on foot.",
+    "Our month-end checklist covers the bank, the sales ledger and the [payroll run](/services/payroll) in one sitting.",
+    "Here is how the two planners compared in our trial week: both were fast. The [test team](/services/qa) rode along.",
+    "Prices rose when compared in our region, so [menus](/m) changed.",
+    "Our guide tells you about the birds, and the [boat tour](/tours/boat) ends at noon.",
+])
+def test_p1_honest_wording_is_never_a_problem(sentence):
+    assert level(sentence) in (None, "warning"), sentence
+
+
+@pytest.mark.parametrize("sentence", [
+    "The rates are compared in our guide to [Rivet hosting](/hosting).", "The rates are [compared in our guide to Rivet hosting](/hosting).",
+    "Our guide covers [what Rivet hosting costs](/hosting).", "Our guide to [Rivet hosting](/hosting) covers the prices.", "Our [Rivet hosting guide](/hosting) covers the prices.",
+    "The steps are explained in our [Rivet hosting guide](/hosting).", "For prices, see our guide: [Rivet hosting costs](/hosting).", "Read our article on [Rivet upgrades](/up) first.",
+    "Our checklist lists [the five checks](/x) to run.",
+])
+def test_p1_the_issues_wording_is_still_a_problem(sentence):
+    assert level(sentence) == "problem", sentence
+
+
+@pytest.mark.parametrize("title", ["The Fernway Blog", "Blog", "Our Blog"])
+def test_p1_our_blog_is_the_name_of_the_blog_page(title):
+    assert [c for c in codes("our blog", tgt("/blog", title)) if c[0] != "note"] == []
+    assert ("problem", "fragment") in codes("our blog", tgt("/hosting", "Rivet Hosting"))
+
+
+# ---- P2: an outbound link needs a sentence about that page, not only about the cluster's shared topic
+def cluster_site(body, titles, queries=None):
+    docs = {"/pump": doc("/pump", "Heat Pump Services", "Hub text long enough to be a body of the hub page here.", "hub"),
+            "/pump/blog/p0": doc("/pump/blog/p0", "Heat Pump Repair", body)}
+    for i, t in enumerate(titles, 1):
+        docs[f"/pump/blog/p{i}"] = doc(f"/pump/blog/p{i}", t, "A body long enough to count as the text of this post.")
+    site = FakeSite(docs)
+    site.silo_of = lambda p: "pump" if p.startswith("/pump") else None
+    site.hubs = ["pump"]
+    return site, FakeSearch(queries or {})
+
+
+TITLES = ["Heat Pump Grants", "Heat Pump Noise at Night", "Heat Pump or Gas Boiler", "Painting a Heat Pump Cover", "Noisy Heat Pump: Causes"]
+
+
+def test_p2_a_sentence_about_the_shared_topic_supports_no_sibling(link_map):  # noqa: F811
+    site, gsc = cluster_site("We repair heat pumps of every make. Call early in the week for a quick visit.", TITLES)
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert [o["target"] for o in r["outbound_missing"]] == ["/pump"], "only the hub, whose own name is the shared topic"
+    assert len(r["outbound_not_added"]) == 5 and all("forced" in o["reason"] for o in r["outbound_not_added"])
+
+
+def test_p2_the_sentence_about_the_page_is_taken_not_the_first_one(link_map):  # noqa: F811
+    site, gsc = cluster_site("We repair heat pumps of every make. A noisy heat pump is often a worn bearing. A grant for a heat pump pays part of it.", TITLES,
+                             {"/pump/blog/p1": [dict(query="heat pump", impr=900, clicks=9, pos=4.0)]})
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    got = {o["target"]: o["sentence"] for o in r["outbound_missing"]}
+    assert "noisy heat pump" in got["/pump/blog/p5"] and "A grant" in got["/pump/blog/p1"]
+    assert "/pump/blog/p3" not in got and "/pump/blog/p4" not in got
+
+
+def test_p2_the_longest_search_phrase_of_the_sentence_is_proposed(link_map):  # noqa: F811
+    site, gsc = cluster_site("A body long enough to count as the text of this post.", [])
+    site.docs["/pump/blog/q"] = doc("/pump/blog/q", "Winter Costs", "An emergency heat pump repair costs more at night. A second sentence of the post follows here.")
+    gsc.queries["/pump/blog/p0"] = [dict(query="heat pump repair", impr=400, clicks=4, pos=7.0), dict(query="emergency heat pump repair", impr=90, clicks=1, pos=9.0)]
+    link_map.PRODUCT_WORDS = link_map.PRODUCT_WORDS | {"repair"}
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert [c["anchor"] for c in r["suggestions"] if c["source"] == "/pump/blog/q"] == ["emergency heat pump repair"]
+
+
+# ---- P3: a generic phrase is quiet only when it is the page's whole name
+@pytest.mark.parametrize("anchor,title", [("the complete guide", "Rivet Hosting: The Complete Guide"), ("learn more", "Learn Rivet"), ("read more", "Read the Blog"), ("see how", "See Our Work"),
+                                          ("step by step", "App Launch Step by Step"), ("guide", "Rivet Hosting Guide"), ("here", "Start Here: Rivet Basics")])
+def test_p3_a_generic_phrase_the_title_happens_to_hold_is_a_warning(anchor, title):
+    got = codes(anchor, tgt("/x", title))
+    assert ("warning", "fragment") in got and "problem" not in [c[0] for c in got], (anchor, title, got)
+
+
+@pytest.mark.parametrize("anchor,title", [("the guide", "The Guide"), ("resources", "Resources"), ("Blog", "Blog"), ("the blog", "Blog")])
+def test_p3_the_whole_name_is_quiet(anchor, title):
+    assert [c for c in codes(anchor, tgt("/x", title)) if c[0] != "note"] == []
+
+
+# ---- P4: the first word of a list item is the start of a sentence
+def test_p4_the_first_word_of_every_list_item_is_not_a_name(cluster):  # noqa: F811
+    root, _ = cluster
+    make_page(root, "beans", "/beans/espresso", "Espresso Beans", "Body.\n")
+    make_page(root, "slots", "/slots", "Emergency Appointment Slots", "Body.\n")
+    f = make_page(root, "shop", "/shop", "Shop", "We sell:\n\n- tea from two farms\n- [Fresh beans](/beans/espresso), roasted on Monday\n- [Same-day emergency slots](/slots) by phone\n")
+    assert not [t for t in texts(run(f), "warning") if "names Fresh" in t or "names Same-day" in t]
+    g = make_page(root, "shop2", "/shop2", "Shop Two", "We sell:\n\n- our guide is here to help\n- [Fresh beans](/beans/espresso), roasted on Monday\n- the best Zorro [Zorro beans](/beans/espresso)\n")
+    assert [t for t in texts(run(g), "warning") if "names Zorro" in t]

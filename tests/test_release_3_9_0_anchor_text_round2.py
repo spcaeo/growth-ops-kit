@@ -34,8 +34,9 @@ def test_n1_an_honest_sentence_with_page_in_it_is_never_a_problem(sentence):
     ("For the steps, see our page on [Rivet upgrades](/x).", "problem"),
     ("Our pricing page explains [what a module costs](/x).", "problem"),
     ("Our hosting page also explains [what a plan holds](/x).", "problem"),
-    ("We cover the steps in our app guide, and [Rivet hosting](/hosting) comes next.", "problem"),
-    ("Our guide will show you how to run [Rivet hosting](/hosting).", "problem"),
+    ("We cover the steps in our app guide, and [Rivet hosting](/hosting) comes next.", "warning"),
+    ("Our guide will show you how to run [Rivet hosting](/hosting).", "warning"),
+    ("Our guide will also cover [what Rivet hosting costs](/hosting).", "problem"),
     ("Our pricing page explains the plans, and we also run [Rivet hosting](/hosting).", "warning"),
     ("Hosts are listed in our price overview, with [Rivet hosting](/hosting) first.", "warning")])
 def test_n1_the_issues_own_wording_is_still_found_and_a_far_link_makes_it_a_warning(sentence, level):
@@ -114,8 +115,7 @@ def test_n4_a_bare_link_in_the_page_layout_is_a_button_on_the_built_page():
     assert lnk04('<p>You can <a href="/services/rivet-care">support your app</a> with us.</p>').level == "WARN"
 
 
-@pytest.mark.parametrize("anchor,title", [("guide", "Rivet Hosting Guide"), ("here", "Start Here: Rivet Basics"), ("more", "Do More with Rivet"), ("read more", "Read the Blog"),
-                                          ("support for the", "Rivet Support"), ("and Rivet development", "Rivet Development")])
+@pytest.mark.parametrize("anchor,title", [("support for the", "Rivet Support"), ("and Rivet development", "Rivet Development")])
 def test_n5_no_problem_and_no_warning_when_the_title_holds_the_word(anchor, title):
     assert [c for c in codes(anchor, tgt("/x", title)) if c[0] != "note"] == [], (anchor, title)
 
@@ -148,7 +148,7 @@ def test_a11_more_ways_of_pointing_at_a_page_are_found_in_a_draft(cluster):
     root, pages = cluster
     f = make_page(root, "wording", "/blog/wording", "Wording", "We cover the steps in our app guide, then [Rivet development services](/services/rivet-development) after it.\n\n"
                   "Our guide will show you how to use [Rivet consulting](/services/rivet-consulting) well.\n")
-    assert len([t for t in texts(run(f), "problem") if "talks about the page" in t]) == 2
+    assert len([t for t in texts(run(f), "warning") if "talks about the page" in t]) == 2
 
 
 def test_a12_a_shortcut_link_and_a_tag_broken_over_two_lines_are_read(cluster):
