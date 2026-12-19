@@ -118,7 +118,9 @@ live the reader sees no link. Link order matters when you publish a set of posts
 - **Do not say it is a page.** Write the subject, then link its name. Write
   "Rivet upgrades are priced by the module, as [Rivet upgrade pricing](/...) shows".
   Never write "our guide covers ...", "compared in our guide to ...", "see our page on ..." or "our X page explains ...":
-  they point at a page instead of saying what is on it (a problem on a draft).
+  they point at a page instead of saying what is on it. On a draft the forms about a guide, article, post, checklist or tutorial are a problem.
+  The forms about a plain page ("our X page explains ...", "see our page on ...") are a problem only when the link is inside that phrase or is what it points at.
+  Any other wording about a page ("see our booking page", "listed in our price overview") is a warning.
 - **How many.** No fixed number in the code. The plan: one link up to the hub, two or three to siblings (the minimum, E.4), one ask.
 - **Where.** In body text, early enough to be read, in a sentence that is already about the target. Not in a heading.
   Do not stack links in one sentence.
@@ -150,7 +152,7 @@ already link to another page.
 
 | Check | Command | What fails | Time |
 | --- | --- | --- | --- |
-| Anchor words, a draft | `growth research anchors <page folder>` (also run by `growth research reader`) | exit 1 on a known generic phrase ("click here", "step by step", "this page"), "our guide covers" wording, or the same words to two pages; warnings for a fragment found by pattern ("support your app", a phrase that stops on a small word: quiet when the page's title or address says it), words that share nothing with the target's title, that promise a kind of page it is not, or a name it never says | 1 s |
+| Anchor words, a draft | `growth research anchors <page folder>` (also run by `growth research reader`) | exit 1 on a known generic phrase ("click here", "step by step", "this page"), "our guide covers" wording, or the same words to two pages; warnings for a fragment found by pattern ("support your app" is a warning even for a page called "App Maintenance and Support"; a phrase that stops on a small word is quiet when the page's title or address says it), other wording about a page ("see our booking page"), words that share nothing with the target's title, that promise a kind of page it is not, or a name it never says | 1 s |
 | Anchor words, a cluster of drafts | `growth research anchors --cluster <folder> <folder> ...` | the above, plus the same words to the same page on several pages (a warning naming every page and line) | 1 s |
 | Link flags, one page | `growth link_map check <path> [--repo <worktree>]` | exit 1 on any flag: orphan, weak, no-hub, not-on-hub, siblings<2, to-redirect, to-gone, to-not-live, to-unknown, dup-anchor | 0.1 s |
 | Link flags, the site | `growth link_map check --all [--repo <worktree>]` | the same, for every live page | 0.1 s |

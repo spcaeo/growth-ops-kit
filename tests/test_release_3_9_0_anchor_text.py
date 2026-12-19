@@ -81,7 +81,7 @@ def test_one_word_that_is_generic_is_a_problem_and_one_that_shares_nothing_a_war
 def test_the_issues_examples_are_flagged_at_the_right_level():
     assert ("problem", "fragment") in codes("step by step", RIVET)
     assert ("warning", "fragment") in codes("support your app", tgt("/services/rivet-care", "Rivet Care Plans"))        # a warning: it names nothing else of the page
-    assert codes("support your app", tgt("/services/app-maintenance", "App Maintenance and Support")) == []          # "support" is in the page's own title
+    assert ("warning", "fragment") in codes("support your app", tgt("/services/app-maintenance", "App Maintenance and Support"))          # the title says "Support", the anchor is still a verb phrase (N2)
     assert codes("subscription products", SAAS) == [("warning", "no-shared-word")]                     # a detail, not the offering: no word shared
     assert ("warning", "promise") in codes("short Rivet code review", CONSULT)                         # promises a review; the page is consulting
     assert ("warning", "name-unsaid") in codes("PHP Rivet developers", HIRE_PHP)                       # names Rivet; the page is general PHP
@@ -476,7 +476,8 @@ def test_the_planner_never_proposes_a_fragment_and_prints_the_type(link_map):
     r = link_map.plan(site, gsc, TARGET, [], 25)
     anchors = [c["anchor"] for c in r["suggestions"]]
     assert anchors and "support your app" not in anchors
-    assert len(set(a.lower() for a in anchors)) == len(anchors)                      # no two sources get the same words
+    assert all(c["anchor"] for c in r["suggestions"])                                 # a source whose sentence holds the phrase may share it with another: marked as a repeat (N3)
+    assert all(c["repeat"] for c in r["suggestions"][1:] if c["anchor"].lower() in {x["anchor"].lower() for x in r["suggestions"][:1]})
     assert all(c["type"] in ("exact", "partial", "contextual", "long-tail") for c in r["suggestions"])
     assert {c["source"] for c in r["suggestions"]} >= {"/rivet/blog/b", "/rivet/blog/d"}
 
@@ -839,7 +840,7 @@ def test_a9_every_source_with_the_exact_phrase_is_still_proposed_and_the_brand_m
     got = {c["source"].split("/")[-1]: c["anchor"] for c in r["suggestions"]}
     assert set(got) == {"a", "b", "d", "f", "c"}, got
     assert got["a"] == "lawn care scheduling software"
-    assert got["c"].startswith("Orchard's ")
+    assert got["c"] == "mowing route planner app"                  # not in c's sentence, so it comes after the phrases the other sentences hold; the brand only when the search phrases run out
     assert all(c["sentence"] for c in r["suggestions"])
     lost = {n["source"].split("/")[-1]: n for n in r["not_added"]}
     assert set(lost) == {"lawn", "e", "g"} and all(n["sentence"] is None and "no sentence" in n["reason"] for n in lost.values())

@@ -68,6 +68,8 @@ def run_links(p, max_links=80, check_status=True, migration=None):
         if a.get("role") == "button" or re.search(r"(?i)\b(?:btn|button|cta)\b", a.get("class")):
             return True
         par = a.parent
+        if par is not None and par.tag in ("main", "section", "article", "body") and not par.own_text().strip():
+            return True                                         # a link set straight in the page's layout, with no text around it: a button
         return par is not None and par.tag in ("p", "div") and par.all_text().strip() == accessible_name(a).strip()
 
     frag = [(a, anchor_text.fragment_reason(accessible_name(a), anchor_text.Target(path=p.site_path(a.get("href")))))
@@ -77,9 +79,9 @@ def run_links(p, max_links=80, check_status=True, migration=None):
     for a in internal:
         if a.in_tag("main") and not a.in_tag(*CHROME):
             blk = next((n for n in a.ancestors() if n.tag in ("p", "li", "td")), None)
-            w = anchor_text.banned_wording(blk.all_text()) if blk is not None else None
-            if w and w not in said:
-                said.append(w)
+            f = anchor_text.wording_finding(blk.all_text()) if blk is not None else None
+            if f and f[1] not in said:
+                said.append(f[1])
     if gen or frag or said:
         bits = ([f"{len(gen)} generic link text, e.g. '{accessible_name(gen[0])}' -> {gen[0].get('href')}"] if gen else []) \
             + ([f"{len(frag)} fragment anchor{'s' if len(frag) != 1 else ''}, e.g. '{accessible_name(frag[0][0])}' (it names nothing of the page)"] if frag else []) \

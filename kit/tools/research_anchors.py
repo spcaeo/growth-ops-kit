@@ -32,8 +32,11 @@ import research_text as T
 
 REF_DEF = re.compile(r"(?m)^ {0,3}\[([^\]]+)\]:[ \t]*<?(\S+?)>?(?:[ \t]+.*)?$")
 REF_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\[([^\]]*)\]")
+SHORT_LINK = re.compile(r"(?<![!\]\\])\[([^\]\[]+)\](?![\[(:])")
 HTML_LINK = re.compile(r"""<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""", re.I | re.S)
-LOCALE = re.compile(r"^/(?:[a-z]{2}-[a-z]{2,4}|(?:en|fr|de|es|it|pt|nl|ja|ko|zh|ru|ar|hi|tr|pl|sv|da|no|fi|cs|id|th|vi|he|uk|el|ro|hu))(?=/|$)", re.I)
+_LANGS = "en|fr|de|es|it|pt|nl|ja|ko|zh|ru|ar|hi|tr|pl|sv|da|no|fi|cs|id|th|vi|he|uk|el|ro|hu"
+# a language folder is a real language code, alone (/de) or with its country (/en-us, /pt-br, /es-419) or script (/zh-hans): "/ai-chat", "/ui-kit" and "/qa-team" are pages
+LOCALE = re.compile(r"^/(?:(?:" + _LANGS + r")-(?:[a-z]{2}|hans|hant|\d{3})|(?:" + _LANGS + r"))(?=/|$)", re.I)
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|webp|avif|ico|css|js|json|xml|pdf|zip|mp4|webm|mp3|txt|csv)$", re.I)
 SEP_ONLY = re.compile(r"^[\s>›»/|→·•*_-]*$")
 
@@ -102,8 +105,17 @@ def internal_path(href: str, hosts: set[str]) -> str | None:
     return paths.normalize(h)
 
 
-def page_key(path: str) -> str:
-    """A path without its language prefix: /en-us/pricing and /en-ca/pricing are one page for "the same words go to two pages"."""
+def page_key(path: str, cfg: dict | None = None) -> str:
+    """A path without its language prefix: /en-us/pricing and /en-ca/pricing are one page for "the same words go to two pages". The folders listed in
+    growth.json market.locales decide when there are any (locales.py, the one place that knows them); else a real language code does (LOCALE)."""
+    if cfg:
+        import locales
+        try:
+            locs = locales.from_cfg(cfg)
+        except locales.LocaleError:
+            locs = []
+        if len(locs) >= 2:
+            return paths.normalize(locales.locale_of_path(locs, path)[1])
     return LOCALE.sub("", path, count=1) or "/"
 
 
@@ -112,6 +124,10 @@ def _finds(line: str, defs: dict[str, str]) -> list[tuple[str, str, str]]:
     out = [(m.group(0), m.group(1), m.group(2)) for m in T.LINK_RE.finditer(line) if not (m.start() and line[m.start() - 1] == "!")]
     for m in REF_LINK.finditer(line):
         url = defs.get((m.group(2) or m.group(1)).strip().lower())
+        if url:
+            out.append((m.group(0), m.group(1), url))
+    for m in SHORT_LINK.finditer(line):                                        # [text] with a definition "[text]: /url" and nothing after it
+        url = defs.get(m.group(1).strip().lower())
         if url:
             out.append((m.group(0), m.group(1), url))
     out += [(m.group(0), re.sub(r"<[^>]+>", "", m.group(3)), m.group(1) or m.group(2)) for m in HTML_LINK.finditer(line)]
@@ -159,6 +175,24 @@ def draft_links(folder, hosts: set[str], label: str = "") -> list[Link]:
             sent = next((s for s in T.sentences(ptxt) if raw in s), x.text)
             lead = re.sub(r"^[\s>#*_`\-+\d.)|]+", "", sent)
             out.append(Link(label or folder.name, x.n, anchor, href, path, sent, role, lead.startswith(raw)))
+    # an <a href> tag broken over two lines of one paragraph: no single line holds it, the joined paragraph does
+    first_line: dict[int, int] = {}
+    for x in lines:
+        if x.kind in ("prose", "list") and not T.SECTION_LINKS.match(x.title or ""):
+            first_line.setdefault(x.para, x.n)
+    for para, ptxt in para_text.items():
+        if para not in first_line or "<a" not in ptxt:
+            continue
+        for m in HTML_LINK.finditer(ptxt):
+            if any(m.group(0) in x.text for x in lines if x.para == para):
+                continue
+            href = m.group(1) or m.group(2)
+            path = internal_path(href, hosts)
+            if path is None:
+                continue
+            anchor = re.sub(r"\s+", " ", T.strip_md(re.sub(r"<[^>]+>", "", m.group(3)))).strip()
+            sent = next((s for s in T.sentences(ptxt) if m.group(0) in s), ptxt)
+            out.append(Link(label or folder.name, first_line[para], anchor, href, path, sent, "cta" if A.is_cta(anchor) else "body", False))
     return out
 
 
@@ -276,7 +310,7 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
             ls = unknown[name]
             rep.items.append(Item("note", name, ls[0].line, "target not known, check by reading: " + "; ".join(f"line {l.line} '{l.anchor}' -> {l.path}" for l in ls[:6])
                                   + f"{' ...' if len(ls) > 6 else ''}. Their titles are in no sibling draft, inventory.json or link graph here, so only fragments and wording were checked."))
-    rep.items += _same_anchor_checks(per_page, cluster)
+    rep.items += _same_anchor_checks(per_page, cluster, cfg)
     rep.items.sort(key=lambda i: ({"problem": 0, "warning": 1, "note": 2}[i.level], i.page, i.line))
     return rep
 
@@ -300,7 +334,7 @@ def _where(l: Link) -> str:
     return f"anchor '{l.anchor}' -> {l.path}: "
 
 
-def _same_anchor_checks(per_page: dict[str, list[Link]], cluster: bool) -> list[Item]:
+def _same_anchor_checks(per_page: dict[str, list[Link]], cluster: bool, cfg: dict | None = None) -> list[Item]:
     """The same words to two pages (rule 90, a problem), and, across a cluster, the same words to the same page on more than one page (rule 89, a warning)."""
     out = []
     by_key: dict[str, list[Link]] = {}
@@ -310,7 +344,7 @@ def _same_anchor_checks(per_page: dict[str, list[Link]], cluster: bool) -> list[
                 by_key.setdefault(A.repeat_key(l.anchor), []).append(l)
     multi = len(per_page) > 1
     for key, ls in by_key.items():
-        targets = sorted({page_key(l.path) for l in ls})
+        targets = sorted({page_key(l.path, cfg) for l in ls})
         if len(targets) > 1:
             first = ls[0]
             where = ", ".join(f"{('%s ' % l.page) if multi else ''}line {l.line} -> {l.path}" for l in ls[:8])

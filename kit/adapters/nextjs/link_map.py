@@ -31,7 +31,7 @@ Search Console (page-tracker/tracker.db, read-only) and the research files add w
                whose distinctive words the source's title and headings answer: 0.5 each, max 2
 Anchors come from the target's real search words (its Search Console queries, the queries of pages that 301 into it,
 and the dossier's "Own" list), most impressions first; an anchor already used for the target, or used anywhere for a
-different page (rule 90), is skipped, so no two sources get the same words. Every anchor also passes the checks of growth research anchors (anchor_text.py: no fragment, no
+different page (rule 90), is skipped. Two sources whose sentences hold the same words both get them, marked as a repeat (reword one if the sentence allows). Every anchor also passes the checks of growth research anchors (anchor_text.py: no fragment, no
 promise the page is not, a word shared with its title), carries its type (exact, partial, contextual, long-tail), and a source with no sentence that talks
 about the target is listed under "Not added, and why" and not forced.
 It also lists anchor fixes for existing links (duplicate words, or words with no search phrase) and outbound
@@ -606,16 +606,18 @@ def plan(site, gsc, target, research_files, limit):
     branded = [f"{brand}'s {a}" for a in pool] if brand else []
 
     def pick(prefer=None, repeat=False):
-        # exact search words first; once each is used, the brand + search words ("<Brand>'s <search words>"), last the page's own title; words that fail
-        # the anchor checks are skipped, and so is any words another page already uses for this target (rules 89 and 90). `repeat`: a last resort for a
-        # source whose sentence holds the search phrase itself: the phrase is proposed again, marked as a repeat, rather than losing the source.
+        # the sentence's own phrase first: the words the source already says, linked where they stand, even when another source got the same words (the plan then
+        # marks it a repeat: reword one of them if the sentence allows). Only then the target's other search words, once each is used the brand + search words
+        # ("<Brand>'s <search words>"), last the page's own title. Words that fail the anchor checks are skipped, and so are words another page already uses for
+        # this target or for a different page (rules 89 and 90).
+        if repeat and prefer and norm(prefer) not in used and anchors_to.get(norm(prefer), {target}) <= {target} and sound(prefer):
+            taken.add(norm(prefer))
+            return prefer
         title_words = AT.strip_site_name(tgt.title) if tgt.known else ""
         for a in ([prefer] if prefer else []) + pool + branded + ([title_words] if title_words else []):
             if a and free(a) and norm(a) not in taken and sound(a):
                 taken.add(norm(a))
                 return a
-        if repeat and prefer and norm(prefer) not in used and anchors_to.get(norm(prefer), {target}) <= {target} and sound(prefer):
-            return prefer
         return None
 
     def why_none(prefer):

@@ -67,25 +67,39 @@ DETERMINERS = {"your", "our", "the", "a", "an", "my", "their", "this", "that", "
 FILLER_NOUNS = set("""app apps site sites website websites business businesses team teams product products project projects code idea ideas startup startups
 company software platform system systems work stack""".split())
 _OBJ = r"(?:call|demo|consultation|consult|quote|meeting|appointment|session|slot|visit|trial|estimate|callback|tour|proposal|audit|walkthrough|chat|time|spot|seat|place)s?"
+_MOD = r"(?:(?:free|quick|short|\d+[- ]minute|discovery|strategy|project|sales|intro|introductory|technical|product|onboarding|consulting|initial|no[- ]obligation|personal|custom|live|private)\s+){0,3}"
 # a button asks for something: it needs its object (a call, a demo, a quote). "claim management software" and "schedule maker" are page names, not buttons.
-CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|arrange|start|get|try|take)\s+(?:a|an|your|my|the|our|this)?\s*(?:free\s+|quick\s+|short\s+|30[- ]minute\s+)?" + _OBJ + r"(?:\s+(?:now|today|with us|with an expert))?$"
-                 r"|^(?:get|start)\s+(?:started|going|free|now|today)$|^(?:try|start)\s+(?:it\s+|for\s+)?free$|^(?:talk|speak|chat)\s+(?:to|with)\s+(?:an?\s+|our\s+|the\s+)?(?:expert|specialist|sales|human|team|engineer|advisor|consultant|us|someone)$"
+CTA = re.compile(r"(?i)^(?:book|schedule|request|claim|reserve|arrange|start|get|try|take)\s+(?:a|an|your|my|the|our|this)?\s*" + _MOD + _OBJ + r"(?:\s+(?:now|today|with us|with an expert))?$"
+                 r"|^(?:get|start)\s+(?:started|going|free|now|today)$|^(?:try|start)\s+(?:it\s+|for\s+)?free$|^(?:talk|speak|chat)\s+(?:to|with)\s+(?:an?\s+|our\s+|the\s+|one\s+of\s+our\s+)?(?:(?:sales|support|technical|product|engineering|friendly|senior|real|local)\s+)*(?:experts?|specialists?|sales|human|team|engineers?|advisors?|consultants?|developers?|us|someone|people|staff|professionals?)$"
                  r"|^(?:contact|email|call|hire|message|text|ask)\s+(?:us|sales|me|now|an expert|our team)$|^get in touch$|^contact$|^sign[ -]?up(?:\s+(?:free|now|today|here))?$"
                  r"|^join\s+(?:the\s+|our\s+)?(?:waitlist|waiting list|newsletter|community|list)$|^subscribe(?:\s+(?:now|today|to our newsletter|free))?$|^download\s+(?:the|our|your|a)\s+\w+$")
 
 # the wording that points at a page instead of saying what is on it (the writer talks about "our guide" instead of the subject)
-_GAP = r"(?:(?!(?:the|a|an|each|every|this|that|has|have|is|are|was|were)\b)[\w\'’-]+\s+){0,3}?"                       # up to 3 words between "our" and the page noun, and none of them an article, a determiner or a verb: "our audit the page has" is not "our page has"
-_NOUN = r"(?:page|guide|article|post|blog post|checklist|tutorial|walkthrough|resource|breakdown|overview)"
+_GAP = (r"(?:(?!(?:the|a|an|each|every|this|that|has|have|is|are|was|were|your|my|their|its|no|one|another|any|some)\b)(?![\w'’-]*['’]s?\s)[\w'’-]+\s+){0,3}?")
+# up to 3 words between "our" and the page noun, and none of them an article, a determiner, a possessive ("client's") or a verb:
+# "our audit the page has" and "our client's checkout page shows" are not "our page has"
+_GUIDE = r"(?:guide|article|post|blog post|checklist|tutorial)"                                    # the forms the issue quotes: a PROBLEM
+_PAGE = r"(?:page|walkthrough|resource|breakdown|overview)"                                         # "page" wording: a WARNING, a PROBLEM only when the link is what the phrase points at
 _VERB = r"(?:explains?|covers?|describes?|walks?|shows?|details?|outlines?|lists?|goes|breaks|answers?|compares?|gives|provides|looks|notes|says|discusses|explores|tells|teaches|helps)"
-NARRATION = [
-    re.compile(r"(?i)\bour\s+" + _GAP + _NOUN + r"(?:\s+(?:on|to|about|for|of)\b(?:\s+[\w'’-]+){0,5}?)?\s+(?:" + _VERB + r"|has)\b"),
-    re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+" + _GAP + _NOUN + r"\s+(?:on|to|about|for|of)\b"),
-    re.compile(r"(?i)\bcompared\s+in\s+our\b"),
-    re.compile(r"(?i)\b(?:see|read|check out|visit)\s+our\s+" + _GAP + _NOUN + r"\b"),
-    re.compile(r"(?i)\b(?:explained|covered|described|compared|listed|detailed|outlined|discussed|answered|summed up)\s+in\s+our\s+" + _GAP + _NOUN + r"\b"),
-    re.compile(r"(?i)\bas\s+our\s+" + _GAP + _NOUN + r"\s+(?:notes|says|explains|shows|describes|states|points out)\b"),
-    re.compile(r"(?i)\b(?:take\s+a\s+)?look\s+at\s+our\s+" + _GAP + _NOUN + r"\b"),
-]
+_AUX = r"(?:(?:also|will|can|then|only|briefly|fully|clearly|further|even|always|just|now|both)\s+)*"          # "our guide will show you", "our page also explains"
+_TO = r"(?:on|to|about|for|of)\b(?!\s+(?:your|my|his|her|their|its|our)\b)"                          # "our post to your door" is not "our post to <subject>"
+
+
+def _wording(noun: str, gap: str = _GAP) -> list[str]:
+    return [r"(?i)\bour\s+" + gap + noun + r"(?:\s+" + _TO + r"(?:\s+[\w'’-]+){0,5}?)?\s+" + _AUX + _VERB + r"\b",
+            r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+" + gap + noun + r"\s+" + _TO,
+            r"(?i)\b(?:see|read|check out|visit)\s+our\s+" + gap + noun + r"\b",
+            r"(?i)\b(?:explained|covered|described|compared|listed|detailed|outlined|discussed|answered|summed up)\s+in\s+our\s+" + gap + noun + r"\b",
+            r"(?i)\bas\s+our\s+" + gap + noun + r"\s+(?:notes|says|explains|shows|describes|states|points out)\b",
+            r"(?i)\b(?:take\s+a\s+)?look\s+at\s+our\s+" + gap + noun + r"\b",
+            r"(?i)\b(?:cover|covers|covered|explain|explains|explained|describe|described|list|listed|show|shown|walk through|walked through)\b(?:\s+[\w'’-]+){1,6}?\s+in\s+our\s+" + gap + noun + r"\b"]
+
+
+NARRATION = [re.compile(r) for r in _wording(_GUIDE)] + [re.compile(r"(?i)\bcompared\s+in\s+our\b")]
+# "our pricing page explains [what a module costs](...)" and "see our page on [Rivet upgrades](...)" are the issue's own examples: a PROBLEM only when the link is
+# inside the phrase or is what it points at; the same words around a link that is somewhere else in the sentence are only a WARNING
+NARRATION_PAGE = [re.compile(_wording(_PAGE)[0]), re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+page\s+" + _TO)]
+NARRATION_SOFT = [re.compile(r) for r in _wording(_PAGE)]
 
 
 def norm(s: str) -> str:
@@ -201,10 +215,24 @@ def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, st
     every = {stem(w) for t in (target.texts() if target else []) for w in words(t)}
     inside = bool(target) and bool(every) and all(stem(w) in every for w in ws)             # every word of the anchor is a word of the page's title or address
     quiet = own or shares or inside
-    if n in GENERIC and not quiet:
+    # a generic phrase is excused only when it is the page's whole name, when every word of it is a word of the title ("guide" -> "Rivet Hosting Guide",
+    # "here" -> "Start Here: Rivet Basics"), or when it is a "read ..." call and the title begins with that verb ("read more" -> "Read the Blog").
+    # Sharing some other word is not enough: "this page" -> "Page Speed Audits" still says nothing.
+    lead_verb = bool(target) and ws[0] in ("read", "see", "learn", "view", "visit", "explore", "browse") and any(norm(strip_site_name(t)).startswith(ws[0] + " ") for t in target.texts())
+    if n in GENERIC and not (own or inside or lead_verb):
         return "problem", f"'{shown}' is a generic link phrase: it says nothing about the page it opens"
     if re.match(r"(?:click|tap)(?:\s+(?:here|this|the|to|on|below|above|it|now|and))?\b", n) and (len(ws) == 1 or ws[1] in ("here", "this", "the", "to", "on", "below", "above", "it", "now", "and")) and not quiet:
         return "problem", f"'{shown}' tells the reader to click instead of saying what is behind the link"
+    if 3 <= len(ws) <= 4 and ws[0] in VERBS and ws[1] in DETERMINERS and all(w in FILLER_NOUNS or small(w) for w in ws[2:]):
+        # "support your app": what the reader wants to do, not the name of what is on offer. A page called "App Maintenance and Support" shares its words but is
+        # not a "support your app" page. Quiet only for the page's own name, the whole phrase inside the title, or a title that uses the verb as a verb
+        # ("How to Build an App", "Build an App in a Week")
+        verb_first = target is not None and any(re.match(r"(?:(?:how|ways?|steps?)\s+to\s+|to\s+)?" + re.escape(ws[0]) + r"\b", norm(strip_site_name(t))) or f" to {ws[0]} " in f" {norm(t)} "
+                                                for t in target.texts())
+        if own or inside or verb_first:
+            return None
+        label = f" (the page is '{target.label()}')" if target and target.known else ""
+        return "warning", f"'{shown}' is a verb phrase, what the reader wants to do, and not the name of the page{label}: link the offering's own name"
     if quiet or NAV_OK.match(n):
         return None
     if all(small(w) for w in ws):
@@ -213,8 +241,6 @@ def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, st
         return "warning", f"'{shown}' starts in the middle of a phrase (a fragment): link the words that name the page"
     if ws[-1] in ENDS_OPEN and len(ws) > 1 and not (ws[-1] in CLAUSE_END and WH & set(ws)):
         return "warning", f"'{shown}' stops in the middle of a phrase (a fragment): link the words that name the page"
-    if 3 <= len(ws) <= 4 and ws[0] in VERBS and ws[1] in DETERMINERS and all(w in FILLER_NOUNS or small(w) for w in ws[2:]):
-        return "warning", f"'{shown}' is a verb phrase that names nothing of the page (no word of it is in the page's title or address): link the offering's own name"
     if all(small(w) or w in FILLER for w in ws):
         return "warning", f"'{shown}' is only filler words: it names no topic"
     return None
@@ -235,15 +261,72 @@ def shared_words(anchor: str, target: Target) -> list[str]:
     return sorted({stem(w) for w in words(anchor)} & every)
 
 
-def banned_wording(sentence: str) -> str | None:
-    """The wording that talks ABOUT a page instead of saying what is on it ("our guide covers ...", "compared in our guide to ...", "see our page on ..."), or None."""
-    s = re.sub(r"\s+", " ", re.sub(r"(?<!!)\[([^\]]*)\]\([^)]*\)", r"\1", sentence or ""))
-    s = re.sub(r"[*_`]+", "", s)
+def _plain_spans(sentence: str) -> tuple[str, list[tuple[int, int]]]:
+    """The sentence as plain text, and where each link's words sit in it."""
+    out, spans, pos = [], [], 0
+    sentence = re.sub(r"\s+", " ", sentence or "")
+    for m in re.finditer(r"(?<!!)\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])|<a\b[^>]*>(.*?)</a>", sentence, re.I):
+        inner = m.group(1) if m.group(1) is not None else m.group(2)
+        out.append(sentence[pos:m.start()])
+        start = sum(len(x) for x in out)
+        out.append(inner)
+        spans.append((start, start + len(inner)))
+        pos = m.end()
+    out.append(sentence[pos:])
+    text = "".join(out)
+    clean = re.sub(r"[*_`]+", "", text)
+    if len(clean) != len(text):                                   # emphasis marks shift the spans: take them out of both
+        text, spans = _unmark(text, spans)
+    return text, spans
+
+
+def _unmark(text: str, spans):
+    keep = [i for i, ch in enumerate(text) if ch not in "*_`"]
+    new = {old: n for n, old in enumerate(keep)}
+    fix = lambda i: next((new[j] for j in range(i, len(text)) if j in new), len(keep))      # noqa: E731
+    return "".join(text[i] for i in keep), [(fix(a), fix(b)) for a, b in spans]
+
+
+def _points_at_link(text: str, spans, m, anchor: str | None) -> bool:
+    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it). No links in the sentence: True."""
+    if not spans:
+        return True
+    if anchor:
+        mine = [sp for sp in spans if norm(text[sp[0]:sp[1]]) == norm(anchor)]
+        spans = mine or spans
+    for s0, e0 in spans:
+        if s0 < m.end() and e0 > m.start():
+            return True
+        if s0 >= m.end() and len(re.findall(r"[\w'’-]+", text[m.end():s0])) <= 2 and not re.search(r"[,;:.]", text[m.end():s0]):
+            return True
+    return False
+
+
+def wording_finding(sentence: str, anchor: str | None = None) -> tuple[str, str] | None:
+    """("problem" | "warning", the words) for wording that talks ABOUT a page instead of saying what is on it, or None.
+    A PROBLEM: the forms the issue quotes about a guide, article, post, checklist or tutorial ("compared in our guide to X", "our guide covers"), and
+    "our pricing page explains X" / "see our page on X" when the link is inside that phrase or is what it points at (`anchor` says which link).
+    A WARNING: any other wording of the same kind about a page ("see our booking page", "listed in our price overview")."""
+    text, spans = _plain_spans(sentence)
     for rx in NARRATION:
-        m = rx.search(s)
+        m = rx.search(text)
         if m:
-            return m.group(0)
+            return "problem", m.group(0)
+    for rx in NARRATION_PAGE:
+        for m in rx.finditer(text):
+            if _points_at_link(text, spans, m, anchor):
+                return "problem", m.group(0)
+    for rx in NARRATION_SOFT:
+        m = rx.search(text)
+        if m:
+            return "warning", m.group(0)
     return None
+
+
+def banned_wording(sentence: str, anchor: str | None = None) -> str | None:
+    """The wording of wording_finding when it is a PROBLEM, else None."""
+    f = wording_finding(sentence, anchor)
+    return f[1] if f and f[0] == "problem" else None
 
 
 # ---- the promise an anchor makes ---------------------------------------------------------------------------------------------
@@ -354,9 +437,9 @@ def check_anchor(anchor: str, target: Target | None, sentence: str = "", at_star
     frag = ff[1] if ff else None
     if ff:
         out.append(Finding(ff[0], "fragment", ff[1] + "." + suggest_fix(target)))
-    bw = banned_wording(sentence) if sentence else None
-    if bw:
-        out.append(Finding("problem", "narration", f"the sentence says '{bw}': it talks about the page instead of saying what is on it. "
+    wf = wording_finding(sentence, anchor) if sentence else None
+    if wf:
+        out.append(Finding(wf[0], "narration", f"the sentence says '{wf[1]}': it talks about the page instead of saying what is on it. "
                            "Fix: put the page's subject in the sentence and link its name, for example \"Rivet upgrades are priced by the module ([...](/...))\"."))
     if frag:
         return out
