@@ -24,9 +24,11 @@ talks about a loop (a git commit message, an echo, this tool's own --command) is
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -179,31 +181,66 @@ def written(command: str) -> list[tuple[str, str, bool]]:
     return out
 
 
-def scripts(commands, text: str) -> list[str]:
-    """The files that hold the loop now: a script written again without the loop (the fix the message asks for) no longer counts."""
-    holds: dict[str, str] = {}
+def scripts(commands, text: str) -> dict[str, bool]:
+    """{file: the loop is still in it} for each file a heredoc of these commands wrote the loop to; False once a later heredoc wrote the file again without it."""
+    holds: dict[str, tuple[str, bool]] = {}
     for c in commands:
         for f, body, added in written(c):
             name = f.rsplit("/", 1)[-1]
             if text in body:
-                holds[name] = f
-            elif not added and name in holds and (f == holds[name] or "/" not in f or "/" not in holds[name]):
-                del holds[name]
-    return list(holds.values())
+                holds[name] = (f, True)
+            elif not added and name in holds and (f == holds[name][0] or "/" not in f or "/" not in holds[name][0]):
+                holds[name] = (holds[name][0], False)
+    return dict(holds.values())
 
 
-def _runs(line: str, file: str) -> bool:
-    """The shell command line runs this script file: by name, and by the whole path when both sides give one."""
-    for m in re.finditer(r"(?:^|[\s'\"])((?:[^\s'\"]*/)?" + re.escape(file.rsplit("/", 1)[-1]) + r")(?=$|[\s;&|'\")])", line):
-        if not (m.group(1).startswith("/") and file.startswith("/")) or m.group(1) == file:
+def _script_run(line: str, file: str) -> str | None:
+    """The path by which this shell command line runs the script file (`bash x/wait.sh 77`), else None. Inside `zsh -c '...'` it must follow a shell's name, `source`
+    or a dot, or be called as ./wait.sh. The file's name as an argument of another script (`bash run.sh wait.sh`) is not a run."""
+    name = re.escape(file.rsplit("/", 1)[-1])
+    args = line.split()[1:]
+    first = next((a for a in args if not a.startswith("-")), "")
+    if first and any(re.fullmatch(r"-[a-z]*c", a) for a in args[:args.index(first)]):
+        m = re.search(r"(?:\b(?:ba|z|da|k)?sh|\bsource|(?:^|[\s;&|])\.)\s+[\"']?((?:[^\s'\"]*/)?" + name + r")(?=$|[\s;&|'\")])|(?:\s-c|\beval|\bnohup|\bexec|\bdo|\bthen|[;&|(\n]|\\012)\s*[\"']?(\.{0,2}/(?:[^\s'\"]*/)?" + name + r")(?=$|[\s;&|'\")])", line)
+        path = (m.group(1) or m.group(2)) if m else None
+    else:
+        path = first if re.fullmatch(r"(?:.*/)?" + name, first) else None
+    if path and path.startswith("/") and file.startswith("/") and path != file:
+        return None                                           # the same name in another folder
+    return path
+
+
+def _started(pid: str) -> float | None:
+    """When a process started (seconds), None when `ps` does not say."""
+    try:
+        r = subprocess.run(["ps", "-o", "lstart=", "-p", pid], capture_output=True, text=True, timeout=10, env={**os.environ, "LC_ALL": "C"})
+        return time.mktime(time.strptime(" ".join(r.stdout.split()), "%a %b %d %H:%M:%S %Y"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _runs_loop(pid: str, line: str, file: str, in_file: bool, want: str) -> bool:
+    """This shell runs the script file AND the script it runs holds the loop. The file on disk decides when its whole path is known, however it was written (echo,
+    sed, an editor): no loop in it any more means the shell runs a good script, unless it started before the file was changed. Else the heredocs decide (in_file)."""
+    path = _script_run(line, file)
+    if not path:
+        return False
+    full = next((Path(x) for x in (path, file) if x.startswith("/")), None)
+    try:
+        if full is None or not full.is_file():
+            return in_file
+        if want in _bare(full.read_text(errors="replace")):
             return True
-    return False
+        began = _started(pid)
+        return began is not None and began < int(full.stat().st_mtime)
+    except OSError:
+        return in_file
 
 
-def running(text: str, procs, files=()) -> list[str]:
-    """The pids of the shells whose command line holds this loop's text, or runs one of the script files that hold it."""
+def running(text: str, procs, files=None) -> list[str]:
+    """The pids of the shells whose command line holds this loop's text, or that run one of the script files that hold it (files: scripts())."""
     want = _bare(text)
-    return [pid for pid, line in procs if want in _bare(line) or any(_runs(line, f) for f in files)]
+    return [pid for pid, line in procs if want in _bare(line) or any(_runs_loop(pid, line, f, held, want) for f, held in (files or {}).items())]
 
 
 def _when(e):
@@ -253,7 +290,7 @@ def problems(commands, procs=None) -> list[str]:
 def judge(commands, procs=None) -> tuple[list[str], list[str]]:
     """(problems, the patterns of loops that no longer run)."""
     commands = list(commands)
-    found: dict[str, list[tuple[str, list[str]]]] = {}
+    found: dict[str, list[tuple[str, dict[str, bool]]]] = {}
     for c in commands:
         for pat, text in loop_texts(c):
             found.setdefault(pat, []).append((text, scripts(commands, text)))
