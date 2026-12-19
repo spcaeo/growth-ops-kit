@@ -233,6 +233,9 @@ def _open_file(pid: str, what: str) -> str | None:
         return None
 
 
+CLOCK_SLACK = 2          # seconds: Linux counts a start time from the boot time in whole seconds, so `ps` can show it a second or two early
+
+
 def _started(pid: str) -> float | None:
     """When a process started (seconds), None when `ps` does not say."""
     try:
@@ -286,7 +289,7 @@ def _runs_loop(pid: str, line: str, file: str, in_file: bool) -> bool:
         if loop_texts(re.sub(r"(?m)^\s*#.*$", "", text)):
             return True
         began = _started(pid) if how in ("file", "stdin") else None                # a -c shell is often older than the script it has just written
-        return began is not None and began < int(Path(path).stat().st_mtime)
+        return began is not None and began + CLOCK_SLACK < int(Path(path).stat().st_mtime)
     except OSError:
         return in_file
 
