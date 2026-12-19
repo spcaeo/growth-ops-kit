@@ -23,8 +23,8 @@ Vary them (rule 89): a page's links should not all be exact.
 
 THE LEVELS
   problem  a fault no honest page could have: an empty anchor, or one of the fixed generic phrases ("click here", "step by step", "this page", "read more",
-           "learn more", "our guide", ...) that is not the target's own name; "click ..." as an instruction; "our guide covers ..." wording in the sentence; the
-           same words going to two different pages. `growth research reader` fails on these.
+           "learn more", "our guide", ...) that is not the target's own name; "click ..." as an instruction; "our guide covers ..." wording that holds the link or
+           points at it; the same words going to two different pages. `growth research reader` fails on these.
   warning  needs a person's eye: anything found by a pattern (a verb phrase such as "support your app", a clause that stops on a small word, small words only),
            and each of them stays quiet when the anchor shares a topic word with the target's title, H1 or address; no word shared with the target's
            title; a promise the target is not (a review, a price, a guide, developers to hire); a proper name the target never says; the same words to the
