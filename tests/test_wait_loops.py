@@ -235,6 +235,35 @@ def test_a_script_written_again_with_a_good_loop_does_not_block():
     assert wl.problems([bad], [("9", "bash /other/wa.sh")]) == [] and wl.problems([bad], [("9", "bash wa.sh")])
 
 
+def test_the_script_on_disk_decides_however_it_was_written_again(tmp_path, monkeypatch):
+    f = tmp_path / "wa.sh"
+    cmd = f"cat > {f} <<'EOF'\n{BAD}\nEOF\nnohup bash {f} 77 &"
+    procs = [("9", f"bash {f} 77")]
+    f.write_text(BAD + "\n")
+    assert wl.problems([cmd], procs)
+    f.write_text("while kill -0 $1; do sleep 8; done\n")                        # by echo, sed or an editor: no heredoc says so
+    monkeypatch.setattr(wl, "_started", lambda pid: f.stat().st_mtime + 5)
+    assert wl.problems([cmd], procs) == []
+    monkeypatch.setattr(wl, "_started", lambda pid: f.stat().st_mtime - 50)      # the old loop was never stopped: it still runs
+    assert wl.problems([cmd], procs)
+
+
+def test_the_start_time_of_a_real_process_is_read():
+    assert abs(wl._started(str(os.getpid())) - time.time()) < 24 * 3600 and wl._started("999999999") is None
+
+
+@pytest.mark.parametrize("line,hit", [
+    ("bash /tmp/wa.sh 77", True), ("/bin/bash ./wa.sh", True), ("sh -x /tmp/wa.sh", True), ("/bin/zsh -c eval 'nohup bash /tmp/wa.sh 7' < /dev/null", True),
+    ("/bin/zsh -c eval 'source wa.sh'", True), ("bash -c ./wa.sh", True),
+    ("/bin/zsh -c eval 'chmod +x /tmp/wa.sh && /tmp/wa.sh 7'", True), ("/bin/zsh -c eval 'chmod +x /tmp/wa.sh\\012/tmp/wa.sh 7'", True),
+    ("/bin/zsh -c eval 'cat \"/tmp/wa.sh\"'", False), ("/bin/zsh -c eval 'grep -c x /tmp/wa.sh'", False),
+    ("bash run.sh wa.sh", False), ("bash run.sh /tmp/wa.sh", False), ("/bin/zsh -c eval 'cat /tmp/wa.sh'", False), ("bash", False), ("-zsh", False), ("bash -l", False),
+])
+def test_only_a_shell_that_runs_the_script_counts(line, hit):
+    cmd = f"cat > /tmp/wa.sh <<'EOF'\n{BAD}\nEOF"
+    assert bool(wl.problems([cmd], [("9", line)])) == hit, line
+
+
 def test_a_tab_that_ps_prints_as_an_escape_still_matches():
     (_, text), = wl.loop_texts("while\tpgrep -f ci-checks.sh; do sleep 1; done")
     assert wl.running(text, [("9", "bash -c while\\011pgrep -f ci-checks.sh; do sleep 1; done")]) == ["9"]
