@@ -95,7 +95,10 @@ def _wording(noun: str, gap: str = _GAP) -> list[str]:
             r"(?i)\b(?:cover|covers|covered|explain|explains|explained|describe|described|list|listed|show|shown|walk through|walked through)\b(?:\s+[\w'’-]+){1,6}?\s+in\s+our\s+" + gap + noun + r"\b"]
 
 
-NARRATION = [re.compile(r) for r in _wording(_GUIDE)] + [re.compile(r"(?i)\bcompared\s+in\s+our\b")]
+# A PROBLEM only when the link is inside the phrase or is what it points at, else a WARNING: in "our month-end checklist covers the bank, the ledger and the
+# [payroll run]" the link is fine. "Our guide shows you the old town" is a person at work (a tour guide): a WARNING at most.
+NARRATION = [re.compile(r) for r in _wording(_GUIDE)]
+PERSON = re.compile(r"(?i)^our\s+guide\s+" + _AUX + _VERB + r"$")
 # "our pricing page explains [what a module costs](...)" and "see our page on [Rivet upgrades](...)" are the issue's own examples: a PROBLEM only when the link is
 # inside the phrase or is what it points at; the same words around a link that is somewhere else in the sentence are only a WARNING
 NARRATION_PAGE = [re.compile(_wording(_PAGE)[0]), re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+page\s+" + _TO)]
@@ -208,18 +211,21 @@ def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, st
     shown = anchor.strip()
     caps = {t.lower() for t in re.findall(r"\b[A-Z]{2,}\b", anchor)}                          # "the US", "IT services": capitals make a small word a name
     small = lambda w: w in SMALL and w not in caps                                          # noqa: E731
-    own = bool(target) and n in {norm(strip_site_name(t)) for t in target.texts()}           # "About" for /about, "Blog" for the blog page: the page's own name
+    bare = lambda t: re.sub(r"^(?:our|the)\s+(?=\S)", "", t)                                 # noqa: E731
+    own = bool(target) and bare(n) in {bare(norm(strip_site_name(t))) for t in target.texts()}      # "About" for /about, "our blog" for the blog page: the page's own name
     topic = set(topic_words(anchor, drop=())) | {stem(w) for w in ws if w in caps}
     filler_nouns = {stem(w) for w in FILLER_NOUNS}                                         # "app" in "support your app" and in "App Maintenance" is not a shared topic
     shares = bool(target) and bool((topic - filler_nouns) & all_target_words(target))
     every = {stem(w) for t in (target.texts() if target else []) for w in words(t)}
     inside = bool(target) and bool(every) and all(stem(w) in every for w in ws)             # every word of the anchor is a word of the page's title or address
     quiet = own or shares or inside
-    # a generic phrase is excused only when it is the page's whole name, when every word of it is a word of the title ("guide" -> "Rivet Hosting Guide",
-    # "here" -> "Start Here: Rivet Basics"), or when it is a "read ..." call and the title begins with that verb ("read more" -> "Read the Blog").
-    # Sharing some other word is not enough: "this page" -> "Page Speed Audits" still says nothing.
+    # a generic phrase is excused only when it is the page's whole name. When every word of it is a word of the title ("the complete guide" -> "Rivet Hosting:
+    # The Complete Guide"), or it is a "read ..." call and the title begins with that verb ("read more" -> "Read the Blog"), it is a warning: honest, and still
+    # silent about the topic. Sharing some other word is not enough: "this page" -> "Page Speed Audits" is a problem.
     lead_verb = bool(target) and ws[0] in ("read", "see", "learn", "view", "visit", "explore", "browse") and any(norm(strip_site_name(t)).startswith(ws[0] + " ") for t in target.texts())
-    if n in GENERIC and not (own or inside or lead_verb):
+    if n in GENERIC and (inside or lead_verb) and not own:
+        return "warning", f"'{shown}' is a generic link phrase: the page's title holds the words, but they do not say what the page is about"
+    if n in GENERIC and not own:
         return "problem", f"'{shown}' is a generic link phrase: it says nothing about the page it opens"
     if re.match(r"(?:click|tap)(?:\s+(?:here|this|the|to|on|below|above|it|now|and))?\b", n) and (len(ws) == 1 or ws[1] in ("here", "this", "the", "to", "on", "below", "above", "it", "now", "and")) and not quiet:
         return "problem", f"'{shown}' tells the reader to click instead of saying what is behind the link"
@@ -287,8 +293,8 @@ def _unmark(text: str, spans):
     return "".join(text[i] for i in keep), [(fix(a), fix(b)) for a, b in spans]
 
 
-def _points_at_link(text: str, spans, m, anchor: str | None) -> bool:
-    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it). No links in the sentence: True."""
+def _points_at_link(text: str, spans, m, anchor: str | None, stops: str = ",;:.") -> bool:
+    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it, with none of `stops` between). No links in the sentence: True."""
     if not spans:
         return True
     if anchor:
@@ -297,25 +303,31 @@ def _points_at_link(text: str, spans, m, anchor: str | None) -> bool:
     for s0, e0 in spans:
         if s0 < m.end() and e0 > m.start():
             return True
-        if s0 >= m.end() and len(re.findall(r"[\w'’-]+", text[m.end():s0])) <= 2 and not re.search(r"[,;:.]", text[m.end():s0]):
+        if s0 >= m.end() and len(re.findall(r"[\w'’-]+", text[m.end():s0])) <= 2 and not set(stops) & set(text[m.end():s0]):
             return True
     return False
 
 
 def wording_finding(sentence: str, anchor: str | None = None) -> tuple[str, str] | None:
     """("problem" | "warning", the words) for wording that talks ABOUT a page instead of saying what is on it, or None.
-    A PROBLEM: the forms the issue quotes about a guide, article, post, checklist or tutorial ("compared in our guide to X", "our guide covers"), and
-    "our pricing page explains X" / "see our page on X" when the link is inside that phrase or is what it points at (`anchor` says which link).
-    A WARNING: any other wording of the same kind about a page ("see our booking page", "listed in our price overview")."""
+    A PROBLEM: the forms the issue quotes about a guide, article, post, checklist or tutorial ("compared in our guide to X", "our guide covers X"), and
+    "our pricing page explains X" / "see our page on X", when the link is inside that phrase or is what it points at (`anchor` says which link).
+    A WARNING: the same words round a link that is somewhere else in the sentence, "our guide shows you ..." (it may be a person), and any other wording of
+    the kind about a page ("see our booking page", "listed in our price overview")."""
     text, spans = _plain_spans(sentence)
+    soft = None
     for rx in NARRATION:
-        m = rx.search(text)
-        if m:
-            return "problem", m.group(0)
+        for m in rx.finditer(text):
+            person = PERSON.match(m.group(0)) and re.match(r"\s+(?:you|us|them|him|her|me|everyone|visitors|guests|groups?)\b", text[m.end():], re.I)
+            if not person and _points_at_link(text, spans, m, anchor, ",;."):              # "see our guide: [what it costs]"
+                return "problem", m.group(0)
+            soft = soft or m.group(0)
     for rx in NARRATION_PAGE:
         for m in rx.finditer(text):
             if _points_at_link(text, spans, m, anchor):
                 return "problem", m.group(0)
+    if soft:
+        return "warning", soft
     for rx in NARRATION_SOFT:
         m = rx.search(text)
         if m:

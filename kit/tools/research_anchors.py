@@ -5,7 +5,7 @@ It reads the internal links of page-draft.md after its H1: a path (/services/x) 
 host of the draft's own address). Outside links, in-page #links, the Sources and Keep-reading sections and the Page details table are not read. For each link it
 prints the line, the anchor, the target and the anchor's type (exact, long-tail, partial, contextual: defined in anchor_text.py), then the findings:
 
-  problem   a known generic phrase ("click here", "step by step", "this page", "read more"); "our guide covers ..." wording in the sentence;
+  problem   a known generic phrase ("click here", "step by step", "this page", "read more"); "our guide covers ..." wording that holds the link or points at it;
             the same words going to two different pages
   warning   a pattern fragment ("support your app", a clause that stops on a small word) unless the page's title or address says it; no word shared with the target's title or H1; an anchor that promises a kind of page or a name the target is not; (cluster) the same words to
             the same target on several pages
@@ -148,10 +148,15 @@ def draft_links(folder, hosts: set[str], label: str = "") -> list[Link]:
     text = (folder / "page-draft.md").read_text(errors="replace")
     lines = T.body_lines(text)
     defs = {m.group(1).strip().lower(): m.group(2) for m in REF_DEF.finditer(text)}
-    para_text: dict[int, str] = {}
+    para_text: dict[tuple, str] = {}                                # a paragraph, a table, or ONE list item with the lines that wrap under it
+    unit: dict[int, tuple] = {}
+    item = (None, 0)
     for x in lines:
         if x.kind in ("prose", "list", "table"):
-            para_text[x.para] = (para_text.get(x.para, "") + " " + x.text.strip()).strip()
+            if x.kind == "list":
+                item = (x.para, x.n)
+            unit[x.n] = key = (x.para, item[1] if item[0] == x.para else 0)
+            para_text[key] = (para_text.get(key, "") + " " + x.text.strip()).strip()
     out = []
     for x in lines:
         if x.kind not in ("prose", "list", "table", "h2", "h3") or T.SECTION_LINKS.match(x.title or ""):
@@ -171,20 +176,20 @@ def draft_links(folder, hosts: set[str], label: str = "") -> list[Link]:
                 continue
             anchor = T.strip_md(inner).strip()
             role = "nav" if navline else "cta" if _is_cta(x.text, raw, anchor) else "body"
-            ptxt = para_text.get(x.para, x.text)
+            ptxt = para_text.get(unit.get(x.n), x.text)
             sent = next((s for s in T.sentences(ptxt) if raw in s), x.text)
             lead = re.sub(r"^[\s>#*_`\-+\d.)|]+", "", sent)
             out.append(Link(label or folder.name, x.n, anchor, href, path, sent, role, lead.startswith(raw)))
     # an <a href> tag broken over two lines of one paragraph: no single line holds it, the joined paragraph does
-    first_line: dict[int, int] = {}
+    first_line: dict[tuple, int] = {}
     for x in lines:
         if x.kind in ("prose", "list") and not T.SECTION_LINKS.match(x.title or ""):
-            first_line.setdefault(x.para, x.n)
+            first_line.setdefault(unit[x.n], x.n)
     for para, ptxt in para_text.items():
         if para not in first_line or "<a" not in ptxt:
             continue
         for m in HTML_LINK.finditer(ptxt):
-            if any(m.group(0) in x.text for x in lines if x.para == para):
+            if any(m.group(0) in x.text for x in lines if unit.get(x.n) == para):
                 continue
             href = m.group(1) or m.group(2)
             path = internal_path(href, hosts)

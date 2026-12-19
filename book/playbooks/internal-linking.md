@@ -118,9 +118,9 @@ live the reader sees no link. Link order matters when you publish a set of posts
 - **Do not say it is a page.** Write the subject, then link its name. Write
   "Rivet upgrades are priced by the module, as [Rivet upgrade pricing](/...) shows".
   Never write "our guide covers ...", "compared in our guide to ...", "see our page on ..." or "our X page explains ...":
-  they point at a page instead of saying what is on it. On a draft the forms about a guide, article, post, checklist or tutorial are a problem.
-  The forms about a plain page ("our X page explains ...", "see our page on ...") are a problem only when the link is inside that phrase or is what it points at.
-  Any other wording about a page ("see our booking page", "listed in our price overview") is a warning.
+  they point at a page instead of saying what is on it. On a draft they are a problem when the link is inside that phrase or is what it points at,
+  and a warning when the link is somewhere else in the sentence ("our month-end checklist covers the bank, the ledger and the [payroll run](...)").
+  "Our guide shows you the old town" may be a person, so it is a warning at most. Any other wording about a page ("see our booking page", "listed in our price overview") is a warning.
 - **How many.** No fixed number in the code. The plan: one link up to the hub, two or three to siblings (the minimum, E.4), one ask.
 - **Where.** In body text, early enough to be read, in a sentence that is already about the target. Not in a heading.
   Do not stack links in one sentence.
@@ -327,7 +327,7 @@ every link exact: vary the types across a page and across a cluster (rule 89).
 | 1 | Contextual relevance | Does this sentence already need this link? | no (a reader; [draft-review](../../kit/checklists/draft-review.md)) |
 | 2 | Search intent | Do the words say what the reader gets, and is the page that kind of page (a service, a price, a how-to)? | the kind words: review, pricing, guide, checklist, developers for hire |
 | 3 | Keyword relevance | Do the words come from what people search for the page, its title, H1 or core search? | a shared topic word with the title or H1 |
-| 4 | Natural readability | Does the anchor read as part of the sentence and is it whole (not "support your app", not "step by step")? | generic phrases (a problem); fragments found by pattern (a warning, quiet when the page says it); "our guide covers" wording (a problem) |
+| 4 | Natural readability | Does the anchor read as part of the sentence and is it whole (not "support your app", not "step by step")? | generic phrases (a problem); fragments found by pattern (a warning, quiet when the page says it); "our guide covers" wording round the link (a problem) |
 | 5 | Destination relevance | Does the page deliver what the words promise? | a name the page never says ("Rivet" for a general PHP page) |
 
 What a machine cannot judge stays with the reader: whether the sentence needs the link, whether the page delivers what the
