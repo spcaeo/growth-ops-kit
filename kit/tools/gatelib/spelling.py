@@ -7,7 +7,8 @@ flagged. growth.json:
   "spelling": "en-US"                                   the whole site
   "spelling": {"/": "en-CA", "/en-us/": "en-US"}        the longest matching path prefix decides
   "spelling": {"/": "html_lang"}                        read each page's own <html lang="...">
-  "spelling_allow": ["colourway"]                       words never flagged (brand and trade words: a reviewed list)
+  "spelling_allow": ["colourway", "Trust Centre"]       words and phrases never flagged (a brand, a product, a title, a date: a reviewed list). It holds for every
+                                                        language check: the spelling here, and the date, quote, wording and range checks of growth words and words.language
   "spelling_allow_file": "docs/spelling-allow.txt"      the same, one word per line, # comments (file in the project)
 """
 from __future__ import annotations
@@ -96,7 +97,7 @@ def choose(cfg: dict, path: str, html: str | None) -> tuple[str | None, str]:
         p = (path or "/").rstrip("/") + "/"
         best = max((k for k in sp if p.startswith(k if k.endswith("/") else k + "/") or k == "/"), key=len, default=None)
         sp = sp[best] if best is not None else "en-US"
-        where = f"path rule {best!r}"
+        where = f"path rule {best!r}" if best is not None else "no path rule matches, so the default"
     else:
         where = "growth.json spelling"
     if str(sp).lower() in ("html_lang", "html-lang", "auto"):
@@ -108,7 +109,8 @@ def choose(cfg: dict, path: str, html: str | None) -> tuple[str | None, str]:
 
 
 def allowlist(cfg: dict, project: Path | None) -> set[str]:
-    out = {str(w).lower() for w in cfg.get("spelling_allow") or []}
+    given = cfg.get("spelling_allow") or []
+    out = {str(w).lower() for w in ([given] if isinstance(given, str) else given)}
     f = cfg.get("spelling_allow_file")
     if f and project:
         p = Path(f).expanduser()

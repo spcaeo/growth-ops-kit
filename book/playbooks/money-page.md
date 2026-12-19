@@ -106,7 +106,9 @@ A buyer type the profiles miss goes back into `ICP.md` for the owner to confirm,
      graph (`growth link_graph page <path>`: every link in and out by zone, with anchors and the page's real Search
      Console queries next to them; playbook [link-graph](link-graph.md)). After the release, run
      `growth link_graph update <path>` (and on each page that got a new link) so the graph and its before and after
-     are current.
+     are current. Write each planned link as a row with its anchor type (exact, partial, contextual, long-tail) and the
+     sentence it sits in, and list "Not added, and why" for a source with no sentence that supports a link (playbook
+     [internal-linking](internal-linking.md) part E).
 
 ### G. The page we will build
 27. The hook: two or three options, one sentence each, and why each beats the competitors' first screens.
@@ -167,6 +169,9 @@ every interactive control, "+" preview cards on every prose link, and a clean te
    them first, as their own commit), checks the planning evidence (the AI baseline is taken NOW, before the build),
    and writes `research/<key>-checkpoints.md`: every check sorted by when it runs. The brief (`growth brief`) and the
    checkpoints go to the builder together.
+3c. **Language check on the draft** (rule 93): when the copy is first written as a `page-draft.md` (the research playbook's stage 9), run
+   `growth words <page folder>` before the reader review. Fix every FAIL (British spelling, day-month-year date, a period outside the quote
+   mark); a person confirms each WARN. Pages in one cluster also run `growth words --cluster <page folders...>` so a term is spelled one way.
 4. **Build inside the real site** on a branch, in a worktree, previewed locally (never a separate mock-up), phone and
    desktop. **Check as you go:** after every fold commit, run the gate on the preview and fix its FAILs before the
    next fold. The end of the build is a confirmation, not a repair session.

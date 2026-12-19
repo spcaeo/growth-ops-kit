@@ -31,7 +31,9 @@ Search Console (page-tracker/tracker.db, read-only) and the research files add w
                whose distinctive words the source's title and headings answer: 0.5 each, max 2
 Anchors come from the target's real search words (its Search Console queries, the queries of pages that 301 into it,
 and the dossier's "Own" list), most impressions first; an anchor already used for the target, or used anywhere for a
-different page (rule 90), is skipped, so no two sources get the same words.
+different page (rule 90), is skipped. Two sources whose sentences hold the same words both get them, marked as a repeat (reword one if the sentence allows). Every anchor also passes the checks of growth research anchors (anchor_text.py: no fragment, no
+promise the page is not, a word shared with its title), carries its type (exact, partial, contextual, long-tail), and a source with no sentence that talks
+about the target is listed under "Not added, and why" and not forced.
 It also lists anchor fixes for existing links (duplicate words, or words with no search phrase) and outbound
 suggestions: a hub to every spoke of its silo, a spoke up to its hub and to its closest siblings.
 
@@ -58,6 +60,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
 from config import CFG, PROJECT, SITE_REPO, TZ, site_setting  # noqa: E402
+import anchor_text as AT  # noqa: E402  (the one set of anchor checks: research_anchors.py and this planner share it)
 
 DB = PROJECT / "page-tracker" / "tracker.db"
 NX = CFG.get("nextjs") or {}
@@ -76,6 +79,7 @@ LW = CFG.get("link_words") or {}
 TEMPLATE_COMPONENTS = set(LW.get("template_components", ["nav", "footer", "breadcrumbs", "link-cards", "sticky-cta", "exit-offer",
                                                          "copy-button", "page-schema", "post-article", "post-card", "article-toc",
                                                          "share-links"]))
+SMALL_CLUSTER = 8       # up to about 8 spokes, every blog links to every other blog where a sentence supports it (rule 89)
 BRAND_WORDS = {w.lower() for w in (CFG.get("product"), CFG.get("name")) if w}
 PRODUCT_WORDS = set(LW.get("product_words", ["software", "service", "services", "app", "system", "tool", "platform", "company"]))
 GENERIC = {"for", "the", "a", "an", "of", "in", "to", "and", "with", "best", "what", "how", "is", "do", "does", "can", "my", "our",
@@ -458,6 +462,46 @@ def jaccard(a, b):
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
+def supporting_sentence(body, ptgt, queries, others=()):
+    """(sentence, words) in the body that talks about the page `ptgt`: the one that holds one of its search phrases or its title, else the one with the most topic
+    words of its title (two at least). `others`: the topic words of each other title of the cluster. A sentence must hold a word that only this page's title has, two or
+    more words side by side in its title and in the sentence, that no other title holds together ("heat pump noise"), or every topic word of its title; a phrase
+    must not be words that another title holds too ("Rivet development" in a Rivet cluster names the cluster, not its cost page).
+    (None, None) when no sentence does: the link would be forced."""
+    order = AT.topic_words(AT.strip_site_name(ptgt.title)) if ptgt.known else []
+    topic = set(order)
+    own = topic - set().union(*others)
+
+    def names(ph):
+        w = set(AT.topic_words(ph))
+        return bool(w) and (w >= topic > set() or not any(w <= o for o in others))
+
+    runs = [order[i:j] for i in range(len(order)) for j in range(i + 2, len(order) + 1) if not any(set(order[i:j]) <= o for o in others)]
+
+    def together(text):
+        w = AT.topic_words(text)
+        return any(w[k:k + len(r)] == r for r in runs for k in range(len(w)))
+
+    phrases = [q for q in [*queries, *([AT.strip_site_name(ptgt.title)] if ptgt.known else [])] if q and names(q)]
+    best, most = None, 1
+    for sent in sentences(body):
+        plain = norm(re.sub(r"(?<!!)\[([^\]]+)\]\([^)]+\)", "", sent))
+        for ph in phrases:
+            if re.search(r"\b" + re.escape(norm(ph)) + r"\b", plain):
+                return sent, ph
+        held = topic & set(AT.topic_words(plain))
+        if len(held) > most and (held & own or held == topic or together(plain)):
+            best, most = sent, len(held)
+    return best, None
+
+
+def site_target(site, path, own):
+    """What the planner knows of a page, for the anchor checks: its title (a coded route has none: its title is its address) and the phrases the dossier says it owns."""
+    d = site.docs.get(path) or {}
+    t = str(d.get("title") or "")
+    return AT.Target(path=path, title="" if t.startswith("/") else t, extra=[x for x in (own or [])[:6]], source="site")
+
+
 def plan(site, gsc, target, research_files, limit):
     tdoc = site.docs.get(target)
     if not tdoc:
@@ -502,9 +546,21 @@ def plan(site, gsc, target, research_files, limit):
         if l["where"] == "body" and l["words"] and l["moved"] is None:
             anchors_to.setdefault(l["words"], set()).add(l["final"])
     used = {l["words"] for l in body_in}
+    tgt = site_target(site, target, own)
 
     def free(a):
         return norm(a) not in used and anchors_to.get(norm(a), {target}) <= {target}
+
+    brand_ws = [w for b in (CFG.get("product"), CFG.get("name")) if b for w in AT.words(str(b))]       # the site's own name may sit in an anchor without the page saying it
+
+    def problems_of(a):
+        # "no word shared with the title" is left out here: every anchor the planner proposes is one of the page's own search phrases (they are the words people
+        # use to find it), the brand plus one of them, or its title, so it shares by construction
+        return [f for f in AT.check_anchor(a, tgt, ignore=brand_ws) if f.level != "note" and f.code != "no-shared-word"]
+
+    def sound(a):
+        """The anchor passes the checks research_anchors.py runs on a draft (a fragment, a promise the page is not, no shared word: all dropped)."""
+        return not problems_of(a)
 
     cands = []
     for d in live:
@@ -537,8 +593,10 @@ def plan(site, gsc, target, research_files, limit):
             for m in re.finditer(r"(?<!!)\[([^\]]+)\]\([^)]+\)", s):
                 plain = plain.replace(m.group(0), "⟦" + "x" * len(m.group(1)) + "⟧")
             ns, st, tp = norm(plain), set(toks(plain)), has_topic(plain)
-            hit = next((ph for ph in pool if re.search(r"\b" + re.escape(norm(ph)) + r"\b", ns)), None)
-            if hit:
+            held = [ph for ph in pool if re.search(r"\b" + re.escape(norm(ph)) + r"\b", ns)]
+            if held:
+                # the phrase with the most impressions, or a longer one of the pool that holds it ("emergency heat pump repair", not "heat pump repair")
+                hit = max((ph for ph in held if norm(held[0]) in norm(ph)), key=lambda ph: len(norm(ph).split()))
                 best, kind = (s, hit), 3
                 break
             if tp and st & PRODUCT_WORDS and (kind or 0) < 1.5:
@@ -567,21 +625,55 @@ def plan(site, gsc, target, research_files, limit):
     brand = CFG.get("product", "")
     branded = [f"{brand}'s {a}" for a in pool] if brand else []
 
-    def pick(prefer=None):
-        # exact search words first; once each is used, the brand + search words ("<Brand>'s <search words>")
-        for a in ([prefer] if prefer else []) + pool + branded:
-            if a and free(a) and norm(a) not in taken:
+    def pick(prefer=None, repeat=False):
+        # the sentence's own phrase first: the words the source already says, linked where they stand, even when another source got the same words (the plan then
+        # marks it a repeat: reword one of them if the sentence allows). Only then the target's other search words, once each is used the brand + search words
+        # ("<Brand>'s <search words>"), last the page's own title. Words that fail the anchor checks are skipped, and so are words another page already uses for
+        # this target or for a different page (rules 89 and 90).
+        if repeat and prefer and norm(prefer) not in used and anchors_to.get(norm(prefer), {target}) <= {target} and sound(prefer):
+            taken.add(norm(prefer))
+            return prefer
+        title_words = AT.strip_site_name(tgt.title) if tgt.known else ""
+        for a in ([prefer] if prefer else []) + pool + branded + ([title_words] if title_words else []):
+            if a and free(a) and norm(a) not in taken and sound(a):
                 taken.add(norm(a))
                 return a
         return None
 
+    def why_none(prefer):
+        """Why no anchor could be proposed: each candidate and the real cause."""
+        out = []
+        for a in dict.fromkeys(([prefer] if prefer else []) + pool + branded):
+            if norm(a) in used:
+                out.append(f"'{a}' already links to this page from another page")
+            elif anchors_to.get(norm(a), {target}) > {target}:
+                out.append(f"'{a}' already links to a different page (rule 90)")
+            elif problems_of(a):
+                out.append(f"'{a}': {problems_of(a)[0].message.split(' Fix:')[0]}")
+            elif norm(a) in taken:
+                out.append(f"'{a}' is proposed for another source in this plan")
+        return "; ".join(out[:6]) or "the page has no search phrase to use as words"
+
+    supported, not_added = [], []
     for c in cands:
-        c["anchor"] = pick(c["phrase"])
-        if c["sentence"]:
-            c["where"] = "link the words in this sentence" if c["phrase"] else "reword this sentence to carry the anchor"
-        else:
-            c["where"] = (f"add one sentence where the post names the problem: \"... with [{c['anchor']}]({target}), "
-                          "and say what the reader gets.\"")
+        if not c["sentence"]:
+            # no sentence of the source talks about the target: a link added only to meet a matrix is a forced link
+            not_added.append(dict(source=c["source"], file=c["file"], editable=c["editable"], score=c["score"], why=c["why"], sentence=None,
+                                  reason=f"no sentence in {c['source']} holds the search words or the topic of {target}; it ranks or sits in the cluster, but a link here would be forced. "
+                                         "Add it only if the page already has a place for it that gives the reader something."))
+            continue
+        c["anchor"] = pick(c["phrase"], repeat=True)
+        if not c["anchor"]:
+            not_added.append(dict(source=c["source"], file=c["file"], editable=c["editable"], score=c["score"], why=c["why"], sentence=c["sentence"],
+                                  reason="no anchor could be proposed for this sentence. " + why_none(c["phrase"])))
+            continue
+        c["type"] = AT.anchor_type(c["anchor"], tgt)
+        in_sentence = bool(c["phrase"]) and norm(c["anchor"]) == norm(c["phrase"])
+        c["repeat"] = in_sentence and norm(c["anchor"]) in {norm(x["anchor"]) for x in supported}
+        c["where"] = ("link the words in this sentence" + (" (the same words are proposed for another source: reword one of them if the sentence allows)" if c["repeat"] else "")
+                      if in_sentence else "this sentence is about the topic: link the anchor only if it fits the sentence as written, else leave it")
+        supported.append(c)
+    cands = supported
 
     # anchor fixes on links already there: duplicate words, or words that carry no search phrase
     seen, fixes = {}, []
@@ -590,29 +682,44 @@ def plan(site, gsc, target, research_files, limit):
             continue
         first = seen.get(l["words"])
         searchy = any(norm(ph) in l["words"] for ph in pool)
+        frag = AT.fragment_reason(l["words"], tgt)      # any level: a fragment is worth rewording
         seen.setdefault(l["words"], l["src"])
-        if first or not searchy:
+        if first or not searchy or frag:
             fixes.append(dict(source=l["src"], file=l["file"], editable=site.docs[l["src"]]["editable"], now=l["words"],
-                              anchor=pick(), why=f"same words as {first}" if first else "no search phrase in the words"))
+                              anchor=pick(), why=f"same words as {first}" if first else frag if frag else "no search phrase in the words"))
     # outbound: hub -> every spoke, spoke -> hub and closest siblings
     out = site.outbound(target)
     have = {l["final"] for l in out if l["where"] in ("body", "hub-list")}
     spokes = sorted(p for p, d in site.docs.items() if d["state"] == "live" and p != target and site.silo_of(p) == silo
                     and d["kind"] in ("post", "page"))
-    want = spokes if tdoc["kind"] == "hub" else [f"/{silo}"] + spokes if silo else []
-    outs = []
+    want = spokes if tdoc["kind"] == "hub" else [p for p in [f"/{silo}", *spokes] if p in site.docs] if silo else []
+    outs, outs_not_added = [], []
+    titles = {p: set(AT.topic_words(AT.strip_site_name(site.docs[p]["title"]))) for p in [target, f"/{silo}", *spokes] if p in site.docs}
+    tbody = tdoc.get("body") or ""
+    needs_sentence = tdoc["kind"] != "hub" and bool(tbody)          # a hub's guide list links every spoke; any other page links a sibling only from a sentence that supports it
     for p in want:
         if p in have or p == target:
             continue
         qs = sorted(gsc.queries.get(p, []), key=lambda q: -q["impr"])
-        words = next((q["query"] for q in qs if anchors_to.get(norm(q["query"]), {p}) <= {p}), None)
-        outs.append(dict(target=p, title=site.docs[p]["title"], anchor=words or site.docs[p]["title"],
-                         impr90=gsc.total(p)["impr90"]))
+        ptgt = site_target(site, p, [])
+        in_to_p = {l["words"] for l in site.links if l["where"] == "body" and l["final"] == p}      # words other pages already use for p: vary them (rule 89)
+        ok = lambda q: anchors_to.get(norm(q), {p}) <= {p} and all(f.level == "note" for f in AT.check_anchor(q, ptgt, ignore=brand_ws))      # noqa: E731
+        words = next((q["query"] for q in qs if ok(q["query"]) and norm(q["query"]) not in in_to_p), None) or next((q["query"] for q in qs if ok(q["query"])), None)
+        sentence = None
+        if needs_sentence:
+            sentence, hit = supporting_sentence(tbody, ptgt, [q["query"] for q in qs], [w for x, w in titles.items() if x != p])
+            if not sentence:
+                outs_not_added.append(dict(target=p, title=site.docs[p]["title"], reason=f"no sentence in {target} talks about what {p} adds; a link would be forced. "
+                                                                                       "Add it only if the page already has a place for it."))
+                continue
+            words = hit or words
+        anchor = words or site.docs[p]["title"]
+        outs.append(dict(target=p, title=site.docs[p]["title"], anchor=anchor, type=AT.anchor_type(anchor, ptgt), sentence=sentence, impr90=gsc.total(p)["impr90"]))
     if tdoc["kind"] != "hub":
-        outs = outs[:4]
+        outs = outs[:len(outs) if len(spokes) <= SMALL_CLUSTER else 4]       # a small cluster: every blog links to every other (rule 89); a large one: the closest four
     return dict(target=target, silo=silo, pool=pool, own=own, prompts=prompts[:40], topic=sorted(topic),
-                target_queries=sorted(tq.items(), key=lambda x: -x[1]), suggestions=cands, anchor_fixes=fixes,
-                outbound_missing=outs, outbound_have=sorted(have), inbound_counts=counts(inb))
+                target_queries=sorted(tq.items(), key=lambda x: -x[1]), suggestions=cands, not_added=not_added, anchor_fixes=fixes,
+                outbound_missing=outs, outbound_not_added=outs_not_added, outbound_have=sorted(have), inbound_counts=counts(inb))
 
 
 def counts(inb):
@@ -783,16 +890,28 @@ def cmd_suggest(site, gsc, a):
     print(f"\nA. New inbound links ({len(r['suggestions'])})")
     for i, c in enumerate(r["suggestions"], 1):
         print(f"{i:>2}. {c['source']}  score {c['score']}  {c['scores']}  [{c['editable']}: {c['file'] or 'code'}]")
-        print(f"    anchor: \"{c['anchor']}\"   where: {c['where']}")
+        print(f"    anchor: \"{c['anchor']}\" ({c['type']})   where: {c['where']}")
         if c["sentence"]:
             print(f"    sentence: {c['sentence'][:400]}")
         print(f"    why: {'; '.join(c['why'])}")
+    print(f"\nA2. Not added, and why ({len(r['not_added'])})")
+    for n in r["not_added"]:
+        print(f"  {n['source']}  score {n['score']}  [{n['editable']}: {n['file'] or 'code'}]")
+        if n.get("sentence"):
+            print(f"    sentence: {n['sentence'][:400]}")
+        print(f"    why not: {n['reason']}")
     print(f"\nB. Anchor fixes on links already there ({len(r['anchor_fixes'])})")
     for f in r["anchor_fixes"]:
         print(f"  {f['source']}: \"{f['now']}\" -> \"{f['anchor']}\"  ({f['why']}; {f['editable']}: {f['file']})")
     print(f"\nC. Outbound from {r['target']}: links it should add ({len(r['outbound_missing'])})")
     for o in r["outbound_missing"]:
-        print(f"  {o['target']}  anchor \"{o['anchor']}\"  [{o['impr90']} impr/90d]")
+        print(f"  {o['target']}  anchor \"{o['anchor']}\" ({o['type']})  [{o['impr90']} impr/90d]")
+        if o.get("sentence"):
+            print(f"    sentence: {o['sentence'][:400]}")
+    if r["outbound_not_added"]:
+        print(f"\nC2. Not added, and why ({len(r['outbound_not_added'])})")
+        for o in r["outbound_not_added"]:
+            print(f"  {o['target']}: {o['reason']}")
     print(f"   already links (body or hub list): {len(r['outbound_have'])}")
 
 

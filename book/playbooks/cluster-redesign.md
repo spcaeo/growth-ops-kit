@@ -34,6 +34,11 @@ composition each); a rebuild keeps that rule. A rebuild never renames an address
    lane.
 4. **Build** (one lane per page, see [04-lanes-and-releases.md](../04-lanes-and-releases.md)), **independent check**,
    **fix**, **release one page at a time**.
+4b. **Link plan across the cluster** ([internal-linking](internal-linking.md) part E): one row per link with the source
+   sentence, the anchor and its type (exact, partial, contextual, long-tail), a "Not added, and why" row where no
+   sentence supports a link, blogs linking all-to-all, service pages linking by commercial priority, then to the blogs,
+   then to related service and hire pages. Run `growth research anchors --cluster <page folders>` on the drafts: the
+   same words to one page on two pages is flagged.
 5. **The cluster's main page last, or in step.** A cluster is not done until its main page links to every rebuilt page
    and shows each one's cover (rule 144). (A lesson: a cluster's posts were all rebuilt and the hub was forgotten.)
 6. **After release:** measure from the release date (day 7, 14, 28, 56).

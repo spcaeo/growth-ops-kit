@@ -73,6 +73,9 @@ is a confirmation, not a repair. Nothing goes to the owner until `growth ready` 
 2. Edit the content. Set `updated` to today: it drives the byline date, the structured data and the sitemap
    `lastmod` (rule 12). **Never change `date`** (the publish day) on a live post: moving it forward can hide the post
    at the next build.
+2a. When the new copy is written as a `page-draft.md` first (the research playbook's stage 9), run `growth words <page folder>` before the
+   reader review (rule 93): fix every FAIL (British spelling, day-month-year date, a period outside the quote mark) and have a person
+   confirm each WARN.
 3. A removed section: check no other page links to its heading (`#anchor`). A heading's anchor is its text, lower
    case, with hyphens (rule 85).
 4. A new cover: [images](images.md).

@@ -299,7 +299,7 @@ def _sweep_report(folder, today, cfg, rules, lines):
 
 
 def reader_extra(folder, today: dt.date | None = None, cfg=None) -> tuple[list[str], list[str], str]:
-    """What `growth research reader` adds (kit 3.8.0): the editor checks, then the changes sweep when the draft relies on rules."""
+    """What `growth research reader` adds (kit 3.8.0): the editor checks, then the changes sweep when the draft relies on rules, then the language check (growth words)."""
     folder = Path(folder)
     if not (folder / "page-draft.md").is_file():
         return [], [], ""
@@ -308,7 +308,9 @@ def reader_extra(folder, today: dt.date | None = None, cfg=None) -> tuple[list[s
     lines, r, _ = load(folder, cfg)
     ep, en = editor.editor_report(folder, today, cfg, rules=r.found)
     sp, sn, line = sweep_report(folder, today, cfg, r, lines)
-    return sp + ep, sn + en, line
+    import draft_words                                        # the language check (rule 93): a FAIL is a problem, the WARNs one note
+    wp, wn = draft_words.reader_report(folder, cfg)
+    return sp + ep + wp, sn + en + wn, line
 
 
 # ---- command line -----------------------------------------------------------------------------------------------------------

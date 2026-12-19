@@ -51,6 +51,8 @@
   "_old_hosts": "Retired host names and old server addresses that must never appear in a page, its markup, links or sitemap (rule 78; technical SEO URL-11 and LNK-08).",
   "spelling": "en-US",
   "_spelling": "The one spelling the whole site uses (rule 93). Word lists: en-US, en-CA, en-GB. A different locale per path: {\"/\": \"en-CA\", \"/en-us/\": \"en-US\"}; \"html_lang\" reads each page's own lang. Brand and trade words go in spelling_allow (or spelling_allow_file). Any other locale makes that check SKIP.",
+  "terms": {},
+  "_terms": "One spelling for each term across the drafts of a cluster (growth words --cluster, rule 93, WARN). The key is the form you want; the list holds the forms to flag: {\"back end\": [\"backend\"], \"CrewBoard\": [\"Crewboard\"]}. A term of yours replaces a built-in one that knows the same form; an empty list ([]) switches a built-in off (the starter list covers ecommerce, back end, front end, US, time zone, website, email and a few brand names).",
   "keys_file": "",
   "_keys_file": "Path of the keys file, outside git (for example ~/.config/growth/<site>.env, mode 600). Never put a key in this file.",
   "connectors": {

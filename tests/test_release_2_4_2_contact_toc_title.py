@@ -29,6 +29,6 @@ def test_title_query_uses_plan_targets_with_reason(tmp_path):
     plan = {"target_searches": ["hire patient portal developers"],
             "use_target_searches": {"why": "the register gives this page's GSC searches to the hub"}}
     (tmp_path / "research" / "plans" / "exp.json").write_text(json.dumps(plan))
-    html = "<html><head><title>Hire Patient Portal Developers | Space-O</title></head><body><main></main></body></html>"
+    html = "<html><head><title>Hire Patient Portal Developers | Acme</title></head><body><main></main></body></html>"
     ln = last("seo.title-query", "/x/experts/", html=html, ptype="money", project=tmp_path, key="exp", cfg={"stack": "static"})
     assert ln.level == "OK", ln.what

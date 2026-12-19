@@ -309,6 +309,75 @@ def us_spelling(ctx):
                 f"change to the {loc} spelling shown, or add a reviewed brand or trade word to growth.json spelling_allow (rule 93)")
 
 
+BLOCK_TAGS = {"p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "dd", "dt", "figcaption", "summary", "caption", "blockquote", "div", "section", "article",
+              "ul", "ol", "table", "tr", "dl", "main", "aside", "form", "details", "fieldset"}
+NOT_OURS = {"code", "kbd", "q", "pre", "samp", "var"}
+
+
+def own_text(n):
+    """The text that sits directly in a block (its inline children included), not the text of blocks inside it: those are read as blocks of their own, so text in a div
+    or beside a nested list is read, and a <br> is a space."""
+    parts = []
+
+    def walk(x):
+        for c in x.children:
+            if isinstance(c, str):
+                parts.append(c)
+            elif c.tag in domx.SKIP or c.tag in NOT_OURS or "hidden" in c.attrs or domx.is_example(c):
+                continue
+            elif c.tag == "br" or c.tag in BLOCK_TAGS:
+                parts.append(" ")
+            else:
+                walk(c)
+    walk(n)
+    return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+
+def leaf_blocks(ctx):
+    """The text of each block of the page's own content (paragraph, list item, cell, heading, div), one string each: never a client's blockquote or quote, code, a Sources
+    section, or the site's header, nav and footer. One block per string keeps a quote mark in one paragraph from pairing with one in the next."""
+    if "leaf_blocks" not in ctx.cache:
+        import draft_words_text as X
+        out, skip_level = [], None
+        for n in domx.main(ctx.root()).iter():
+            tag = getattr(n, "tag", None)
+            if tag not in BLOCK_TAGS or domx.in_chrome(n) or domx.up(n, lambda a: a.tag in ("blockquote", "q", "pre", "code")):
+                continue
+            t = own_text(n)
+            if re.fullmatch(r"h[1-6]", tag):
+                lvl = int(tag[1])
+                if skip_level is not None and lvl <= skip_level:
+                    skip_level = None
+                if skip_level is None and X.is_sources_heading(t):
+                    skip_level = lvl
+            if t and skip_level is None and not X.SOURCES_INLINE.match(t):         # "Sources: Labour Office (3 March 2026)." is a source line
+                out.append(t)
+        ctx.cache["leaf_blocks"] = out
+    return ctx.cache["leaf_blocks"]
+
+
+@check("words.language", "93", what="US English habits on the served page: dates month first, periods and commas inside the quote marks (WARN)", needs="live")
+def language(ctx):
+    import draft_words_rules as lang            # the same functions `growth words` runs on a draft
+    import draft_words_text as X
+    loc, why = spelling.choose(ctx.cfg, ctx.need_path(), ctx.html)
+    if loc is None:
+        raise Skip(why)
+    if loc != "en-US":
+        raise Skip(f"{loc} page: the date and quote rules are en-US rules ({why})")
+    allow = spelling.allowlist(ctx.cfg, ctx.project)          # a reviewed word or phrase holds for every language check
+    found = []
+    for t in leaf_blocks(ctx):
+        t = X.mask_allow(t, allow)
+        found += lang.quote_punct(t) + lang.date_format(lang.mask_quotes(t))
+    found = list(dict.fromkeys(f"{h.found} -> {h.fix}" for h in found))
+    if found:
+        ctx.warn(f"{len(found)} language problem(s) for a US page: " + "; ".join(found[:6]) + (f"; +{len(found) - 6} more" if len(found) > 6 else ""),
+                 "write the date month first (December 15, 2026) and put a period or comma inside the closing quote mark; fix it in the draft and run growth words <page folder>; a reviewed exception goes on growth.json spelling_allow (rule 93)")
+    else:
+        ctx.ok("dates are month first and periods and commas sit inside the quote marks")
+
+
 @check("words.review-promise", "14", what="a title that promises reviews, ratings or quotes shows them", needs="live")
 def review_promise(ctx):
     root = ctx.root()

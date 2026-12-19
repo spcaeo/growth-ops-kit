@@ -1,13 +1,13 @@
 ---
 title: Playbook - internal links
-version: 2.0.0
-updated: 2026-11-18
+version: 2.1.0
+updated: 2026-12-18
 license: CC BY 4.0
 ---
 
 # Playbook: internal links (structure, rules, checks, and the link plan for a page)
 
-**Version 2.0.0 (generic edition) · 18 Nov 2026**
+**Version 2.1.0 (generic edition) · 18 Dec 2026**
 
 From a real project: "Based on clusters and semantic SEO principles, you have not optimized internal linking from GSC
 data, prompts and content ... these need to be documented for each page we want to optimize, so when we reach that
@@ -15,7 +15,8 @@ page we have it."
 
 This is the one home for internal links: how a site links (part A), the rules and the checks that guard them (part B),
 how to make any link edit (part C), the job for one page you want to rank: which pages should link to it, with which
-words, from which sentence, filed on the page it must be added to (part D). Every check is a command:
+words, from which sentence, filed on the page it must be added to (part D), and how to choose the link words and write
+the link matrix (part E). Every check is a command:
 `growth link_map check <path>` (one page) or `check --all` (the site) exits 1 on any flag, and the rule gate
 (`growth gate page`, rules 75, 88, 88a, 90) runs it.
 
@@ -24,13 +25,16 @@ words, from which sentence, filed on the page it must be added to (part D). Ever
 - A **cluster** is one topic: a **hub** (the main page, which is often also the money page) and its **spokes** (the
   posts and feature pages of that topic). The clusters are in `growth.json` (`silos`). For Brightline Lawn Care: hub
   `/lawn-aeration`, spokes `/lawn-aeration/blog/<slug>`.
-- Spokes link **up** to the hub, in their text. The hub links **down** to every spoke. Spokes link **across** to two
-  or three siblings. Links to another cluster only where the reader needs that other topic.
+- Spokes link **up** to the hub, in their text. The hub links **down** to every spoke. Spokes link **across** to
+  siblings: two or three is the **minimum**, and in a small cluster (up to about 8 blogs) every blog links to every
+  other blog where a sentence already supports it (E.4). Links to another cluster only where the reader needs that
+  other topic.
 - A money page needs **links written in the text of other pages** ("body links"). The menu, footer and breadcrumbs are
   on every page and count for little. Rule 88: at least two content links in; for a money page, every spoke of its
   cluster plus the strongest pages outside it that talk about its subject.
 - **Link words come from what people search.** Each link uses one of the page's real search phrases from Search
-  Console, and **no two pages use the same words** for it (rule 90). Vary them.
+  Console, and **no two pages use the same words** for it (rule 90). Vary them. The words must name the page: never a
+  fragment ("step by step", "support your app"), never a promise the page does not keep (E.1 to E.3).
 - **Strongest pages first.** A link from a page Google already shows a lot (impressions, clicks) passes more than one
   from a page nobody sees.
 - **The plan is stored in the journal** on every source page, so whoever opens that page later finds the link waiting.
@@ -77,10 +81,11 @@ These you control. Posts write them in Markdown, `[words](/path)`. Count them wi
 | --- | --- | --- |
 | Hub | A post links up to its hub, in its text: `[words](/<hub>)`. | the site's hub test (if the hub is marked "spokes linked"); `link_map check` `no-hub` |
 | Hub list | Every post of a cluster is in its hub's guide list. | `link_map check` `not-on-hub` |
-| Siblings | A post links to two or three sibling posts of its own cluster, in sentences that already talk about them. | `link_map check` `siblings<2` |
+| Siblings | A post links to at least two or three sibling posts of its own cluster, in sentences that already talk about them. In a small cluster (about 8 blogs or fewer) every blog links to every other where a sentence supports it. | `link_map check` `siblings<2` |
 | Both ways | A new post gets links in from older posts. Every post has at least two other pages that link to it (a hub list counts). | `link_map check` `orphan`, `weak` (rule 88) |
 | The ask | Posts end with one link through the shared ask card. | review (rule 136) |
 | One words, one page | The same words never link to two different pages. | `link_map check` `dup-anchor` (rule 90) |
+| Words that name the page | No fragment ("step by step", "click here"), no "our guide covers ..." wording, no promise the page does not keep, the same words to one page on only one page of a cluster. | `growth research anchors` on drafts, `link_map suggest` on the plan, the page check LNK-04 on built pages (rules 89, 90) |
 | No dead ends | Never link to a redirect, a removed page or a draft. | `link_map check` `to-redirect`, `to-gone`, `to-not-live`, `to-unknown` (rule 75) |
 | Frozen addresses | Link to a page by its current address. The URL scheme never changes. | rule 73 |
 | Outside links | Name the source in the words ("the agency's guidance"), never "source" or "click here". Outside links carry `rel="noopener"` and, where you do not vouch for them, `nofollow` (rule 91); let the site's code add it, never by hand. | the build |
@@ -105,8 +110,18 @@ live the reader sees no link. Link order matters when you publish a set of posts
 - **One set of words, one page.** Before you link words, search for them in the content. If they already link to
   another page, choose other words. `growth link_map inbound <path>` prints every link in with its words; `check
   --all` lists every shared anchor (`dup-anchor`).
-- **Vary the words** for one target. If most links to a page use the same words, reword some.
-- **How many.** No fixed number in the code. The plan: one link up to the hub, two or three to siblings, one ask.
+- **Vary the words** for one target. If most links to a page use the same words, reword some. Across a cluster, the
+  same words to the same page on two pages is already a repeat: keep the exact words on one page and give the others
+  a different part of the target's name (a partial, a long-tail or a contextual phrase, E.1).
+- **Name the page, not a detail of it.** Link "CRM development", not "custom CRMs" inside a sentence about one kind
+  of CRM; link "SaaS development services", not "subscription products". The words are what the page is called.
+- **Do not say it is a page.** Write the subject, then link its name. Write
+  "Rivet upgrades are priced by the module, as [Rivet upgrade pricing](/...) shows".
+  Never write "our guide covers ...", "compared in our guide to ...", "see our page on ..." or "our X page explains ...":
+  they point at a page instead of saying what is on it. On a draft they are a problem when the link is inside that phrase or is what it points at,
+  and a warning when the link is somewhere else in the sentence ("our month-end checklist covers the bank, the ledger and the [payroll run](...)").
+  "Our guide shows you the old town" may be a person, so it is a warning at most. Any other wording about a page ("see our booking page", "listed in our price overview") is a warning.
+- **How many.** No fixed number in the code. The plan: one link up to the hub, two or three to siblings (the minimum, E.4), one ask.
 - **Where.** In body text, early enough to be read, in a sentence that is already about the target. Not in a heading.
   Do not stack links in one sentence.
 - **Address style.** The site's own links are paths in the site's one style (rule 80), no full domain.
@@ -137,6 +152,8 @@ already link to another page.
 
 | Check | Command | What fails | Time |
 | --- | --- | --- | --- |
+| Anchor words, a draft | `growth research anchors <page folder>` (also run by `growth research reader`) | exit 1 on a known generic phrase ("click here", "step by step", "this page"), "our guide covers" wording, or the same words to two pages; warnings for a fragment found by pattern ("support your app" is a warning even for a page called "App Maintenance and Support"; a phrase that stops on a small word is quiet when the page's title or address says it), other wording about a page ("see our booking page"), words that share nothing with the target's title, that promise a kind of page it is not, or a name it never says | 1 s |
+| Anchor words, a cluster of drafts | `growth research anchors --cluster <folder> <folder> ...` | the above, plus the same words to the same page on several pages (a warning naming every page and line) | 1 s |
 | Link flags, one page | `growth link_map check <path> [--repo <worktree>]` | exit 1 on any flag: orphan, weak, no-hub, not-on-hub, siblings<2, to-redirect, to-gone, to-not-live, to-unknown, dup-anchor | 0.1 s |
 | Link flags, the site | `growth link_map check --all [--repo <worktree>]` | the same, for every live page | 0.1 s |
 | Links in and out of one page | `growth link_map inbound <path>` / `outbound <path>` | nothing fails; every link with its words and where it sits | 1 s |
@@ -228,8 +245,12 @@ The target's search phrases are its Search Console queries **plus the queries of
 searches move with them), plus the dossier's "Own" list. Anchors are handed out most impressions first; a phrase
 already used for the target, or used for any other page, is skipped.
 
-It also prints **anchor fixes** (links already there with repeated words or no search phrase) and **outbound gaps**
-(a hub's spokes it does not link; a spoke's missing hub and siblings).
+Each anchor it proposes also passes the anchor checks (part E: no fragment, no promise the page does not keep, a word
+shared with the page's title), is printed with its **type** (exact, partial, contextual, long-tail), and is never a
+phrase another page already uses for the target. A source with **no sentence that talks about the target** is not
+forced: it goes into **"Not added, and why"**. It also prints **anchor fixes** (links already there with repeated words,
+a fragment, or no search phrase) and **outbound gaps** (a hub's spokes it does not link; a spoke's missing hub and
+siblings: all of them in a cluster of about 8 blogs or fewer, else the closest four).
 
 The tool finds candidates; a person decides. It cannot judge meaning: a word that means two things matched the wrong
 topic once. Read every sentence it prints.
@@ -273,3 +294,78 @@ link. A link to a redirect or a draft gets no card, which is one more reason nev
 
 - `journal/pages/<page>.md`: every link waiting on that page (tag `internal-link`), open or done.
 - `research/<page>-internal-links-<date>.md`: the full report per target page.
+
+## E. Anchor words and the link matrix
+
+Written after a real project added links across a cluster of 7 pages (4 blogs, 3 service pages): every link met the
+placement rules and many still had poor words. The words were a fragment ("step by step", "support your app"), a detail
+and not the offering ("subscription products" to a SaaS development page), a promise the page did not keep ("short
+Rivet code review" to a consulting page; "PHP Rivet developers" to a general PHP hiring page), the same words five
+times for one page, a link forced into a one-line card to fill a matrix, or "compared in our guide to X".
+
+### E.1 The four anchor types and how to pick one
+
+The target's **core** is its core search when you know it, else its title or H1, without the site's name and without
+filler words such as "services" or "guide". Compare stemmed content words (the tool does this):
+
+| Type | What it is | Example for a page titled "Rivet Development Services" |
+| --- | --- | --- |
+| **Exact** | The core's words and nothing else. | "Rivet development services" |
+| **Partial** | At least half of the core's words, with more words around them or fewer of them. | "outsourcing Rivet development", "Rivet" |
+| **Contextual** | Less than half of the core's words: it reads as part of the sentence and points at the topic. | "a team that has already shipped billing" |
+| **Long-tail (service-specific)** | Five words or more that still share a core word and add a scope. | "Rivet development for subscription startups" |
+
+**Pick the type from the source sentence, not from a list.** Read the sentence. If it already names the offering, link
+those words (exact or partial). If it talks about the situation, link the phrase that carries the topic (contextual).
+If it names a scope, link the scoped phrase (long-tail). Do not bend a sentence to fit an exact anchor. Do not make
+every link exact: vary the types across a page and across a cluster (rule 89).
+
+### E.2 The five checks every anchor passes
+
+| # | Check | Ask | A machine checks |
+| --- | --- | --- | --- |
+| 1 | Contextual relevance | Does this sentence already need this link? | no (a reader; [draft-review](../../kit/checklists/draft-review.md)) |
+| 2 | Search intent | Do the words say what the reader gets, and is the page that kind of page (a service, a price, a how-to)? | the kind words: review, pricing, guide, checklist, developers for hire |
+| 3 | Keyword relevance | Do the words come from what people search for the page, its title, H1 or core search? | a shared topic word with the title or H1 |
+| 4 | Natural readability | Does the anchor read as part of the sentence and is it whole (not "support your app", not "step by step")? | generic phrases (a problem); fragments found by pattern (a warning, quiet when the page says it); "our guide covers" wording round the link (a problem) |
+| 5 | Destination relevance | Does the page deliver what the words promise? | a name the page never says ("Rivet" for a general PHP page) |
+
+What a machine cannot judge stays with the reader: whether the sentence needs the link, whether the page delivers what the
+words promise, and whether the anchor is the offering and not a detail of it.
+
+### E.3 Before and after (made-up names)
+
+| Before | Why it fails | After |
+| --- | --- | --- |
+| "step by step" to the Orchard Apps development page | a fragment; names nothing of the page | "Orchard Apps development services" |
+| "support your app" to the maintenance page | a verb phrase with "your app"; not the offering | "app maintenance and support" |
+| "subscription products" to the SaaS development page | a detail of the offering | "SaaS development services" |
+| "custom CRMs" to the CRM development page | a detail of the offering | "CRM development" |
+| "short Rivet code review" in a sentence about an independent reviewer, linked to our own consulting page | promises a review; the page is consulting | link an independent-review page if there is one, else leave the sentence unlinked |
+| "PHP Rivet developers" to a general PHP hiring page | names "Rivet", which the page never says | "hire PHP developers" |
+| "Rivet development services" on five pages for the same service page | the same words on every page | exact on one page; "outsourcing Rivet development", "Rivet for subscription startups", "a team that has shipped Rivet billing before" on the others |
+| "...the rates are compared in our guide to Rivet hosting" | talks about a page instead of saying what is on it | "Rivet hosting costs more once a site passes 50,000 visits a month, which [the hosting price comparison](/...) shows plan by plan" |
+
+### E.4 The link matrix for a cluster
+
+Wherever a link plan for several pages is written (a money-page dossier, a cluster redesign, a link plan in the journal),
+use one row per link, and **a "Not added, and why" row wherever no sentence supports a link**. A link added only to fill
+a cell of the matrix is a forced link.
+
+| Source page | Target | The sentence | Anchor | Type | Added |
+| --- | --- | --- | --- | --- | --- |
+| /blog/rivet-billing | /services/rivet-development | "Most teams buy a billing library before they hire anyone." | "a team that has shipped Rivet billing before" | contextual | yes |
+| /blog/rivet-hosting | /services/rivet-development | none: the post is one line of cards | none | none | **Not added: no sentence talks about the service; a link here would be forced** |
+
+The strategy for the whole cluster:
+
+1. **Blogs link all-to-all.** In a small cluster (about 8 blogs or fewer) every blog links to every other blog, in a
+   sentence that already supports it. The minimum for any cluster is two or three siblings (rule 89). A blog with no
+   fitting sentence for a sibling gets a "Not added, and why" row, not a forced link.
+2. **Service pages link by commercial priority first**: the money pages that matter most to the business, then the
+   blogs that help a buyer decide, then the related service and hire pages.
+3. Every blog links up to its service page or hub, in words from the page's own name or search.
+4. Vary the anchors for one target across the cluster: one exact, the rest partial, contextual or long-tail. The same
+   words to the same page on two pages is a warning in `growth research anchors --cluster`.
+
+Run `growth research anchors --cluster <folder> <folder> ...` on the drafts before they go to the independent review.
