@@ -5,6 +5,7 @@ import re
 import pytest
 
 import anchor_text as A
+import research_anchors as RA
 from test_release_3_9_0_anchor_text import FakeSearch, FakeSite, cluster, codes, doc, link_map, make_page, run, texts, tgt  # noqa: F401  (fixtures)
 
 
@@ -106,3 +107,30 @@ def test_p4_the_first_word_of_every_list_item_is_not_a_name(cluster):  # noqa: F
     assert not [t for t in texts(run(f), "warning") if "names Fresh" in t or "names Same-day" in t]
     g = make_page(root, "shop2", "/shop2", "Shop Two", "We sell:\n\n- our guide is here to help\n- [Fresh beans](/beans/espresso), roasted on Monday\n- the best Zorro [Zorro beans](/beans/espresso)\n")
     assert [t for t in texts(run(g), "warning") if "names Zorro" in t]
+
+
+# ---- the small ones
+@pytest.mark.parametrize("path", ["/de-ux", "/id-ai", "/vi-ew", "/it-support"])
+def test_a_page_whose_name_starts_like_a_language_is_a_page(path):
+    assert RA.page_key(path) == path
+
+
+@pytest.mark.parametrize("path", ["/en-us/x", "/en-gb/x", "/de-at/x", "/pt-br/x", "/fr-ca/x", "/zh-tw/x", "/es-419/x", "/ja-jp/x"])
+def test_a_language_folder_is_still_taken_off(path):
+    assert RA.page_key(path) == "/x"
+
+
+@pytest.mark.parametrize("anchor", ["apply now", "book a table", "ask us a question", "order online", "Shop now", "get directions"])
+def test_more_buttons(anchor):
+    assert A.is_cta(anchor)
+
+
+@pytest.mark.parametrize("anchor", ["order management software", "book a table app", "shop online store design", "apply now pay later plans"])
+def test_a_page_name_is_not_a_button(anchor):
+    assert not A.is_cta(anchor)
+
+
+@pytest.mark.parametrize("anchor", ["support your growing app", "support your apps and team", "support your app"])
+def test_a_verb_phrase_with_a_plain_adjective_is_the_same_fragment(anchor):
+    assert ("warning", "fragment") in codes(anchor, tgt("/services/app-maintenance", "App Maintenance"))
+    assert ("warning", "fragment") not in codes("build a mobile app", tgt("/x", "Mobile App Development"))

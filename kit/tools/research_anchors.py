@@ -35,8 +35,9 @@ REF_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\[([^\]]*)\]")
 SHORT_LINK = re.compile(r"(?<![!\]\\])\[([^\]\[]+)\](?![\[(:])")
 HTML_LINK = re.compile(r"""<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""", re.I | re.S)
 _LANGS = "en|fr|de|es|it|pt|nl|ja|ko|zh|ru|ar|hi|tr|pl|sv|da|no|fi|cs|id|th|vi|he|uk|el|ro|hu"
-# a language folder is a real language code, alone (/de) or with its country (/en-us, /pt-br, /es-419) or script (/zh-hans): "/ai-chat", "/ui-kit" and "/qa-team" are pages
-LOCALE = re.compile(r"^/(?:(?:" + _LANGS + r")-(?:[a-z]{2}|hans|hant|\d{3})|(?:" + _LANGS + r"))(?=/|$)", re.I)
+_LANDS = "us|ca|gb|uk|ie|au|nz|za|in|sg|ph|hk|mt|ng|ke|fr|be|ch|lu|de|at|li|es|mx|ar|co|cl|pe|uy|ve|ec|it|pt|br|nl|jp|kr|cn|tw|mo|ru|by|kz|eg|sa|ae|ma|il|tr|pl|se|fi|no|dk|cz|id|th|vn|ua|gr|cy|ro|md|hu"
+# a language folder is a real language code, alone (/de) or with its country (/en-us, /pt-br, /es-419) or script (/zh-hans): "/ai-chat", "/ui-kit" and "/de-ux" are pages
+LOCALE = re.compile(r"^/(?:(?:" + _LANGS + r")-(?:" + _LANDS + r"|hans|hant|\d{3})|(?:" + _LANGS + r"))(?=/|$)", re.I)
 ASSET = re.compile(r"\.(png|jpe?g|gif|svg|webp|avif|ico|css|js|json|xml|pdf|zip|mp4|webm|mp3|txt|csv)$", re.I)
 SEP_ONLY = re.compile(r"^[\s>›»/|→·•*_-]*$")
 
