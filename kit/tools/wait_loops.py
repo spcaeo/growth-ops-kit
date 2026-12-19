@@ -159,6 +159,8 @@ def shell_processes() -> list[tuple[str, str]] | None:
     if r.returncode != 0 or not r.stdout.strip():
         return None
     rows = [l.strip().split(None, 1) for l in r.stdout.splitlines()]
+    # a script with no #! line that nohup or exec starts is run by sh, and macOS ps prints its name twice: "./wait.sh ./wait.sh 77"
+    rows = [[x[0], "sh " + x[1].split(None, 1)[1]] if len(x) == 2 and len(x[1].split()) > 1 and x[1].split()[0] == x[1].split()[1] else x for x in rows]
     return [(x[0], x[1]) for x in rows if len(x) == 2 and x[1].split()[0].rsplit("/", 1)[-1].lstrip("-") in SHELLS]
 
 
@@ -184,15 +186,16 @@ def written(command: str) -> list[tuple[str, str, bool]]:
 
 def scripts(commands, text: str) -> dict[str, bool]:
     """{file: the loop is still in it} for each file a heredoc of these commands wrote the loop to; False once a later heredoc wrote the file again without it."""
-    holds: dict[str, tuple[str, bool]] = {}
+    holds: dict[str, bool] = {}
     for c in commands:
         for f, body, added in written(c):
-            name = f.rsplit("/", 1)[-1]
             if text in body:
-                holds[name] = (f, True)
-            elif not added and name in holds and (f == holds[name][0] or "/" not in f or "/" not in holds[name][0]):
-                holds[name] = (holds[name][0], False)
-    return dict(holds.values())
+                holds[f] = True
+            elif not added:                                    # the same file: the same path, or the same name when one of the two is relative
+                for g in holds:
+                    if g == f or (g.rsplit("/", 1)[-1] == f.rsplit("/", 1)[-1] and not (g.startswith("/") and f.startswith("/"))):
+                        holds[g] = False
+    return holds
 
 
 # the start of a command inside `zsh -c '...'`: after -c, eval, a separator or a line end (macOS ps prints it as \012), with or without a quote

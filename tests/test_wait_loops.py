@@ -288,6 +288,8 @@ NEVER = 'while pgrep -f "{d}" >/dev/null; do sleep 1; done'
     ("sourced with a dot", "{bad}", ". {d}/wa.sh", True),
     ("only an argument of another script", "{bad}", "printf '%s\\n' '{good}' > {d}/run.sh; bash {d}/run.sh {pid} {d}/wa.sh", False),
     ("read as the shell's input", "{bad}", "bash < {d}/wa.sh", True),
+    ("no first line, started by nohup", "{bad}", "chmod +x {d}/wa.sh; cd {d}; nohup ./wa.sh &", True),
+    ("the same loop in two folders, the first one runs", "{bad}", "mkdir -p {d}/o2; cat > {d}/o2/wa.sh <<'EOF'\n{bad}\nEOF\nnohup bash {d}/wa.sh &", True),
     ("a relative path", "{bad}", "cd {d} && bash wa.sh", True),
     ("a folder with a space", "", "mkdir -p '{d}/a b'; cat > '{d}/a b/wa.sh' <<'EOF'\n{bad}\nEOF\nbash '{d}/a b/wa.sh'", True),
 ])
