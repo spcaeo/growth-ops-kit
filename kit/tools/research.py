@@ -25,6 +25,8 @@ page against it, and the measure step (growth measure) uses its baseline numbers
                                                             page's shape, and the depth of the research (stage 5 sources, top pages read in full,
                                                             the core search in the title); --template prints the map
   growth research sweep|editor <page folder>                what changed recently in the rules the page states, and an editor's checks (research_fresh.py)
+  growth research anchors <page folder> | --cluster <folders...>   the draft's internal link words: fragments, "our guide covers" wording, anchors that promise what the page is not,
+                                                            the same words on several pages of a cluster, each anchor's type (research_anchors.py; also run by reader)
   growth research depth-kept <page folder>                  the draft against the live page and the winning range (nothing earning dropped, no cut without a data reason)
   growth research stamp-version <page folder>               write or update the "Made with" row (BRIEF.md, page-draft.md) and the "Kit:" line
                                                             (reader-map.md, stage files) from the installed kit; nothing else changes
@@ -693,10 +695,11 @@ def reader_check(folder) -> tuple[int, str]:
     growth = __import__("research_growth")                  # the draft against the live page and the winning range, same growth.json as depth-kept (#132)
     p4, n4, w4, grow_line = growth.depth_kept_report(folder, growth.project_cfg(folder))
     p5, n5, sweep_line = __import__("research_fresh").reader_extra(folder, cfg=growth.project_cfg(folder))      # the editor checks and the changes sweep (3.8.0)
-    problems, notes = problems + p3 + p4 + p5, notes + n3 + n4 + n5
+    p6, w6, n6, anchors_line = __import__("research_anchors").reader_extra(folder, cfg=growth.project_cfg(folder))      # the draft's anchor words (3.9.0)
+    problems, notes, w4 = problems + p3 + p4 + p5 + p6, notes + n3 + n4 + n5 + n6, w4 + w6
     import kit_version
     notes += kit_version.version_notes(folder)          # an old or missing Made with line is a note, never a problem
-    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([grow_line] if grow_line else []) + [depth_line + (f"; {sweep_line}" if sweep_line else "")]
+    lines = [f"problem: {p}" for p in problems] + [f"warning: {w}" for w in w4] + [f"note: {n}" for n in notes] + ([anchors_line] if anchors_line else []) + ([grow_line] if grow_line else []) + [depth_line + (f"; {sweep_line}" if sweep_line else "")]
     if problems:
         lines.append(f"reader map: {len(problems)} problem{'s' if len(problems) != 1 else ''}")
         return 1, "\n".join(lines)
@@ -706,6 +709,8 @@ def reader_check(folder) -> tuple[int, str]:
 
 # ---- command line ------------------------------------------------------------------------------------------------------
 def main(argv=None):
+    if (sys.argv[1:] if argv is None else list(argv))[:1] == ["anchors"]:      # growth research anchors <folder> | --cluster <folders...> (3.9.0, research_anchors.py)
+        return __import__("research_anchors").main((sys.argv[1:] if argv is None else list(argv))[1:])
     if (sys.argv[1:] if argv is None else list(argv))[:1] in (["sweep"], ["editor"]):      # growth research sweep|editor <page folder> (3.8.0, research_fresh.py)
         return __import__("research_fresh").main(sys.argv[1:] if argv is None else list(argv))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

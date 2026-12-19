@@ -27,7 +27,10 @@ answer are Part 1 of the book's `playbooks/money-page.md` (questions 1 to 36).
    check is never read by ANY route: note it and move on). For each: who they are, the promise on the first screen,
    every fold in order, proof, the ask, interaction, what they do well, what they leave unanswered.
 4. **Our content map (no duplication).** List what our posts and pages already cover that this buyer needs. For each:
-   what the money page should only link to (one line plus the link) and what only the money page should say.
+   what the money page should only link to (one line plus the link) and what only the money page should say. Where you
+   plan the links, write one row per link (source sentence, anchor, anchor type: exact, partial, contextual or
+   long-tail) and a "Not added, and why" row where no sentence supports a link; never a forced link, a fragment such as
+   "step by step", or an anchor that promises what the page is not (playbook internal-linking, part E).
 5. **What we can truthfully claim.** From `SETUP.md`, `BRAND.md`, and the live site's own approved copy. NOT allowed:
    case studies or customer names, prices not on record, anything `BRAND.md` forbids, invented reviewers, rating
    schema.

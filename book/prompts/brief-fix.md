@@ -21,7 +21,8 @@ B. Cut and move to reach the length the audit asks for: one fact in one place; c
    place it belongs.
 C. Keep title, description and H1 true to the page and distinct from every other page. Keep the FAQ and its FAQPage
    markup identical.
-D. Internal links: every link points to a live path; varied, natural anchor words.
+D. Internal links: every link points to a live path; varied, natural anchor words that name the page (no fragment such as
+   "step by step", no "our guide covers" wording; playbook internal-linking part E).
 
 ## Where you work
 Worktree `wt-__W__`, branch `page/__SLUG__`, from the production branch (see lane-write.md "Where you work"). Dev
