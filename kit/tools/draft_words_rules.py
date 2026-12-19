@@ -33,6 +33,30 @@ def row_of(s: str, pos: int) -> int:
 
 
 # ---- quotes -------------------------------------------------------------------------------------------------------------------
+YEAR_END = re.compile(r"(?<!\d)(?:1[5-9]|20)\d\d$")
+
+
+def _opens(t: str, i: int) -> bool:
+    """The straight mark at i can open a quote: a space, a bracket or the block's start before it, and no space after it."""
+    prev, nxt = (t[i - 1] if i else " "), (t[i + 1] if i + 1 < len(t) else " ")
+    return (not prev.strip() or prev in "([{\u2014\u2013-:;*_>/") and bool(nxt.strip())
+
+
+def _inch_mark(t: str, i: int) -> bool:
+    """The straight mark at i, inside an open quote and right after a digit, is an inch mark (5" or 46") and not the end of the quote. It is one only when the
+    quote still has its own end to come: the next mark that is not itself after a digit closes a quote. When that mark opens the next quote, or there is none,
+    this one is the end. A year is never a size ("the best of 2026"), and a full stop with a capital letter after it ends the quote."""
+    if not t[i - 1].isdigit() or YEAR_END.search(t[:i]) or re.match(r'"\.\s+[A-Z]', t[i:]):
+        return False
+    for m in re.finditer('"', t[i + 1:]):
+        j = i + 1 + m.start()
+        if _opens(t, j):
+            return False
+        if not t[j - 1].isdigit():
+            return bool(t[j - 1].strip())
+    return False
+
+
 def quote_spans(s: str) -> list[tuple[int, int, bool]]:
     """(start, end, closed) of every double-quoted stretch of a block, curly and straight. `end` is the index of the closing mark (the block's end when
     it never closes: the quote then runs to the end of its paragraph and the check says nothing about it). A straight mark opens a quote only after a space, a
@@ -52,13 +76,13 @@ def quote_spans(s: str) -> list[tuple[int, int, bool]]:
         prev = t[i - 1] if i else " "
         nxt = t[i + 1] if i + 1 < len(t) else " "
         if open_at is None:
-            if (not prev.strip() or prev in "([{\u2014\u2013-:;*_>/") and nxt.strip():
+            if _opens(t, i):
                 open_at = i
         elif not prev.strip() and nxt.strip():                # a space before and a word after: this one opens the next quote, the last never closed
             open_at = i
         elif prev.strip():
-            if prev.isdigit() and re.search(r'(?<=\S)"', t[i + 1:]):
-                continue                                      # 46", and ... it.": an inch mark, the quote closes at the next mark
+            if _inch_mark(t, i):
+                continue                                      # "It didn't go past 46", and my back knew it.": the quote closes at a later mark
             spans.append((open_at, i, True))
             open_at = None
     if open_at is not None:
@@ -68,7 +92,7 @@ def quote_spans(s: str) -> list[tuple[int, int, bool]]:
 
 # A single-quoted stretch of two words or more. An apostrophe never opens one ('90s, rock 'n' roll), and a mark after s with a word behind it is a plural possessive (the teams' work), not a close.
 SINGLE = re.compile(r"(?<![\w'])'(?=[^\W\d])([^'\n]{0,300}?\s[^'\n]{0,300}?)(?<=\S)(?:(?<![sS])'|'(?!\s+\w))(?!\w)"
-                    r"|\u2018(?=\w)[^\u2018\n]{0,300}?\s[^\u2018\n]{0,300}?(?<=\S)(?:(?<![sS])\u2019|\u2019(?!\s+\w))(?![\w\u2019])")
+                    r"|\u2018(?!\d\ds\b|n\u2019)(?=\w)[^\u2018\n]{0,300}?\s[^\u2018\n]{0,300}?(?<=\S)(?:(?<![sS])\u2019|\u2019(?!\s+\w))(?![\w\u2019])")
 
 
 def mask_quotes(s: str) -> str:
@@ -136,12 +160,19 @@ URL_PARTS = (r"https?://\S+", r"www\.\S+", r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
 URLISH = re.compile("|".join(URL_PARTS))
 FUNCTION_AFTER = set("""and or but to until till through thru for at in on by with as is was are were the a an we i you they he she it this that if after before then so when while will
 would can could should must from of than our your their his her its there""".split())
-# An official title: the title word, then only a number, "No." or (EU) and "of": Directive 2003/88/EC of, Regulation (EU) 2016/679 of, Act of, Law No. 5 of. Never "as of" or "end of".
+# An official title: the title word, then only a number, "No." or (EU), who made it ("of the European Parliament and of the Council") and "of": Directive 2003/88/EC of,
+# Regulation (EU) 2016/679 of the European Parliament and of the Council of, Act of, Law No. 5 of. Never "as of" or "end of".
+_EU = r"(?:\s+\((?:EU|EC|EEC|EU, Euratom)\))?"
+_MAKER = r"of\s+the\s+(?:European\s+)?(?:Parliament|Council|Commission|Central\s+Bank)"
 OFFICIAL = re.compile(r"\b(?:Directive|Regulation|Act|Decision|Order|Law|Treaty|Convention|Decree|Statute|Bill|Resolution|Code|Ordinance)"
-                      r"(?:\s+\((?:EU|EC|EEC)\))?(?:\s+(?:No\.?\s*)?[\w./-]*\d[\w./-]*)?(?:\s+\((?:EU|EC|EEC)\))?\s+of\s*$")
-DATE_WORD_BEFORE = set("""on since by until till from through thru between before after during to of updated posted published dated reviewed written modified effective checked verified
-released revised created added monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun""".split())
-BYLINE_WORD = {"by", "posted", "updated", "published", "written", "reviewed"}
+                      + _EU + r"(?:\s+(?:No\.?\s*)?[\w./-]*\d[\w./-]*)?" + _EU + rf"(?:\s+{_MAKER}(?:\s+and\s+{_MAKER})*)?\s+of\s*$")
+# Right before the day, these words make it a date whatever follows ("On 15 December 2026 prices rose", "as of 3 March 2026"). Any other word ("to 12 May 2026 orders",
+# "reviewed 12 May 2026 invoices") leaves it open when a noun follows the date.
+DATE_WORD_BEFORE = re.compile(r"""(?i)(?:\b(?:on|since|by|until|till|dated|as\s+of|mon|tues?|wed|thur?s?|fri|sat|sun|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)[.,:]?["')\]*_]*$""")
+# "Posted by Dana Roe 15 December 2026", "By Dana Roe, 15 December 2026": a byline verb and a name of one to four words, or "By" at the start and a name of two to four
+_NAME = r"[A-Z][^\W\d]*(?:[.'\u2019-][^\W\d]*)*"
+BYLINE = re.compile(rf"(?:\b(?:[Pp]osted|[Pp]ublished|[Ww]ritten|[Rr]eviewed|[Uu]pdated|[Ee]dited)\s+by(?:\s+{_NAME}){{1,4}}|(?:^|\n)\W*By(?:\s+{_NAME}){{2,4}})\s*[,|\u00b7-]?$")
+STAMP = {"updated", "posted", "published", "reviewed", "written", "modified", "effective", "checked", "verified", "released", "revised", "created", "added"}     # Last Updated 15 December 2026
 NUMBERED = {"top", "chapter", "section", "version", "page", "step", "part", "level", "grade", "tier", "plan", "figure", "table", "number", "no", "rule", "item", "phase",
             "release", "v", "build", "model", "series", "volume", "vol", "article", "line", "row", "question", "q", "lesson", "unit", "round", "stage", "week", "day"}
 
@@ -152,20 +183,19 @@ def _month(name: str) -> str:
 
 def _context(s: str, m: re.Match) -> str:
     """'title' for an official title ("Directive 2003/88/EC of 4 November 2003": never flagged), 'plain' (a sure FAIL) when a date word stands right before the day (on, since, by,
-    until, a weekday, updated, a byline), 'maybe' when the day may be a number of something (the word before it is a name or "top", "chapter", "version" ..., or a noun
-    follows the date), else 'plain'."""
+    until, as of, a weekday, a byline), 'maybe' when the day may be a number of something (the word before it is a name or "top", "chapter", "version" ..., a title ends in
+    "of", or a noun follows the date), else 'plain'."""
     before = s[:m.start()]
     if OFFICIAL.search(before):
         return "title"
     before = before.rstrip()
     prev = re.search(r"([\w.]+)[\"')\]*_]*$", before)
     word = prev.group(1) if prev else ""
-    recent = [w.lower() for w in re.findall(r"[\w.]+", before)[-4:]]
-    if word.lower().strip(".") in DATE_WORD_BEFORE or (BYLINE_WORD & set(recent[-3:]) and word[:1].isupper()):
-        return "plain"                                        # on 15 December 2026, Monday 15 December 2026, Last Updated 15 December 2026, Posted by Dana Roe 15 December 2026
+    if DATE_WORD_BEFORE.search(before) or (BYLINE.search(before) and word.lower() not in NUMBERED):
+        return "plain"                                        # on 15 December 2026, Monday 15 December 2026, Posted by Dana Roe 15 December 2026
     pre = before[:prev.start(1)].rstrip() if prev else ""
     sentence_start = not pre or pre[-1] in ".!?:"
-    if word.lower().strip(".") in NUMBERED or re.search(r"\d$", word) or (word[:1].isupper() and not sentence_start):
+    if word.lower().strip(".") in NUMBERED or re.search(r"\d$", word) or (word[:1].isupper() and not sentence_start and word.lower() not in STAMP):
         return "maybe"
     nxt = re.match(r"[ \t]*([A-Za-z][\w'-]*)", s[m.end():m.end() + 30])
     if nxt and (nxt.group(1)[:1].isupper() or nxt.group(1).lower() not in FUNCTION_AFTER):

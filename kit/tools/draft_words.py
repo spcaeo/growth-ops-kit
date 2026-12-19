@@ -148,6 +148,8 @@ def render(name: str, hits: list[Hit], loc: str | None, why: str) -> str:
         tail = "Nothing was checked."
     else:
         tail = "Fix the FAILs before the reader review." if nf else "Read the WARNs; a person confirms each." if nw else "Nothing to fix."
+    if nf:
+        out.append("A reviewed exception (a brand name, an official phrase) goes on growth.json spelling_allow.")
     out.append(f"{nf} FAIL, {nw} WARN. {tail}")
     return "\n".join(out)
 

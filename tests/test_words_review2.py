@@ -125,13 +125,14 @@ def test_n5_an_official_title_itself_is_not_flagged(sentence):
 
 @pytest.mark.parametrize("sentence", [
     "On 15 December 2026 prices rose.", "On Monday 15 December 2026 we met.", "Since 15 December 2026 customers pay more.", "We met on 15 December 2026 Acme said.",
-    "Last Updated 15 December 2026", "Posted by Dana Roe 15 December 2026.", "Prices hold until 15 December 2026 Acme says.", "Open from 15 December 2026 Harbor Labs.",
+    "Last Updated 15 December 2026", "Posted by Dana Roe 15 December 2026.", "Prices hold until 15 December 2026 Acme says.",
     "Updated 15 December 2026", "The sale ends Friday 18 December 2026.", "By 15 December 2026 teams grew."])
 def test_n6_a_date_after_a_date_word_or_a_weekday_is_a_fail(sentence):
     assert levels(sentence, "date-format") == [("date-format", "FAIL")], sentence
 
 
-@pytest.mark.parametrize("sentence", ["The Windows 11 October 2026 update broke this.", "Our top 10 May 2026 picks are below.", "We sent 12 May 2026 invoices."])
+@pytest.mark.parametrize("sentence", ["The Windows 11 October 2026 update broke this.", "Our top 10 May 2026 picks are below.", "We sent 12 May 2026 invoices.",
+                                      "We cut our list from 10 May 2026 Harbor Labs reports to 3."])
 def test_n6_a_day_with_no_date_word_before_it_stays_a_warn(sentence):
     assert levels(sentence, "date-format") == [("date-format", "WARN")], sentence
 
@@ -178,7 +179,7 @@ def test_a_wrong_terms_setting_is_reported_and_the_builtin_entry_stays_on():
 
 
 # ---- the issue's own lines, one table (made-up names) ------------------------------------------------------------------------
-TITLE_CASE = "## Success Stories Created By Our Team\n\n## Why Choose Harbor Labs As Your Partner\n\n## How We Price Plans\n\n## What to Look For\n\n### 5. 64 Robots\n"
+TITLE_CASE = "## Success Stories Created By Our Team\n\n## Why Choose Harbor Labs As Your Partner\n\n## How We Price Plans\n\n## What to Look For\n\n### 5. 64 Foxes\n"
 CARDS = "## Success Stories\n\n### Built a Scalable Learning Platform for Crews\n\n### Fleet App for Crews\n\n### Marketplace Platform\n"
 ISSUE_FAIL = [
     ("spelling", "A simple catalogue with standard checkout."), ("spelling", "A licence is needed for the fulfilment centre."), ("spelling", "Labour costs fell."),
