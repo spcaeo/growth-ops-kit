@@ -2,6 +2,33 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.9.0 - 2026-12-19
+
+The words, read before anyone else reads them (issues #139, #140, #141). A real seven-page cluster for a US site passed every check the kit runs on a draft, and its owner then found British spellings, day-month-year dates and one term spelled three ways; 69 of the errors were ones a simple check finds. The links of the same cluster met every placement rule and many still had poor words. Both are now read on the draft. The Stop hook's wait-loop warning goes quiet once the loop is stopped.
+
+What can change for a page that was READY under 3.8.1: `growth research reader` can now fail a draft for a spelling of another locale, and on a US page for a day-month-year date or a period or comma outside the quote marks of running prose; for a generic link text ("click here", "step by step"), for "our guide covers ..." wording round a link, and for the same link words going to two different pages. Everything that needs judgement is a warning. On a built page there is one new check, `words.language` (rule 93), and it only warns. No rule number is new.
+
+### Language on drafts (#141)
+- **`growth words <page folder>`** reads `page-draft.md` with the project's own `growth.json` `spelling` setting. FAIL: another locale's spelling (rule 93's list, until now read only on built pages), a day-month-year date, a period or comma outside the quote marks. WARN: British wording ("agree the plan", "no cover"), a numeral that starts a sentence, `24-48 hours`, a small word with a capital in a title-case heading, a case-study heading that opens with a verb. It prints the line, the words found and the US form, and exits 1 on a FAIL. `growth research reader` runs it too.
+- **A FAIL only when the text cannot be right in US English.** "Windows 11 October 2026 update", "12 May 2026 invoices", "Add to Cart", one-word quotes and the like are warnings; official titles of laws ("Directive 2003/88/EC of 4 November 2003") are not flagged. Not read: the Page details table, content notes, quoted words, code, addresses, footnotes, Sources sections and the citations of any list under a heading that names sources.
+- **`growth words --cluster <folders...>`** finds one term written several ways across drafts (ecommerce, back end, US, time zone and others). `growth.json` `terms` sets the project's own forms, adds terms or switches one off.
+- **`spelling_allow` holds words and phrases** and now applies to every language check, on drafts, across a cluster and on built pages.
+- For en-CA and en-GB the date, quote mark, British wording and heading case rules are not run, and the output says so.
+- `kit/checklists/draft-review.md` has a Language block for what no pattern finds: a misplaced modifier, a list that breaks its pattern, a missing verb, a comparison of unlike things, a sentence that says the opposite.
+
+### Link words (#140)
+- **`growth research anchors <page folder>`** (also run by `growth research reader`) reads each internal link of the draft and prints its line, words, target and type: exact, partial, contextual or long-tail. Problems: a known generic phrase, wording that points at a page instead of saying what is on it ("our guide covers ...", "compared in our guide to ..."), the same words for two different pages. Warnings: a fragment or verb phrase ("support your app"), no word shared with the target's title or H1, words that promise another kind of page (a review, a guide, developers to hire). The target's title is found offline; when it is not known the tool says so and does not guess.
+- **`growth research anchors --cluster <folders...>`** also finds the same words used for one page across a cluster and names every page and line.
+- **`growth link_map suggest` proposes only words that pass these checks**, takes the sentence's own phrase first, prints the type, and lists a source with no supporting sentence under "Not added, and why" instead of forcing a link.
+- **The book**: [internal-linking](book/playbooks/internal-linking.md) part E has the five checks, the four types, examples before and after, the link matrix with its "Not added, and why" row, and the cluster strategy (blogs link to every other blog in a small cluster; service pages by commercial priority, then the blogs, then related service and hire pages). Rules 89 and 90 say the same.
+- On a built page LNK-04 also warns on fragments and on "our guide covers" wording in the main text.
+
+### Stop hook (#139)
+- **`growth wait_loops` counts a loop only while a shell runs it**, read from the process list, and names the pid to stop. A loop that has ended or was stopped gets one "stopped earlier" line and no longer blocks. A loop that runs from a script file is found by the file's name; a script written again without the loop no longer counts. When the process list cannot be read, every loop counts, as before.
+
+### Lessons
+- 2.8 (check the language on the draft, not only on the built page), 6.7 (the link was in the right place and its words were wrong) and 11.9 (a guard kept blocking after the fault was gone).
+
 ## 3.8.1 - 2026-12-14
 
 The same idea in other words. After 3.8.0 four reworked drafts passed `growth research editor` and an independent reviewer still sent each back for the same fault: restored or added text that says the body again in other words (one idea said five times across the opening, a short-answer list, a process section, a limits section and a FAQ answer; a FAQ answer that re-says two body paragraphs; a whole restored section that re-says the others and says "as the section above says"; a ruling summarised in four places; a setup step that repeats the step before it and a roles list). The 3.8.0 "same advice twice" check only matched sentences that were nearly identical. This release also reads rewordings.
