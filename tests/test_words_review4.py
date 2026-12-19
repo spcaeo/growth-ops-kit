@@ -51,3 +51,16 @@ def test_t2_a_list_under_a_one_line_label_is_the_sources_list(label):
                                    "Convention (No. 81) of 11 July 1947"])
 def test_more_official_titles(title):
     assert hits(f"The rule is {title}. It still holds.") == []
+
+
+# ---- fifth review, U1: citations in the usual forms, under a heading or label that is not plain "Sources"
+@pytest.mark.parametrize("head", ["## Our sources", "**References**", "## Medical References", "## Selected sources"])
+@pytest.mark.parametrize("cite", ["Labour Office annual report, 2026", "Labour Office press release, 3 March 2026", "Park, I. (2026). Labour in Four Towns. Centre Press.",
+                                  "Roe, D. (2026). Labour markets in four small towns: a review of evidence. Centre Press.", "Roe, D., & Park, J. (2026, March 3). Labour markets and how they are read. Centre Press."])
+def test_u1_citations_in_the_usual_forms_are_not_read(head, cite):
+    assert hits(f"{head}\n\n- {cite}\n") == [], (head, cite)
+
+
+@pytest.mark.parametrize("item", ["Catalogue moved (2026). We then synced the labour data.", "The shop opened in March 2026, and the catalogue followed.", "Labour report for your team, due 3 March 2026"])
+def test_u1_page_items_near_those_forms_are_read(item):
+    assert "spelling" in rules(f"## Our sources\n\n- {item}\n"), item

@@ -31,14 +31,15 @@ SOURCES_HEAD = re.compile(rf"(?i)^\W*(?:\d+[.)]\s*)?{_SW}(?:\s*(?:,|and|&|/)\s*(
 # is read and only its citations are not. It is the WHOLE heading again: "Data Sources We Connect" and "How to Check References" are ordinary sections.
 _FACTS = r"(?:numbers|figures|facts|data)"
 LOOSE_HEAD = re.compile(rf"""(?ix)^\W*(?:\d+[.)]\s*)?(?:
-      (?:(?:a|the|our|all|full|list\s+of|data|official|primary|main|key|article|page|research)\s+){{0,4}}(?:sources|references|citations|bibliography)
+      (?:(?:a|the|our|all|full|list\s+of|data|official|primary|main|key|article|page|research|medical|scientific|selected)\s+){{0,4}}(?:sources|references|citations|bibliography)
       (?:\s+(?:we\s+)?(?:used|cited|read|checked|consulted))?(?:\s*(?:,|and|&)\s*(?:our\s+)?(?:methods?|methodology|fact[ -]checks?|notes?|data|credits?|{_SW}))*
       (?:\s+(?:for|in|of|behind)\s+(?:this|the|our)\s+(?:guide|page|article|post|report|{_FACTS}))?
     | where\s+(?:we\s+(?:got|get|found|took)\s+(?:the|our|these)\s+{_FACTS}|(?:the|our|these)\s+{_FACTS}\s+(?:come|came)\s+from)(?:\s*:\s*sources)?
     )\W*$""")
 # words of a sentence, which a citation never holds outside its quoted title; and the small-letter words a citation does hold
-SENTENCE = re.compile(r"\b(?:[Ww]e|[Oo]ur|[Uu]s|[Yy]ou|[Yy]our|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts|I|is|are|was|were|be|been|has|have|had|do|does|did|will|can|should|must|not|so|then|if|before|since|until|every|each)\b")
+SENTENCE = re.compile(r"\b(?:[Ww]e|[Oo]ur|[Uu]s|[Yy]ou|[Yy]our|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts|I(?!\.)|is|are|was|were|be|been|has|have|had|do|does|did|will|can|should|must|not|so|then|if|before|since|until|every|each)\b")
 CITE_WORDS = set("accessed retrieved checked verified updated published read viewed report survey paper working edition volume issue chapter page pages table press release dataset data archive annual monthly".split())
+AUTHOR_YEAR = re.compile(r"^\W*[A-Z][\w'\u2019-]+,\s+(?:[A-Z]\.[\s-]*)+(?:(?:,|&|and|et al\.?)[\w'\u2019.,& -]*)?\((?:19|20)\d\d\b[^)]*\)")      # Roe, D. (2026). Labour markets in four towns.
 QUOTED = re.compile(r"\"[^\"]+\"|\u201c[^\u201d]+\u201d")
 YEARISH = re.compile(rf"\b(?:19|20)\d\d\b|\bet al\b|\bpp?\.\s*\d|\b(?:{D.MONTHS})\b")
 SOURCES_LINE = re.compile(r"(?i)^\W*(?:(?:our|the|data|primary|official)\s+)?(?:sources?|references?|works cited|further reading)\W*$")
@@ -130,6 +131,8 @@ def _blank_code(lines: list[str]) -> list[bool]:
 def _citation(l: str) -> bool:
     """A list item that is written like a citation, never a sentence of the page: a link whose words are a name ("[Labour Centre report](...)"), or a year or date with a
     link, a quoted title or a name up to the first comma ("Labour Office, 3 March 2026"). When it is not clear, the item is page text and is read."""
+    if AUTHOR_YEAR.match(strip_md(l)):
+        return True
     rest = R.URLISH.sub(" ", T.LINK_RE.sub(" ", l))
     linked = rest != l
     rest = QUOTED.sub(" ", rest)
@@ -147,7 +150,7 @@ def _citation(l: str) -> bool:
 
 def _titled(l: str) -> bool:
     """Every word of three letters or more starts with a capital (Labour Office), as a source's name does and "Check the license" does not."""
-    words = [w for w in re.findall(r"[^\W\d_]{3,}", strip_md(l)) if w.lower() not in D.MINOR]
+    words = [w for w in re.findall(r"[^\W\d_]{3,}", strip_md(l)) if w.lower() not in D.MINOR and not (w.islower() and w in CITE_WORDS)]
     return bool(words) and all(w[0].isupper() for w in words)
 
 
