@@ -169,3 +169,42 @@ def test_a_cluster_with_no_hub_page_is_planned(link_map):  # noqa: F811
     site, gsc = cluster_site("We repair heat pumps of every make. A grant can pay for part of the work on heat pumps.", TITLES)
     del site.docs["/pump"]
     assert [o["target"] for o in link_map.plan(site, gsc, "/pump/blog/p0", [], 25)["outbound_missing"]] == ["/pump/blog/p1"]
+
+
+# ---- fifth review, F1: a topic that only some of the titles hold
+RIVET = {"vet": ("How to Vet an App Agency", "A good agency shows you work in Rivet development from the last year."), "cost": ("Rivet Development Cost in 2026", "The price of a first version depends on its screens."),
+         "time": ("Rivet Development Timeline", "Most teams ship a first version in a few months."), "fixed": ("Fixed Price or Hourly Contracts", "Rivet development is often paid by the hour."),
+         "move": ("Moving an Old App to Rivet", "Rivet development moves one screen at a time."), "test": ("Testing a Rivet App Before Launch", "Rivet development needs tests on real phones. The timeline for Rivet work is set by them."),
+         "fast": ("Keeping Your App Fast After Launch", "Good Rivet development keeps the app fast after launch day. The cost of Rivet hosting is small.")}
+
+
+def rivet_site(queries=None):
+    docs = {"/rivet": doc("/rivet", "Rivet Development Services", "Hub text long enough to be a body of the hub page here.", "hub")}
+    docs.update({f"/rivet/blog/{k}": doc(f"/rivet/blog/{k}", t, body + " A last sentence closes the post here.") for k, (t, body) in RIVET.items()})
+    site = FakeSite(docs)
+    site.silo_of = lambda p: "rivet" if p.startswith("/rivet") else None
+    site.hubs = ["rivet"]
+    return site, FakeSearch(queries or {})
+
+
+@pytest.mark.parametrize("queries", [None, {"/rivet/blog/cost": [dict(query="rivet development", impr=900, clicks=9, pos=4.0)]}])
+def test_f1_a_topic_some_titles_share_supports_none_of_them(link_map, queries):  # noqa: F811
+    got = {}
+    for k in RIVET:
+        site, gsc = rivet_site(queries)
+        r = link_map.plan(site, gsc, f"/rivet/blog/{k}", [], 25)
+        got[k] = {o["target"].rsplit("/", 1)[-1] for o in r["outbound_missing"]} - {"rivet"}
+    assert got == {"vet": set(), "cost": set(), "time": set(), "fixed": set(), "move": set(), "test": {"time"}, "fast": {"cost"}}
+
+
+def test_f1_a_search_phrase_that_tells_the_page_apart_still_wins(link_map):  # noqa: F811
+    site, gsc = cluster_site("Good wall mounts cut heat pump noise in half.", ["Heat Pump Noise at Night", "Boiler Noise at Night", "Heat Pump Grants"],
+                             {"/pump/blog/p1": [dict(query="heat pump noise", impr=90, clicks=2, pos=8.0)]})
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert {o["target"]: o["anchor"] for o in r["outbound_missing"] if o["target"] != "/pump"} == {"/pump/blog/p1": "heat pump noise"}
+
+
+def test_our_blog_at_another_address_and_in_our_guide_with_a_colon():
+    assert [c for c in codes("our blog", tgt("/news", "The Fernway Blog")) if c[0] != "note"] == []
+    assert ("problem", "fragment") in codes("our blog", tgt("/news", "How to Start a Blog for Shops"))
+    assert level("Prices are in our guide: [Rivet hosting](/g).") == "problem" and level("Three jobs are in our checklist: [load testing](/l), then a backup.") is None

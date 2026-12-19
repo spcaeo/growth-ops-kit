@@ -462,22 +462,19 @@ def jaccard(a, b):
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
-def shared_topic(titles):
-    """The topic words that more than half of a cluster's titles hold ("heat pump" in a heat pump cluster): they name the cluster, not one page of it."""
-    n = {}
-    for t in titles:
-        for w in set(AT.topic_words(AT.strip_site_name(t))):
-            n[w] = n.get(w, 0) + 1
-    return {w for w, k in n.items() if len(titles) >= 3 and k * 2 > len(titles)}
-
-
-def supporting_sentence(body, ptgt, queries, common=frozenset()):
+def supporting_sentence(body, ptgt, queries, others=()):
     """(sentence, words) in the body that talks about the page `ptgt`: the one that holds one of its search phrases or its title, else the one with the most topic
-    words of its title (two at least). `common` (shared_topic) are the words most titles of the cluster share: a sentence or phrase needs a word of the page's own
-    beside them, unless the page has none (the hub, whose name is the cluster's topic). (None, None) when no sentence does: the link would be forced."""
+    words of its title (two at least). `others`: the topic words of each other title of the cluster. A sentence must hold a word that only this page's title has, or every
+    topic word of its title; a phrase must not be words that another title holds too ("Rivet development" in a Rivet cluster names the cluster, not its cost page).
+    (None, None) when no sentence does: the link would be forced."""
     topic = set(AT.topic_words(AT.strip_site_name(ptgt.title))) if ptgt.known else set()
-    own = topic - set(common)
-    phrases = [q for q in [*queries, *([AT.strip_site_name(ptgt.title)] if ptgt.known else [])] if q and (not own or set(AT.topic_words(q)) - set(common))]
+    own = topic - set().union(*others)
+
+    def names(ph):
+        w = set(AT.topic_words(ph))
+        return bool(w) and (w >= topic > set() or not any(w <= o for o in others))
+
+    phrases = [q for q in [*queries, *([AT.strip_site_name(ptgt.title)] if ptgt.known else [])] if q and names(q)]
     best, most = None, 1
     for sent in sentences(body):
         plain = norm(re.sub(r"(?<!!)\[([^\]]+)\]\([^)]+\)", "", sent))
@@ -485,7 +482,7 @@ def supporting_sentence(body, ptgt, queries, common=frozenset()):
             if re.search(r"\b" + re.escape(norm(ph)) + r"\b", plain):
                 return sent, ph
         held = topic & set(AT.topic_words(plain))
-        if len(held) > most and (not own or held & own):
+        if len(held) > most and (held & own or held == topic):
             best, most = sent, len(held)
     return best, None
 
@@ -689,8 +686,7 @@ def plan(site, gsc, target, research_files, limit):
                     and d["kind"] in ("post", "page"))
     want = spokes if tdoc["kind"] == "hub" else [p for p in [f"/{silo}", *spokes] if p in site.docs] if silo else []
     outs, outs_not_added = [], []
-    common = shared_topic([site.docs[p]["title"] for p in dict.fromkeys([target, f"/{silo}", *spokes]) if p in site.docs])
-    common |= set(AT.topic_words(AT.strip_site_name(tdoc["title"])))       # the page's own topic is in every sentence of it: it supports no link to a sibling
+    titles = {p: set(AT.topic_words(AT.strip_site_name(site.docs[p]["title"]))) for p in [target, f"/{silo}", *spokes] if p in site.docs}
     tbody = tdoc.get("body") or ""
     needs_sentence = tdoc["kind"] != "hub" and bool(tbody)          # a hub's guide list links every spoke; any other page links a sibling only from a sentence that supports it
     for p in want:
@@ -703,7 +699,7 @@ def plan(site, gsc, target, research_files, limit):
         words = next((q["query"] for q in qs if ok(q["query"]) and norm(q["query"]) not in in_to_p), None) or next((q["query"] for q in qs if ok(q["query"])), None)
         sentence = None
         if needs_sentence:
-            sentence, hit = supporting_sentence(tbody, ptgt, [q["query"] for q in qs], common)
+            sentence, hit = supporting_sentence(tbody, ptgt, [q["query"] for q in qs], [w for x, w in titles.items() if x != p])
             if not sentence:
                 outs_not_added.append(dict(target=p, title=site.docs[p]["title"], reason=f"no sentence in {target} talks about what {p} adds; a link would be forced. "
                                                                                        "Add it only if the page already has a place for it."))

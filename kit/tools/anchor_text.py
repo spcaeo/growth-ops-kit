@@ -99,7 +99,7 @@ def _wording(noun: str, gap: str = _GAP) -> list[str]:
 
 # A PROBLEM only when the link is inside the phrase or is what it points at, else a WARNING: in "our month-end checklist covers the bank, the ledger and the
 # [payroll run]" the link is fine. "Our guide shows you the old town" is a person at work (a tour guide): a WARNING at most.
-NARRATION = [re.compile(r) for r in _wording(_GUIDE)]
+NARRATION = [re.compile(r) for r in _wording(_GUIDE)] + [re.compile(r"(?i)\bin\s+our\s+" + _GAP + r"(?:guide|article|post|blog post|tutorial)\s*:")]        # "prices are in our guide: [X]"
 PERSON = re.compile(r"(?i)^our\s+" + _GAP + r"guides?\s+" + _AUX + _VERB + r"$")
 # "our pricing page explains [what a module costs](...)" and "see our page on [Rivet upgrades](...)" are the issue's own examples: a PROBLEM only when the link is
 # inside the phrase or is what it points at; the same words around a link that is somewhere else in the sentence are only a WARNING
@@ -215,6 +215,7 @@ def fragment_finding(anchor: str, target: Target | None = None) -> tuple[str, st
     small = lambda w: w in SMALL and w not in caps                                          # noqa: E731
     bare = lambda t: re.sub(r"^(?:our|the)\s+(?=\S)", "", t)                                 # noqa: E731
     own = bool(target) and bare(n) in {bare(norm(strip_site_name(t))) for t in target.texts()}      # "About" for /about, "our blog" for the blog page: the page's own name
+    own = own or bool(target) and bare(n) == "blog" and any(norm(strip_site_name(t)).endswith(" blog") for t in (target.title, target.h1))      # "The Fernway Blog" at /news
     topic = set(topic_words(anchor, drop=())) | {stem(w) for w in ws if w in caps}
     filler_nouns = {stem(w) for w in FILLER_NOUNS}                                         # "app" in "support your app" and in "App Maintenance" is not a shared topic
     shares = bool(target) and bool((topic - filler_nouns) & all_target_words(target))
