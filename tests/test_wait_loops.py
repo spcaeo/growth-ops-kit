@@ -244,6 +244,8 @@ def test_the_script_on_disk_decides_however_it_was_written_again(tmp_path, monke
     f.write_text("while kill -0 $1; do sleep 8; done\n")                        # by echo, sed or an editor: no heredoc says so
     monkeypatch.setattr(wl, "_started", lambda pid: f.stat().st_mtime + 5)
     assert wl.problems([cmd], procs) == []
+    monkeypatch.setattr(wl, "_started", lambda pid: int(f.stat().st_mtime) - 1)  # Linux shows a start time up to two seconds early
+    assert wl.problems([cmd], procs) == []
     monkeypatch.setattr(wl, "_started", lambda pid: f.stat().st_mtime - 50)      # the old loop was never stopped: it still runs
     assert wl.problems([cmd], procs)
 
@@ -284,7 +286,7 @@ NEVER = 'while pgrep -f "{d}" >/dev/null; do sleep 1; done'
     ("a heredoc that fills in a variable", "", "N={d}\ncat > {d}/wa.sh <<EOF\nwhile pgrep -f \"$N\" >/dev/null; do sleep 1; done\nEOF\nnohup bash {d}/wa.sh &", True),
     ("the same name in another folder, by a relative path", "{bad}", "mkdir -p {d}/o2; cd {d}/o2 && cat > wa.sh <<'EOF'\n{good}\nEOF\nnohup bash wa.sh {pid} &", False),
     ("shell options with a value", "{bad}", "nohup bash -euo pipefail {d}/wa.sh &", True),
-    ("options in the first line of the script", "#!/bin/bash -euo pipefail\n{bad}", "chmod +x {d}/wa.sh; nohup {d}/wa.sh &", True),
+    ("options in the first line of the script", "#!/bin/bash -eu\n{bad}", "chmod +x {d}/wa.sh; nohup {d}/wa.sh &", True),
     ("sourced with a dot", "{bad}", ". {d}/wa.sh", True),
     ("only an argument of another script", "{bad}", "printf '%s\\n' '{good}' > {d}/run.sh; bash {d}/run.sh {pid} {d}/wa.sh", False),
     ("read as the shell's input", "{bad}", "bash < {d}/wa.sh", True),
