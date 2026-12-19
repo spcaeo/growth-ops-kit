@@ -163,9 +163,9 @@ would can could should must from of than our your their his her its there""".spl
 # An official title: the title word, then only a number, "No." or (EU), who made it ("of the European Parliament and of the Council") and "of": Directive 2003/88/EC of,
 # Regulation (EU) 2016/679 of the European Parliament and of the Council of, Act of, Law No. 5 of. Never "as of" or "end of".
 _EU = r"(?:\s+\((?:EU|EC|EEC|EU, Euratom)\))?"
-_MAKER = r"of\s+the\s+(?:European\s+)?(?:Parliament|Council|Commission|Central\s+Bank)"
+_MAKER = r"(?:European\s+)?(?:Parliament|Council|Commission|Central\s+Bank)"
 OFFICIAL = re.compile(r"\b(?:Directive|Regulation|Act|Decision|Order|Law|Treaty|Convention|Decree|Statute|Bill|Resolution|Code|Ordinance)"
-                      + _EU + r"(?:\s+(?:No\.?\s*)?[\w./-]*\d[\w./-]*)?" + _EU + rf"(?:\s+{_MAKER}(?:\s+and\s+{_MAKER})*)?\s+of\s*$")
+                      + _EU + r"(?:\s+\(?(?:No\.?\s*)?[\w./-]*\d[\w./-]*\)?)?" + _EU + rf"(?:\s+of\s+the\s+{_MAKER}(?:\s+and\s+(?:of\s+the\s+)?{_MAKER})*)?(?:\s+\([A-Z][\w ]{{1,30}}\))?\s+of\s*$")
 # Right before the day, these words make it a date whatever follows ("On 15 December 2026 prices rose", "as of 3 March 2026"). Any other word ("to 12 May 2026 orders",
 # "reviewed 12 May 2026 invoices") leaves it open when a noun follows the date.
 DATE_WORD_BEFORE = re.compile(r"""(?i)(?:\b(?:on|since|by|until|till|dated|as\s+of|mon|tues?|wed|thur?s?|fri|sat|sun|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)[.,:]?["')\]*_]*$""")
