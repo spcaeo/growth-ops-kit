@@ -687,9 +687,10 @@ def plan(site, gsc, target, research_files, limit):
     have = {l["final"] for l in out if l["where"] in ("body", "hub-list")}
     spokes = sorted(p for p, d in site.docs.items() if d["state"] == "live" and p != target and site.silo_of(p) == silo
                     and d["kind"] in ("post", "page"))
-    want = spokes if tdoc["kind"] == "hub" else [f"/{silo}"] + spokes if silo else []
+    want = spokes if tdoc["kind"] == "hub" else [p for p in [f"/{silo}", *spokes] if p in site.docs] if silo else []
     outs, outs_not_added = [], []
     common = shared_topic([site.docs[p]["title"] for p in dict.fromkeys([target, f"/{silo}", *spokes]) if p in site.docs])
+    common |= set(AT.topic_words(AT.strip_site_name(tdoc["title"])))       # the page's own topic is in every sentence of it: it supports no link to a sibling
     tbody = tdoc.get("body") or ""
     needs_sentence = tdoc["kind"] != "hub" and bool(tbody)          # a hub's guide list links every spoke; any other page links a sibling only from a sentence that supports it
     for p in want:

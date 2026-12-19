@@ -289,7 +289,7 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
         own = targets.drafts.get(paths.normalize(_addr(f)), None) if _addr(f) else None
         per_page[labels[f]] = [l for l in draft_links(f, hosts, labels[f]) if not own or l.path != own.path]
     unknown: dict[str, list] = {}
-    said: set = set()
+    said: dict[tuple, Item] = {}
     for name, links in per_page.items():
         for l in links:
             t = targets.get(l.path)
@@ -302,11 +302,14 @@ def analyse(folders, cfg: dict | None = None, project: Path | None = None, clust
             for f in A.check_anchor(l.anchor, t, l.sentence, l.at_start, ignore):
                 if f.code == "one-word":
                     continue                                    # gathered below, one note per page
-                if f.code == "narration":                       # the wording is the sentence's: said once, however many links it holds
-                    if (name, l.sentence) in said:
+                item = Item(f.level, name, l.line, (f"the sentence of the link '{l.anchor}': " if f.code == "narration" else _where(l)) + f.message)
+                if f.code == "narration":                       # the wording is the sentence's: said once, at its worst level, however many links it holds
+                    first = said.setdefault((name, l.sentence), item)
+                    if first is not item:
+                        if f.level == "problem" and first.level != "problem":
+                            first.level, first.line, first.text = item.level, item.line, item.text
                         continue
-                    said.add((name, l.sentence))
-                rep.items.append(Item(f.level, name, l.line, (f"the sentence of the link '{l.anchor}': " if f.code == "narration" else _where(l)) + f.message))
+                rep.items.append(item)
     for name, links in per_page.items():
         ones = [l for l in links if l.role == "body" and len(A.words(l.anchor)) == 1 and not A.fragment_reason(l.anchor, targets.get(l.path))]
         if ones:

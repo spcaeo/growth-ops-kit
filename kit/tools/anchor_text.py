@@ -100,7 +100,7 @@ def _wording(noun: str, gap: str = _GAP) -> list[str]:
 # A PROBLEM only when the link is inside the phrase or is what it points at, else a WARNING: in "our month-end checklist covers the bank, the ledger and the
 # [payroll run]" the link is fine. "Our guide shows you the old town" is a person at work (a tour guide): a WARNING at most.
 NARRATION = [re.compile(r) for r in _wording(_GUIDE)]
-PERSON = re.compile(r"(?i)^our\s+guide\s+" + _AUX + _VERB + r"$")
+PERSON = re.compile(r"(?i)^our\s+" + _GAP + r"guides?\s+" + _AUX + _VERB + r"$")
 # "our pricing page explains [what a module costs](...)" and "see our page on [Rivet upgrades](...)" are the issue's own examples: a PROBLEM only when the link is
 # inside the phrase or is what it points at; the same words around a link that is somewhere else in the sentence are only a WARNING
 NARRATION_PAGE = [re.compile(_wording(_PAGE)[0]), re.compile(r"(?i)\b(?:in|from|see|read|check out|visit|via|per|consult)\s+our\s+page\s+" + _TO)]
@@ -296,7 +296,10 @@ def _unmark(text: str, spans):
 
 
 def _points_at_link(text: str, spans, m, anchor: str | None, stops: str = ",;:.") -> bool:
-    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it, with none of `stops` between). No links in the sentence: True."""
+    """True when a link sits inside the matched phrase or is what it points at (starts within two words after it, with none of `stops` between). No links in the sentence: True.
+    A phrase that ends on the page noun ("listed in our release checklist") points at a link only through "on", "to", "about", "for", "of" or a colon: in "listed in our
+    release checklist include [load testing]" the link is the subject itself."""
+    ends_on_noun = re.search(r"(?i)\b(?:" + _GUIDE + "|" + _PAGE + r")$", m.group(0))
     if not spans:
         return True
     if anchor:
@@ -305,6 +308,8 @@ def _points_at_link(text: str, spans, m, anchor: str | None, stops: str = ",;:."
     for s0, e0 in spans:
         if s0 < m.end() and e0 > m.start():
             return True
+        if s0 >= m.end() and ends_on_noun and not re.fullmatch(r"(?i)\W*(?:(?:on|to|about|for|of)\b[^,;.]*)?", text[m.end():s0]):
+            continue
         if s0 >= m.end() and len(re.findall(r"[\w'’-]+", text[m.end():s0])) <= 2 and not set(stops) & set(text[m.end():s0]):
             return True
     return False
