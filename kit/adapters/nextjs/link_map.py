@@ -464,15 +464,23 @@ def jaccard(a, b):
 
 def supporting_sentence(body, ptgt, queries, others=()):
     """(sentence, words) in the body that talks about the page `ptgt`: the one that holds one of its search phrases or its title, else the one with the most topic
-    words of its title (two at least). `others`: the topic words of each other title of the cluster. A sentence must hold a word that only this page's title has, or every
-    topic word of its title; a phrase must not be words that another title holds too ("Rivet development" in a Rivet cluster names the cluster, not its cost page).
+    words of its title (two at least). `others`: the topic words of each other title of the cluster. A sentence must hold a word that only this page's title has, two or
+    more words side by side in its title and in the sentence, that no other title holds together ("heat pump noise"), or every topic word of its title; a phrase
+    must not be words that another title holds too ("Rivet development" in a Rivet cluster names the cluster, not its cost page).
     (None, None) when no sentence does: the link would be forced."""
-    topic = set(AT.topic_words(AT.strip_site_name(ptgt.title))) if ptgt.known else set()
+    order = AT.topic_words(AT.strip_site_name(ptgt.title)) if ptgt.known else []
+    topic = set(order)
     own = topic - set().union(*others)
 
     def names(ph):
         w = set(AT.topic_words(ph))
         return bool(w) and (w >= topic > set() or not any(w <= o for o in others))
+
+    runs = [order[i:j] for i in range(len(order)) for j in range(i + 2, len(order) + 1) if not any(set(order[i:j]) <= o for o in others)]
+
+    def together(text):
+        w = AT.topic_words(text)
+        return any(w[k:k + len(r)] == r for r in runs for k in range(len(w)))
 
     phrases = [q for q in [*queries, *([AT.strip_site_name(ptgt.title)] if ptgt.known else [])] if q and names(q)]
     best, most = None, 1
@@ -482,7 +490,7 @@ def supporting_sentence(body, ptgt, queries, others=()):
             if re.search(r"\b" + re.escape(norm(ph)) + r"\b", plain):
                 return sent, ph
         held = topic & set(AT.topic_words(plain))
-        if len(held) > most and (held & own or held == topic):
+        if len(held) > most and (held & own or held == topic or together(plain)):
             best, most = sent, len(held)
     return best, None
 

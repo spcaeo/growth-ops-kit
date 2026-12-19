@@ -208,3 +208,24 @@ def test_our_blog_at_another_address_and_in_our_guide_with_a_colon():
     assert [c for c in codes("our blog", tgt("/news", "The Fernway Blog")) if c[0] != "note"] == []
     assert ("problem", "fragment") in codes("our blog", tgt("/news", "How to Start a Blog for Shops"))
     assert level("Prices are in our guide: [Rivet hosting](/g).") == "problem" and level("Three jobs are in our checklist: [load testing](/l), then a backup.") is None
+
+
+# ---- sixth review, G1: a title whose words are all in other titles too, but never together
+@pytest.mark.parametrize("sentence", ["Heat pump noise rules decide where the unit may stand.", "Heat pump noise is lower, about as loud as a fridge."])
+def test_g1_words_side_by_side_that_no_other_title_holds_support_the_link(link_map, sentence):  # noqa: F811
+    site, gsc = cluster_site(sentence + " Call early in the week for a quick visit.", ["Boiler Noise at Night", "Heat Pump Grants", "Heat Pump Noise at Night"])
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert {o["target"] for o in r["outbound_missing"]} - {"/pump"} == {"/pump/blog/p3"}
+
+
+def test_g1_a_renovation_cluster(link_map):  # noqa: F811
+    titles = ["Kitchen Renovation Cost in Toronto", "Bathroom Renovation Cost in Toronto", "Kitchen Renovation Timeline", "Bathroom Renovation Permits", "Small Kitchen Layouts"]
+    site, gsc = cluster_site("The kitchen renovation cost goes up when the order changes late. A bathroom renovation needs a dry week.", titles)
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert {o["target"] for o in r["outbound_missing"]} - {"/pump"} == {"/pump/blog/p1"}
+
+
+def test_g1_words_spread_over_the_sentence_do_not_count(link_map):  # noqa: F811
+    site, gsc = cluster_site("Good rivet work keeps the app fast in its launch week.", ["Rivet App Launch Plan", "Rivet Plan", "An App Launch", "Old App Plan"])
+    r = link_map.plan(site, gsc, "/pump/blog/p0", [], 25)
+    assert {o["target"] for o in r["outbound_missing"]} <= {"/pump", "/pump/blog/p3"}
