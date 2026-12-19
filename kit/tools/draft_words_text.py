@@ -27,8 +27,19 @@ DETAILS_HEAD = re.compile(r"(?i)^\s{0,3}#{1,6}\s+page details\b")
 _SW = r"(?:sources?|references?|citations?|bibliography|works\s+cited|further\s+reading|footnotes?|content\s+notes?)"
 SOURCES_HEAD = re.compile(rf"(?i)^\W*(?:\d+[.)]\s*)?{_SW}(?:\s*(?:,|and|&|/)\s*(?:{_SW}|notes?))*\s*(?:[(\[][^)\]]*[)\]])?\s*(?:[:,\u2014\u2013-]\s*)?"
                           rf"(?:(?:last\s+)?(?:checked|verified|updated|accessed|retrieved)\b.*)?\W*$")
-# Any other heading that names sources ("Our sources", "Data sources", "Where we got the numbers") may be a section of the page, so its text is read and only its citations are not.
-LOOSE_HEAD = re.compile(r"(?i)\b(?:sources|references|citations|bibliography)\b|^\W*where\s+(?:we|our|the|these)\b.*\b(?:numbers|figures|facts)\b")
+# A heading that says sources with a few set words round it ("Our data sources", "Sources and methodology", "Where we got the numbers") may be a section of the page, so its text
+# is read and only its citations are not. It is the WHOLE heading again: "Data Sources We Connect" and "How to Check References" are ordinary sections.
+_FACTS = r"(?:numbers|figures|facts|data)"
+LOOSE_HEAD = re.compile(rf"""(?ix)^\W*(?:\d+[.)]\s*)?(?:
+      (?:(?:a|the|our|all|full|list\s+of|data|official|primary|main|key|article|page|research)\s+){{0,4}}(?:sources|references|citations|bibliography)
+      (?:\s+(?:we\s+)?(?:used|cited|read|checked|consulted))?(?:\s*(?:,|and|&)\s*(?:our\s+)?(?:methods?|methodology|fact[ -]checks?|notes?|data|credits?|{_SW}))*
+      (?:\s+(?:for|in|of|behind)\s+(?:this|the|our)\s+(?:guide|page|article|post|report|{_FACTS}))?
+    | where\s+(?:we\s+(?:got|get|found|took)\s+(?:the|our|these)\s+{_FACTS}|(?:the|our|these)\s+{_FACTS}\s+(?:come|came)\s+from)(?:\s*:\s*sources)?
+    )\W*$""")
+# words of a sentence, which a citation never holds outside its quoted title; and the small-letter words a citation does hold
+SENTENCE = re.compile(r"\b(?:[Ww]e|[Oo]ur|[Uu]s|[Yy]ou|[Yy]our|[Tt]hey|[Tt]heir|[Ii]t|[Ii]ts|I|is|are|was|were|be|been|has|have|had|do|does|did|will|can|should|must|not|so|then|if|before|since|until|every|each)\b")
+CITE_WORDS = set("accessed retrieved checked verified updated published read viewed report survey paper working edition volume issue chapter page pages table press release dataset data archive annual monthly".split())
+QUOTED = re.compile(r"\"[^\"]+\"|\u201c[^\u201d]+\u201d")
 YEARISH = re.compile(rf"\b(?:19|20)\d\d\b|\bet al\b|\bpp?\.\s*\d|\b(?:{D.MONTHS})\b")
 SOURCES_LINE = re.compile(r"(?i)^\W*(?:(?:our|the|data|primary|official)\s+)?(?:sources?|references?|works cited|further reading)\W*$")
 SOURCES_INLINE = re.compile(r"(?i)^\W*(?:sources?|references?|works cited|further reading)\s*:\s*\S")
@@ -117,12 +128,21 @@ def _blank_code(lines: list[str]) -> list[bool]:
 
 
 def _citation(l: str) -> bool:
-    """A list item that is a citation and nothing else: only a link or address (and a few words), or a year or date with a comma, a quoted title or a link. Not a sentence of the page."""
-    rest = R.URLISH.sub("", T.LINK_RE.sub("", l))
+    """A list item that is written like a citation, never a sentence of the page: a link whose words are a name ("[Labour Centre report](...)"), or a year or date with a
+    link, a quoted title or a name up to the first comma ("Labour Office, 3 March 2026"). When it is not clear, the item is page text and is read."""
+    rest = R.URLISH.sub(" ", T.LINK_RE.sub(" ", l))
     linked = rest != l
-    if linked and len(re.findall(r"[^\W\d_]{2,}", rest)) <= 4:
-        return True
-    return bool(YEARISH.search(l)) and (linked or "," in l or '"' in l or "\u201c" in l) and not re.search(r"[a-z]{3,}[.!?]\s+[A-Z][a-z]+\s+[a-z]", l)
+    rest = QUOTED.sub(" ", rest)
+    if SENTENCE.search(rest):
+        return False
+    ws = [w for w in re.findall(r"[^\W\d_]{3,}", strip_md(rest)) if w.lower() not in D.MINOR and w.lower() not in CITE_WORDS]
+    if 2 * sum(w[0].isupper() for w in ws) < len(ws):
+        return False
+    if not YEARISH.search(l):
+        names = [w for m in T.LINK_RE.finditer(l) for w in re.findall(r"[^\W\d_]{3,}", m.group(1)) if w[0].isupper()]
+        return linked and len(ws) <= 4 and (len(names) >= 2 or bool(ws) or not T.LINK_RE.search(l))
+    quoted = bool(QUOTED.search(l))
+    return linked or quoted or _titled(re.split(r"[,(.:]", l, maxsplit=1)[0])
 
 
 def _titled(l: str) -> bool:
@@ -131,22 +151,24 @@ def _titled(l: str) -> bool:
     return bool(words) and all(w[0].isupper() for w in words)
 
 
-def _source_item(l: str, references: bool = False) -> bool:
+def _source_item(l: str, strict: bool = False) -> bool:
     """A line under a bare "Sources" label that is a citation (a link or address; a year, a date or "et al"; or a short title) and not page text (a run of sentences, or a long one).
-    Under "References", which is also an everyday word, a short line counts only when it is written like a name."""
+    strict: under "References" or "Data sources", which are also everyday words, only a citation counts, or a short line that is written like a name."""
+    if strict:
+        return _citation(l) or (len(l.split()) <= 6 and not l.rstrip().endswith(".") and not SENTENCE.search(l) and _titled(l))
     if T.LINK_RE.search(l) or R.URLISH.search(l):
         return True
     if re.search(r"[a-z]{3,}[.!?]\s+[A-Z][a-z]+\s+[a-z]", l):
         return False
     if YEARISH.search(l):
         return True
-    return len(l.split()) <= 6 and not l.rstrip().endswith(".") and (not references or _titled(l))
+    return len(l.split()) <= 6 and not l.rstrip().endswith(".")
 
 
-def _inline_sources(l: str) -> bool:
-    """"**Sources:** Labour Office (3 March 2026)." on one line. "References: ask for two" is page text."""
+def _inline_sources(l: str, item: bool = False) -> bool:
+    """"**Sources:** Labour Office (3 March 2026)." on one line. "References: ask for two" is page text, and so is a list item such as "Source: our own catalogue"."""
     m = SOURCES_INLINE.match(strip_md(l))
-    return bool(m) and ("reference" not in m.group(0).lower() or _source_item(strip_md(l).split(":", 1)[1], True))
+    return bool(m) and (not (item or "reference" in m.group(0).lower()) or _source_item(re.sub(r"^[^:]*:[*_]*\s*", "", l), True))
 
 
 def page_blocks(text: str) -> list[Block]:
@@ -165,7 +187,7 @@ def page_blocks(text: str) -> list[Block]:
     t = re.sub(r"<!--.*?(?:-->|\Z)", lambda m: " " + "\n" * m.group(0).count("\n"), t, flags=re.S)
     lines = t.split("\n")
     skip_level, skip_list, skip_para, in_foot, foot_lazy, details, sec = None, False, False, False, False, False, 0
-    loose_level, loose_item, refs, wrapping = None, False, False, False
+    loose_level, loose_item, strict, wrapping, under_line = None, False, False, False, False       # under_line: the list straight under a one-line "Sources: ..." label
     cur: Block | None = None
 
     def whole_item(i: int, first: str) -> str:
@@ -188,6 +210,8 @@ def page_blocks(text: str) -> list[Block]:
         if not l.strip():
             close()
             skip_para = foot_lazy = loose_item = wrapping = False
+            if under_line:
+                skip_list = under_line = False
             continue
         if DETAILS_HEAD.match(l):
             close()
@@ -212,7 +236,7 @@ def page_blocks(text: str) -> list[Block]:
                 loose_level = None
             if loose_level is None and skip_level is None and LOOSE_HEAD.search(strip_md(title)):
                 loose_level = lvl
-            skip_list = skip_para = in_foot = loose_item = False
+            skip_list = skip_para = in_foot = loose_item = under_line = False
             if lvl == 2:
                 sec += 1
             if skip_level is None:
@@ -242,15 +266,17 @@ def page_blocks(text: str) -> list[Block]:
                 continue
         if not T.LIST_RE.match(l) and _inline_sources(l):
             close()
-            skip_para = True                                      # "**Sources:** Labour Office (3 March 2026)." and what wraps under it
+            skip_para = skip_list = under_line = True             # "**Sources:** Labour Office (3 March 2026)." and what wraps under it, or the list straight under it
+            strict = "reference" in l.lower()
             continue
         if SOURCES_LINE.match(strip_md(l)) and not T.LIST_RE.match(l):
             close()
-            skip_list, refs = True, "reference" in l.lower()
+            skip_list, under_line = True, False
+            strict = bool(re.search(r"(?i)reference|\b(?:data|primary|official)\s", l))
             continue
         if skip_list:
             item = T.LIST_RE.match(l)
-            if (item and _source_item(whole_item(i, item.group(1)), refs)) or (not item and wrapping) or l.startswith((" ", "\t", "|")):
+            if (item and _source_item(whole_item(i, item.group(1)), strict)) or (not item and wrapping) or l.startswith((" ", "\t", "|")):
                 wrapping = True
                 close()
                 continue
@@ -261,7 +287,7 @@ def page_blocks(text: str) -> list[Block]:
                 blocks.append(Block("table", [(n, l)], sec=sec))
             continue
         lm = T.LIST_RE.match(l)
-        if lm and _inline_sources(lm.group(1)):
+        if lm and _inline_sources(whole_item(i, lm.group(1)), True):
             close()
             skip_para = True                                      # "- **Sources:** Labour Office, 3 March 2026" as one item of a list
             continue

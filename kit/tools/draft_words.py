@@ -17,7 +17,7 @@ words AND phrases (a brand, a title, a date, "no cover") that every check of the
   WARN  words.heading-verb  a case-study card that starts with a verb when the other cards are noun phrases
 
 date-format, quote-punct, british-usage and heading-case are en-US rules: for an en-CA or en-GB page they are not run, and the output says so.
-Skipped: the Page details table, [content notes], comments, text inside quotes, link addresses, code, style and script blocks, and Sources lists (a Sources heading is skipped only when the whole heading is one). A link's words are page text.
+Skipped: the Page details table, [content notes], comments, text inside quotes, link addresses, code, style and script blocks, and Sources lists (a section called Sources; under a heading such as "Our data sources" only the citations; "Data Sources We Connect" is an ordinary section and is read). A link's words are page text.
 With `"spelling": "html_lang"` a draft has no <html lang>: the locale of its path is used when one is set, else en-US, and the output says which.
 Exit 1 when there is a FAIL, 0 with only WARNs, 2 for a wrong command. `growth research reader` runs this check too (a FAIL is a problem, a WARN a note).
 """
