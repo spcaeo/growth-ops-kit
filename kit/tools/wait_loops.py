@@ -168,7 +168,7 @@ def _bare(s: str) -> str:
 
 
 # cat > wait.sh <<'EOF'   or   cat <<'EOF' > wait.sh   or   tee wait.sh <<'EOF': the file that a heredoc is written to
-TO_FILE = re.compile(r"(>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"'<>|;&]+)")
+TO_FILE = re.compile(r"(>>?|\btee(?:\s+-a)?)\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|([^\s\"'<>|;&]+))")
 
 
 def written(command: str) -> list[tuple[str, str, bool]]:
@@ -177,7 +177,8 @@ def written(command: str) -> list[tuple[str, str, bool]]:
     for m in HEREDOC.finditer(command):
         start = command.rfind("\n", 0, m.start()) + 1
         end = command.find("\n", m.end())
-        out += [(f, command[m.end():_skip_heredoc(command, m)], op == ">>" or op.endswith("-a")) for op, f in TO_FILE.findall(command[start:end]) if not f.startswith("/dev/")]
+        out += [(f, command[m.end():_skip_heredoc(command, m)], op == ">>" or op.endswith("-a")) for op, *names in TO_FILE.findall(command[start:end])
+                for f in ["".join(names)] if not f.startswith("/dev/")]
     return out
 
 
@@ -194,20 +195,39 @@ def scripts(commands, text: str) -> dict[str, bool]:
     return dict(holds.values())
 
 
-def _script_run(line: str, file: str) -> str | None:
-    """The path by which this shell command line runs the script file (`bash x/wait.sh 77`), else None. Inside `zsh -c '...'` it must follow a shell's name, `source`
-    or a dot, or be called as ./wait.sh. The file's name as an argument of another script (`bash run.sh wait.sh`) is not a run."""
-    name = re.escape(file.rsplit("/", 1)[-1])
-    args = line.split()[1:]
-    first = next((a for a in args if not a.startswith("-")), "")
-    if first and any(re.fullmatch(r"-[a-z]*c", a) for a in args[:args.index(first)]):
-        m = re.search(r"(?:\b(?:ba|z|da|k)?sh|\bsource|(?:^|[\s;&|])\.)\s+[\"']?((?:[^\s'\"]*/)?" + name + r")(?=$|[\s;&|'\")])|(?:\s-c|\beval|\bnohup|\bexec|\bdo|\bthen|[;&|(\n]|\\012)\s*[\"']?(\.{0,2}/(?:[^\s'\"]*/)?" + name + r")(?=$|[\s;&|'\")])", line)
-        path = (m.group(1) or m.group(2)) if m else None
-    else:
-        path = first if re.fullmatch(r"(?:.*/)?" + name, first) else None
-    if path and path.startswith("/") and file.startswith("/") and path != file:
-        return None                                           # the same name in another folder
-    return path
+# the start of a command inside `zsh -c '...'`: after -c, eval, a separator or a line end (macOS ps prints it as \012), with or without a quote
+_AT = r"(?:\s-[a-z]*c\s|\beval\s|\bdo\s|\bthen\s|[;&|(\n]|\\012)\s*[\"']?\s*"
+
+
+def _parse(line: str) -> tuple[str, str]:
+    """("-c", the command text), ("file", the script and its arguments) or ("stdin", "") for a shell's command line. `-o pipefail` takes a value, so `bash -euo pipefail x.sh` runs x.sh."""
+    rest = line.split(None, 1)[1] if len(line.split(None, 1)) == 2 else ""
+    text_mode = False
+    while rest:
+        word, _, after = rest.partition(" ")
+        if word == "--":
+            rest = after
+            break
+        if not re.match(r"[-+]", word):
+            break
+        if word.startswith("--"):
+            rest = after.partition(" ")[2] if word in ("--rcfile", "--init-file") else after
+            continue
+        text_mode = text_mode or (word[0] == "-" and "c" in word)
+        rest = (after.partition(" ")[2] if word[-1] in "oO" else after).lstrip()
+    return ("-c", line) if text_mode else ("file", rest) if rest else ("stdin", "")
+
+
+def _open_file(pid: str, what: str) -> str | None:
+    """The folder a process works in (what: cwd) or the file it reads as its input (what: 0); None when the system does not say."""
+    link = Path(f"/proc/{pid}/{'cwd' if what == 'cwd' else 'fd/0'}")
+    try:
+        if link.parent.exists():
+            return os.readlink(link)
+        r = subprocess.run(["lsof", "-a", "-p", pid, "-d", what, "-Fn"], capture_output=True, text=True, errors="replace", timeout=10)
+        return next((l[1:] for l in r.stdout.splitlines() if l.startswith("n/")), None)
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def _started(pid: str) -> float | None:
@@ -219,20 +239,51 @@ def _started(pid: str) -> float | None:
         return None
 
 
-def _runs_loop(pid: str, line: str, file: str, in_file: bool, want: str) -> bool:
-    """This shell runs the script file AND the script it runs holds the loop. The file on disk decides when its whole path is known, however it was written (echo,
-    sed, an editor): no loop in it any more means the shell runs a good script, unless it started before the file was changed. Else the heredocs decide (in_file)."""
-    path = _script_run(line, file)
-    if not path:
+def _script_of(pid: str, line: str, file: str) -> tuple[str, str] | None:
+    """(how, path) when this shell itself runs a script with the name of `file`: how is "file" (`bash x/wait.sh 77`), "stdin" (`bash < wait.sh`) or "-c" (`. wait.sh`, or
+    ./wait.sh, which a shell runs itself when the file has no #! line). A `-c` shell that starts `bash wait.sh` does not count: that bash has its own line in the list."""
+    name = re.escape(file.rsplit("/", 1)[-1])
+    how, rest = _parse(line)
+    if how == "file":
+        if rest == file or rest.startswith(file + " "):                            # a path may hold spaces
+            return how, file
+        first = rest.split()[0]
+        return (how, first) if re.fullmatch(r"(?:.*/)?" + name, first) else None
+    if how == "stdin":
+        if line.startswith("-"):                                                   # a login shell: a terminal
+            return None
+        path = _open_file(pid, "0")
+        return (how, path) if path and re.fullmatch(r".*/" + name, path) else None
+    end = name + r"(?=$|[\s;&|'\")\\])"
+    m = re.search(_AT + r"(?:source|\.)\s+[\"']?((?:[^\s'\"]*/)?" + end + ")", line)
+    if m:
+        return how, m.group(1)
+    m = re.search(_AT + r"((?:\.{0,2}/)(?:[^\s'\"]*/)?" + end + ")", line)
+    return ("exec", m.group(1)) if m else None
+
+
+def _runs_loop(pid: str, line: str, file: str, in_file: bool) -> bool:
+    """This shell runs the script file AND the script it runs holds such a loop. The file on disk decides, however it was written (echo, sed, an editor): no loop in it any
+    more means the shell runs a good script, unless it started before the file was changed. When the file cannot be found the heredocs decide (in_file)."""
+    run = _script_of(pid, line, file)
+    if not run:
         return False
-    full = next((Path(x) for x in (path, file) if x.startswith("/")), None)
+    how, path = run
+    if not path.startswith("/"):
+        cwd = _open_file(pid, "cwd")
+        path = os.path.join(cwd, path) if cwd else ""
     try:
-        if full is None or not full.is_file():
+        if path and file.startswith("/") and os.path.realpath(path) != os.path.realpath(file):
+            return False                                                           # the same name in another folder
+        if not path or not Path(path).is_file():
             return in_file
-        if want in _bare(full.read_text(errors="replace")):
+        text = Path(path).read_text(errors="replace")
+        if how == "exec" and text.startswith("#!"):
+            return False                                                           # it runs as a shell of its own, with its own line in the list
+        if loop_texts(re.sub(r"(?m)^\s*#.*$", "", text)):
             return True
-        began = _started(pid)
-        return began is not None and began < int(full.stat().st_mtime)
+        began = _started(pid) if how in ("file", "stdin") else None                # a -c shell is often older than the script it has just written
+        return began is not None and began < int(Path(path).stat().st_mtime)
     except OSError:
         return in_file
 
@@ -240,7 +291,7 @@ def _runs_loop(pid: str, line: str, file: str, in_file: bool, want: str) -> bool
 def running(text: str, procs, files=None) -> list[str]:
     """The pids of the shells whose command line holds this loop's text, or that run one of the script files that hold it (files: scripts())."""
     want = _bare(text)
-    return [pid for pid, line in procs if want in _bare(line) or any(_runs_loop(pid, line, f, held, want) for f, held in (files or {}).items())]
+    return [pid for pid, line in procs if want in _bare(line) or any(_runs_loop(pid, line, f, held) for f, held in (files or {}).items())]
 
 
 def _when(e):
