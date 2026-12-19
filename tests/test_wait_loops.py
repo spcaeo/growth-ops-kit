@@ -253,7 +253,10 @@ def test_the_start_time_of_a_real_process_is_read():
 
 
 @pytest.mark.parametrize("line,hit", [
-    ("bash /tmp/wa.sh 77", True), ("/bin/bash ./wa.sh", True), ("sh -x /tmp/wa.sh", True), ("/bin/zsh -c eval 'nohup bash /tmp/wa.sh 7' < /dev/null", True),
+    ("bash /tmp/wa.sh 77", True), ("/bin/bash ./wa.sh", True), ("sh -x /tmp/wa.sh", True), ("bash -euo pipefail /tmp/wa.sh 7", True), ("bash -o pipefail wa.sh", True),
+    ("bash --norc -- /tmp/wa.sh", True), ("/bin/zsh -c eval '. /tmp/wa.sh'", True), ("bash -euo pipefail -c source wa.sh", True),
+    ("/bin/zsh -c eval 'nohup bash /tmp/wa.sh 7' < /dev/null", False),                          # that bash has its own line in the list
+    ("/bin/zsh -c eval 'bash /tmp/run.sh /tmp/wa.sh'", False), ("bash -o pipefail run.sh wa.sh", False),
     ("/bin/zsh -c eval 'source wa.sh'", True), ("bash -c ./wa.sh", True),
     ("/bin/zsh -c eval 'chmod +x /tmp/wa.sh && /tmp/wa.sh 7'", True), ("/bin/zsh -c eval 'chmod +x /tmp/wa.sh\\012/tmp/wa.sh 7'", True),
     ("/bin/zsh -c eval 'cat \"/tmp/wa.sh\"'", False), ("/bin/zsh -c eval 'grep -c x /tmp/wa.sh'", False),
@@ -262,6 +265,58 @@ def test_the_start_time_of_a_real_process_is_read():
 def test_only_a_shell_that_runs_the_script_counts(line, hit):
     cmd = f"cat > /tmp/wa.sh <<'EOF'\n{BAD}\nEOF"
     assert bool(wl.problems([cmd], [("9", line)])) == hit, line
+
+
+def claude_runs(command):
+    """Starts a command the way Claude Code does, as its own process group."""
+    quoted = "'" + command.replace("'", "'\"'\"'") + "'"
+    return subprocess.Popen(["/bin/bash", "-c", f"shopt -u expand_aliases 2>/dev/null; eval {quoted} < /dev/null && pwd"], start_new_session=True,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+GOOD = "while kill -0 $1 2>/dev/null; do sleep 1; done"
+NEVER = 'while pgrep -f "{d}" >/dev/null; do sleep 1; done'
+
+
+@pytest.mark.parametrize("name,before,command,hit", [
+    ("written again in the command that runs it", "{bad}", "sleep 1.2\ncat > {d}/wa.sh <<'EOF'\n{good}\nEOF\nchmod +x {d}/wa.sh && bash {d}/wa.sh {pid}", False),
+    ("written again by echo in the command that runs it", "{bad}", "sleep 1.2; echo '{good}' > {d}/wa.sh; bash {d}/wa.sh {pid}", False),
+    ("a heredoc that fills in a variable", "", "N={d}\ncat > {d}/wa.sh <<EOF\nwhile pgrep -f \"$N\" >/dev/null; do sleep 1; done\nEOF\nnohup bash {d}/wa.sh &", True),
+    ("the same name in another folder, by a relative path", "{bad}", "mkdir -p {d}/o2; cd {d}/o2 && cat > wa.sh <<'EOF'\n{good}\nEOF\nnohup bash wa.sh {pid} &", False),
+    ("shell options with a value", "{bad}", "nohup bash -euo pipefail {d}/wa.sh &", True),
+    ("options in the first line of the script", "#!/bin/bash -euo pipefail\n{bad}", "chmod +x {d}/wa.sh; nohup {d}/wa.sh &", True),
+    ("sourced with a dot", "{bad}", ". {d}/wa.sh", True),
+    ("only an argument of another script", "{bad}", "printf '%s\\n' '{good}' > {d}/run.sh; bash {d}/run.sh {pid} {d}/wa.sh", False),
+    ("read as the shell's input", "{bad}", "bash < {d}/wa.sh", True),
+    ("a relative path", "{bad}", "cd {d} && bash wa.sh", True),
+    ("a folder with a space", "", "mkdir -p '{d}/a b'; cat > '{d}/a b/wa.sh' <<'EOF'\n{bad}\nEOF\nbash '{d}/a b/wa.sh'", True),
+])
+def test_with_real_processes(tmp_path, name, before, command, hit):
+    d = os.path.realpath(tmp_path)
+    fill = lambda s: s.replace("{bad}", NEVER).replace("{good}", GOOD).replace("{d}", d).replace("{pid}", str(os.getpid()))      # noqa: E731
+    first = f"cat > {d}/wa.sh <<'EOF'\n{fill(before)}\nEOF"
+    if before:
+        (tmp_path / "wa.sh").write_text(fill(before) + "\n")
+        os.utime(tmp_path / "wa.sh", (time.time() - 60,) * 2)
+    # macOS pgrep leaves out its own parents, so a second process holds the pattern and keeps the loop going, as the 33 loops of issue 69 did for each other
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = claude_runs(fill(command))
+    try:
+        cmds = ([first] if before else []) + [fill(command)]
+        time.sleep(2.2)
+        mine = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True).stdout.split("\n")
+        group = {x.split()[0] for x in mine if len(x.split()) == 2 and x.split()[1] == str(p.pid)}
+        procs = [q for q in wl.shell_processes() if q[0] in group]
+        assert procs, "nothing is running: the test proves nothing"
+        assert bool(wl.problems(cmds, procs)) == hit, (name, procs)
+    finally:
+        other.kill()
+        other.wait()
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):                         # it ended by itself
+            pass
+        p.wait()
 
 
 def test_a_tab_that_ps_prints_as_an_escape_still_matches():
