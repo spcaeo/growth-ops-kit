@@ -86,6 +86,11 @@ TOOLS = {
     "research_editor": ("tools/research_editor.py", "growth research editor <folder>: an editor's read of page-draft.md (sourced intro facts, one date, no list or advice said twice, in the same words or other words, the wrap-up and FAQ the shape asks for)"),
     "research_anchors": ("tools/research_anchors.py", "growth research anchors <folder> | --cluster <folders...>: the internal link words of page-draft.md (fragments, 'our guide covers' wording, anchors that promise what the page is not, the same words on several pages), each anchor's type; also run by growth research reader"),
     "anchor_text": ("tools/anchor_text.py", "(library) the one set of anchor-text checks and the four anchor types, shared by growth research anchors, link_map suggest and the built-page link check"),
+    "draft_words": ("tools/draft_words.py", "(also: growth words) the language check on a page draft (rule 93): growth words <page folder> (FAIL: another locale's spelling, day-month-year dates, a period outside the quote marks; WARN: British wording, a numeral at a sentence start, 24-48 ranges, heading case) | --cluster <folders...> (one spelling for each term across the drafts)"),
+    "draft_words_rules": ("tools/draft_words_rules.py", "(library) the pattern rules behind growth words, shared with the gate check words.language on a built page"),
+    "draft_words_data": ("tools/draft_words_data.py", "(library) the word lists behind growth words: British wording, title-case small words, the starter list of terms"),
+    "draft_words_text": ("tools/draft_words_text.py", "(library) which lines of a page draft are page text and each block of it with code, notes, quotes and addresses masked (growth words)"),
+    "draft_words_terms": ("tools/draft_words_terms.py", "(library) growth words --cluster: one spelling for each term across a cluster (growth.json terms)"),
     "research_rules": ("tools/research_rules.py", "(library) the rule sources a page relies on: citations, named laws, courts and regulators, places named with a rule"),
     "research_sections": ("tools/research_sections.py", "(library) the H2 sections of page-draft.md and the reader map's Section cells (split out of research.py)"),
     "research_repeats": ("tools/research_repeats.py", "(library) the same idea in other words: a paraphrased repeat across sections, an idea said 3+ times, a section that only repeats, a FAQ answer that repeats a section (run by growth research editor)"),
@@ -123,7 +128,7 @@ TOOLS = {
     "checks": ("adapters/nextjs/checks.sh", "(Next.js adapter) run only the tests and build a change touches"),
     "page_tracker": ("page-tracker/tracker.py", "the page tracker: sync, report (did our page changes help?); also serve, ai-summary"),
 }
-ALIASES = {"index": "index_pages", "approve": "approvals", "design": "site_design", "serve": "serve_build", "new-project": "new_project", "page-tracker": "page_tracker", "tracker": "page_tracker", "run": "runner"}
+ALIASES = {"words": "draft_words", "index": "index_pages", "approve": "approvals", "design": "site_design", "serve": "serve_build", "new-project": "new_project", "page-tracker": "page_tracker", "tracker": "page_tracker", "run": "runner"}
 
 
 MENU = """Growth Ops Kit: the commands you need

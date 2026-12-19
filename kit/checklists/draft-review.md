@@ -3,7 +3,7 @@
 What an independent reviewer reads for, in this order, before the owner sees a draft. It is a reading guide, not a gate: the
 fixed list for READY is `review.md` (rule 109). The reviewer is a different model from the writer. Answer each line
 `pass`, `fixed` or `n/a: <reason>`, with the line numbers you looked at. Run `growth research reader <page folder>` first: it
-already runs the machine checks below (`growth research editor` and `growth research sweep`), so spend your reading on what a tool cannot judge.
+already runs the machine checks below (`growth research editor`, `growth research sweep` and the language check `growth words`), so spend your reading on what a tool cannot judge. A FAIL from `growth words` is fixed before you read; for a cluster of pages also run `growth words --cluster <page folders...>` once.
 
 1. **The reader's questions are answered.** Walk the reader map in order; each question has a clear answer in the section it names.
 2. **Every opening fact is sourced.** Each year, money figure and percentage in the intro has a link in its sentence or paragraph (or an in-page link to the section that proves it).
@@ -18,3 +18,13 @@ already runs the machine checks below (`growth research editor` and `growth rese
    - Does the target deliver what the words promise? Open it. "Independent code review" must not open our consulting page; "PHP Rivet developers" must not open a general PHP hiring page.
    - Is the anchor the offering, or a detail of it? Link "SaaS development services", not "subscription products"; "CRM development", not "custom CRMs".
    - Do two pages of the cluster use the same words for the same target? Keep the exact words on one and vary the rest (exact, partial, contextual, long-tail).
+
+## Language (what no pattern finds)
+
+`growth words` finds a spelling, a date format, a misplaced period and a range written with a hyphen. It cannot find a sentence that is wrong in itself. Read the draft once for these and answer each line `yes` or `no`, quoting the line numbers (examples are made up):
+
+- **Does a modifier sit next to the thing it describes?** No: L64 `Priced at $200 a month, the buyer compared the two plans` (the buyer is not priced; write "The plan, priced at $200 a month, ...").
+- **Does every list keep its pattern?** No: L90 `a Python developer, a designer and QA` (write "a Python developer, a designer and a QA engineer").
+- **Does every sentence have its verb?** No: L132 `a basic site $2,000 to $5,000, and a store with payments $8,000 to $20,000` (write "... and a store with payments is often $8,000 to $20,000").
+- **Is each comparison between like things, with something to compare against?** No: L140 `Our plan costs less than other vendors` (write "costs less than other vendors' plans"); also `faster` or `cheaper` with no `than`.
+- **Does each sentence say what it means, not the opposite?** No: L155 `Cheap does not mean low cost.` (say what the first word really stands for: "Cheap hosting does not mean low total cost.").

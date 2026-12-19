@@ -169,6 +169,9 @@ every interactive control, "+" preview cards on every prose link, and a clean te
    them first, as their own commit), checks the planning evidence (the AI baseline is taken NOW, before the build),
    and writes `research/<key>-checkpoints.md`: every check sorted by when it runs. The brief (`growth brief`) and the
    checkpoints go to the builder together.
+3c. **Language check on the draft** (rule 93): when the copy is first written as a `page-draft.md` (the research playbook's stage 9), run
+   `growth words <page folder>` before the reader review. Fix every FAIL (British spelling, day-month-year date, a period outside the quote
+   mark); a person confirms each WARN. Pages in one cluster also run `growth words --cluster <page folders...>` so a term is spelled one way.
 4. **Build inside the real site** on a branch, in a worktree, previewed locally (never a separate mock-up), phone and
    desktop. **Check as you go:** after every fold commit, run the gate on the preview and fix its FAILs before the
    next fold. The end of the build is a confirmation, not a repair session.
