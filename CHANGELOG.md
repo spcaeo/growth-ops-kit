@@ -2,6 +2,17 @@
 
 The kit and the book share one version number. Dates are written year-month-day.
 
+## 3.9.1 - 2026-12-25
+
+The site scan reads the whole site. `growth tech_seo_check --site-scan` promised to fetch every sitemap page but stopped at the first 100, so on a 1,000-page site the duplicate title and description check (TTL-04) skipped 900 pages and could still say "unique". Found while researching a video about the kit's limits.
+
+What can change for a page that passed under 3.9.0: with `--site-scan`, TTL-04 can now warn about a duplicate title or description on a page past the first 100 of the sitemap, and MAP-04 can now name a broken sitemap URL past the first 100. The scan takes longer on a big site (two pages at a time, from the local server). No rule number is new.
+
+- **`--site-scan` reads every sitemap page** (`kit/tools/techseo/c_map.py`; the 100-page cap is gone).
+- **`--scan-limit N`** reads only the first N pages when a full scan is too slow on a dev server. TTL-04 then warns and says "only N of M sitemap pages read", so a partial scan is never reported as a clean site.
+- Test: `tests/test_release_3_9_1_site_scan.py` (150 extra pages with one repeated title at pages 120 and 140; it failed on 3.9.0).
+- Lesson 9.11.
+
 ## 3.9.0 - 2026-12-19
 
 The words, read before anyone else reads them (issues #139, #140, #141). A real seven-page cluster for a US site passed every check the kit runs on a draft, and its owner then found British spellings, day-month-year dates and one term spelled three ways; 69 of the errors were ones a simple check finds. The links of the same cluster met every placement rule and many still had poor words. Both are now read on the draft. The Stop hook's wait-loop warning goes quiet once the loop is stopped.

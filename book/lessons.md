@@ -659,6 +659,10 @@ commit, not the script's last line (rule 127).
 
 ---
 
+### 9.11 A check said "every page" and read 100
+**What went wrong.** `tech_seo_check --site-scan` said it fetched every sitemap page, and its duplicate-title check (TTL-04) reported "unique" for the whole site. It read only the first 100 pages: on a 1,000-page site, 900 were never compared (found 25 Dec 2026 while preparing a video about the kit's limits).
+**The guard.** The scan reads every page; a deliberate `--scan-limit N` warns and names how many pages were not read. A check that samples must say so in its own result line, never in a help text nobody reads. Test with more items than any old cap (`tests/test_release_3_9_1_site_scan.py`).
+
 ## 10. Release, safety and secrets
 
 ### 10.1 A real key sat in a template
