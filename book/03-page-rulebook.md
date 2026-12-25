@@ -1,13 +1,13 @@
 ---
 title: The page rulebook
-version: 3.9.0
-updated: 2026-12-19
+version: 3.9.1
+updated: 2026-12-25
 license: CC BY 4.0
 ---
 
 # The page rulebook
 
-**Version 3.9.0 (generic edition) · 19 Dec 2026.**
+**Version 3.9.1 (generic edition) · 25 Dec 2026.**
 
 The standing rules for creating, changing and publishing any page of a website. Most of them started as a correction
 an owner made after a real mistake. Each rule says why it exists.
@@ -426,6 +426,7 @@ apply" or "the stack has no adapter yet, so rule 98 is checked by hand". "Not in
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-25 | 3.9.1 | The site scan reads the whole site. `tech_seo_check --site-scan` read only the first 100 sitemap pages, so the duplicate title and description check (TTL-04) never saw the rest of a bigger site. It now reads every page; `--scan-limit N` reads fewer on purpose and says how many it skipped. No rule changed. |
 | 2026-12-19 | 3.9.0 | The words, read on the draft. Rule 93 now covers language on drafts as well as built pages (`growth words`: spelling, dates, quote marks, British wording, ranges, headings, and one spelling for each term of a cluster). Rules 89 and 90 say what good link words are and when not to add a link (`growth research anchors`). No new rule numbers. |
 | 2026-12-14 | 3.8.1 | The editor catches the same idea said again in other words: a paraphrased repeat across sections, an idea said in three or more sections, a section that only repeats, and a FAQ answer that repeats a section. No new rule number; it runs inside `growth research editor` and `growth research reader`. |
 | 2026-12-14 | 3.8.0 | Fresh rules and an editor's eye: `growth research sweep` (stage 6b) looks for what changed in the rules a page states, and `growth research editor` runs an editor's checks on the draft (sourced intro facts, one date, no list or advice said twice, a wrap-up and a FAQ as the shape asks). No new rule number; both run inside `growth research reader`. |

@@ -57,7 +57,8 @@ def read_sitemap(p):
     return r, out
 
 
-def run_map(p, site_scan=False, max_scan=100):
+def run_map(p, site_scan=False, max_scan=0):
+    """max_scan 0 = read every sitemap page with --site-scan (3.9.1: it used to stop at the first 100)."""
     rep = p.rep
     r, entries = read_sitemap(p)
     if r.status != 200:
@@ -128,13 +129,14 @@ def run_map(p, site_scan=False, max_scan=100):
     elif not icons:
         rep.warn("MAP-11", "no icon links", "add favicon and apple-touch-icon")
     if site_scan:
-        scan(p, locs[:max_scan])
+        scan(p, locs[:max_scan] if max_scan else locs, total=len(locs))
     else:
         rep.skip("TTL-04", "title/description uniqueness across the site needs --site-scan (fetches every sitemap page from the local server)")
 
 
-def scan(p, locs):
+def scan(p, locs, total=None):
     rep = p.rep
+    total = total or len(locs)
     def get(u):
         return u, p.f.get(u)
     with ThreadPoolExecutor(max_workers=2) as ex:
@@ -152,8 +154,9 @@ def scan(p, locs):
     dt = {k: v for k, v in titles.items() if len(v) > 1 and k}
     dd = {k: v for k, v in descs.items() if len(v) > 1 and k}
     (rep.fail if bad else rep.ok)("MAP-04", f"{len(bad)} sitemap URL(s) not 200: {bad[:3]}" if bad else f"all {len(res)} sitemap URLs answer 200", "remove or fix the URL")
-    (rep.warn if dt or dd else rep.ok)("TTL-04", f"duplicate titles: {len(dt)}, duplicate descriptions: {len(dd)}" + (f" (e.g. {list(dt.values())[0][:2]})" if dt else "") if dt or dd else
-                                       f"titles and descriptions are unique across {len(res)} pages", "each page gets its own title and description")
+    part = "" if len(res) >= total else f" (only {len(res)} of {total} sitemap pages read: --scan-limit)"
+    (rep.warn if dt or dd or part else rep.ok)("TTL-04", (f"duplicate titles: {len(dt)}, duplicate descriptions: {len(dd)}" + (f" (e.g. {list(dt.values())[0][:2]})" if dt else "") if dt or dd else
+                                       f"titles and descriptions are unique across {len(res)} pages") + part, "each page gets its own title and description" + ("; drop --scan-limit to read every page" if part else ""))
 
 
 def run_intl(p):
